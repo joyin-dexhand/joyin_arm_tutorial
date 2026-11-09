@@ -72,5 +72,5 @@ rviz，rqt，nav2，moveit2。
   · 目标：在 JoyArm 上搭建一个最小可运行的 ROS2 节点（话题发布关节状态 + 服务/话题接收运动指令）。
   · 建议结构：节点结构图 → 启动命令（```shell```）→ 用 rviz 观察 → 发指令执行 → 验证。
   · 主体为脚本实践，用脚本引用句式给出「对应脚本位于 `joyarm_code/chapt/chapt10/chapt10_ros2_demo.py`，使用说明见脚本头部注释。」
-  · 可加 > 💡：ROS2 是后续 [应用篇](chapt11_safety.md)（监测/安全、综合项目）的集成底座。
+  · 可加 > 💡：ROS2 是后续 [应用篇](chapt11_state_viz_and_monitoring.md)（监测/安全、综合项目）的集成底座。
 -->

@@ -10,18 +10,18 @@
   · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
     （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
-  · 💡 建议补一节「## 5 本章实践：JoyArm 示教与遥操作综合」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt12/chapt12_teleop_demo.py。
+  · 💡 建议补一节「## 5 本章实践：JoyArm 示教与遥操作综合」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt12/chapt12_teleoperation_demo.py。
 【全局写作规范】（详见 AGENTS.md）
   · 简洁、清晰、对新手友好，避免跳跃。
   · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
   · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt12/chapt12_teleop_demo.py`，使用说明见脚本头部注释。」
+  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt12/chapt12_teleoperation_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/。
-  · 图示：配图放 docs/images/chapt12_teleop/（主从/VR 示意），未就绪用 ![图片占位：描述]()；数据流可用 mermaid。
+  · 图示：配图放 docs/images/chapt12_teleoperation/（主从/VR 示意），未就绪用 ![图片占位：描述]()；数据流可用 mermaid。
   · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意。
-  · 跨章引用用相对链接（如 [第三章](chapt3_ikine.md) IK 用于异构臂、[第十一章](chapt11_safety.md) 遥操作安全）。
+  · 跨章引用用相对链接（如 [第三章](chapt3_ikine.md) IK 用于异构臂、[第十一章](chapt11_state_viz_and_monitoring.md) 遥操作安全）。
   · 不写"本章小结"——第 3 行概述已替代它。
-【本章可引用的脚本/库】chapt12_teleop_demo.py（待建）、joyarm_teleop（规划，届时位于 joyarm_ros2_ws）、joyarm/joyarm.py、robotics/ikine/、robotics/fkine/。
+【本章可引用的脚本/库】chapt12_teleoperation_demo.py（待建）、joyarm_teleop（规划，届时位于 joyarm_ros2_ws）、joyarm/joyarm.py、robotics/ikine/、robotics/fkine/。
 -->
 
 ## 1 同臂示教数据记录与回放
@@ -39,7 +39,7 @@
   · 目标：讲清主从（同构、但有缩放比）的关节级遥操作——主臂关节角按比例映射到从臂。
   · 给缩比映射公式 $q_{从}=k\cdot q_{主}+q_0$；说明缩比对工作空间/安全的影响。
   · 一张"主从同构遥操作参数表"（参数|含义|取值/示例|说明）。
-  · ⚠️ 提示：缩比会改变有效工作空间与速度，需结合 [第十一章](chapt11_safety.md) 限速/限位防护。
+  · ⚠️ 提示：缩比会改变有效工作空间与速度，需结合 [第十一章](chapt11_state_viz_and_monitoring.md) 限速/限位防护。
 -->
 
 ## 3 主从异构臂末端数据记录与回放
@@ -56,12 +56,12 @@
   · 目标：讲清"无实体主臂"的遥操作——用 VR 空间手柄/手部位姿作为主端，映射到从臂末端。
   · 给 VR 手柄位姿（6D）→ 从臂末端的映射流程，配 ![图片占位：VR 遥操作示意]()。
   · 讨论 VR 主端的优点（无主臂硬件、可缩放工作空间）与挑战（无力反馈）。
-  · 收尾 > 📌：VR 遥操作常配合 [第十四章](chapt14_ui.md) 体感设备、[第九章](chapt9_force.md) 力反馈做闭环。
+  · 收尾 > 📌：VR 遥操作常配合 [第十三章](chapt13_user_interface.md) 体感设备、[第九章](chapt9_force_control.md) 力反馈做闭环。
 -->
 
 ## 5 本章实践：JoyArm 示教与遥操作综合
 
 <!-- ✍️ 本节写作要点：
-  · 目标：用脚本实现本章示教/遥操作方式（如同臂示教记录与回放）。对应脚本位于 `joyarm_code/chapt/chapt12/chapt12_teleop_demo.py`，使用说明见脚本头部注释。
+  · 目标：用脚本实现本章示教/遥操作方式（如同臂示教记录与回放）。对应脚本位于 `joyarm_code/chapt/chapt12/chapt12_teleoperation_demo.py`，使用说明见脚本头部注释。
   · 结构建议：记录流程 → 回放流程 → 运行结果（配 ![图片占位：示教回放效果]()）。
 -->

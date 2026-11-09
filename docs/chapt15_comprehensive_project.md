@@ -10,19 +10,19 @@
   · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
     （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
-  · 末节固定为「## 5 本章实践：JoyArm 综合任务部署与联调」，对应脚本 joyarm_code/chapt/chapt15/chapt15_project_demo.py。
+  · 末节固定为「## 5 本章实践：JoyArm 综合任务部署与联调」，对应脚本 joyarm_code/chapt/chapt15/chapt15_comprehensive_project_demo.py。
 【全局写作规范】（详见 AGENTS.md）
   · 简洁、清晰、对新手友好，避免跳跃。
   · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
   · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt15/chapt15_project_demo.py`，使用说明见脚本头部注释。」
+  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt15/chapt15_comprehensive_project_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/：joyarm / fkine / ikine / jacobian / trajectory / control /
     dynamics（几乎全库参与；teleop / vision 管线规划在 joyarm_core/apps/，监测在 ROS2 节点）。
-  · 图示：配图放 docs/images/chapt15_project/；系统分层/数据流用 mermaid ```mermaid``` 围栏。
+  · 图示：配图放 docs/images/chapt15_comprehensive_project/；系统分层/数据流用 mermaid ```mermaid``` 围栏。
   · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用（本章尤其多）  ｜  > ⚠️ 警告/注意（联调安全）。
   · 跨章引用用相对链接，覆盖基础/进阶/应用各篇。
   · 不写"本章小结"——第 3 行概述已替代它（作为全教程收尾，概述可适当拔高）。
-【本章可引用的脚本/库】chapt15_project_demo.py（待建）、以及 joyarm_core/ 全部核心库。
+【本章可引用的脚本/库】chapt15_comprehensive_project_demo.py（待建）、以及 joyarm_core/ 全部核心库。
 -->
 
 ## 1 任务定义与系统架构
@@ -36,7 +36,7 @@
 ## 2 感知层
 
 <!-- ✍️ 本节写作要点：
-  · 目标：整合视觉/NFC/UWB 等感知（[第十四章](chapt14_ui.md)）完成任务所需的"看/读/定位"。
+  · 目标：整合视觉/NFC/UWB 等感知（[第十三章](chapt13_user_interface.md)）完成任务所需的"看/读/定位"。
   · 给感知层数据流（图/mermaid）+ 输出信息表（感知量|来源|用途|对应章节）。
   · 引用 joyarm_core/apps/vision.py，用脚本引用句式。
 -->
@@ -44,7 +44,7 @@
 ## 3 规划与控制层
 
 <!-- ✍️ 本节写作要点：
-  · 目标：整合运动学/轨迹/运动控制/动力学/力控制——感知结果 → 目标位姿 → 轨迹（[第五章](chapt5_trajectory.md)）→ IK（[第三章](chapt3_ikine.md)）→ 控制（[第六章](chapt6_control.md)/[第八章](chapt8_dyn.md)/[第九章](chapt9_force.md)）。
+  · 目标：整合运动学/轨迹/运动控制/动力学/力控制——感知结果 → 目标位姿 → 轨迹（[第五章](chapt5_trajectory.md)）→ IK（[第三章](chapt3_ikine.md)）→ 控制（[第六章](chapt6_control.md)/[第八章](chapt8_dynamics_and_control.md)/[第九章](chapt9_force_control.md)）。
   · 给规划与控制层框图（mermaid）+ 控制策略选择表（任务阶段|选用控制|理由|对应章节）。
   · 收尾 > 📌：本层是基础篇+进阶篇能力的集中应用，注意奇异/多解/动力学耦合。
 -->
@@ -52,9 +52,9 @@
 ## 4 交互层：末端执行器与力觉反馈
 
 <!-- ✍️ 本节写作要点：
-  · 目标：整合末端执行器（[第十三章](chapt13_endeffector.md)）与力觉反馈（[第九章](chapt9_force.md)/[第十二章](chapt12_teleop.md) 遥操作）完成任务交互。
+  · 目标：整合末端执行器（[第十四章](chapt14_end_effector.md)）与力觉反馈（[第九章](chapt9_force_control.md)/[第十二章](chapt12_teleoperation.md) 遥操作）完成任务交互。
   · 给"交互层方案表"（子任务|末端执行器|力觉策略|用户接口|对应章节）。
-  · ⚠️ 提示：接触/力控阶段务必启用 [第十一章](chapt11_safety.md) 的力/速度安全防护。
+  · ⚠️ 提示：接触/力控阶段务必启用 [第十一章](chapt11_state_viz_and_monitoring.md) 的力/速度安全防护。
 -->
 
 ## 5 本章实践：JoyArm 综合任务部署与联调
@@ -64,6 +64,6 @@
 <!-- ✍️ 本节写作要点：
   · 目标：在真机或仿真中跑通整个闭环任务，给出可复现的联调步骤与排错指引。
   · 原文已有一句"在真机或仿真中完成联调"，建议展开成"联调步骤表"（步骤|操作|预期结果|常见问题|对应工具/章节）。
-  · 主体为脚本实践，用脚本引用句式给出「对应脚本位于 `joyarm_code/chapt/chapt15/chapt15_project_demo.py`，使用说明见脚本头部注释。」
+  · 主体为脚本实践，用脚本引用句式给出「对应脚本位于 `joyarm_code/chapt/chapt15/chapt15_comprehensive_project_demo.py`，使用说明见脚本头部注释。」
   · 收尾用 > 💡 或概述性段落（替代小结）：综合项目的难点不在单点，而在各层接口与时序协同——这是从"学"到"用"的关键一跃。
 -->

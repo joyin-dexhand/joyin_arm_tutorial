@@ -4,28 +4,28 @@
 
 <!-- ✍️ 写作指引（HTML 注释，不会渲染到线上；完稿后可保留或删除）
 
-【本章定位】进阶篇·理论章，建立在 [第六章](chapt6_control.md) 运动控制、[第八章](chapt8_dyn.md) 动力学之上，讲"力"维度的控制。
+【本章定位】进阶篇·理论章，建立在 [第六章](chapt6_control.md) 运动控制、[第八章](chapt8_dynamics_and_control.md) 动力学之上，讲"力"维度的控制。
 【参考模板】对齐 chapt2_fkine.md（最完整的理论章范本）——数学推导 + 框图。
 【固定骨架】
   · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
     （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
-  · 💡 建议补一节「## 5 本章实践：JoyArm 力控制（如接触面恒力跟踪）」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt9/chapt9_force_demo.py。
+  · 💡 建议补一节「## 5 本章实践：JoyArm 力控制（如接触面恒力跟踪）」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt9/chapt9_force_control_demo.py。
 【全局写作规范】（详见 AGENTS.md）
   · 简洁、清晰、对新手友好，避免跳跃。
   · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
   · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
   · 数学：行内 $...$、独立 $$...$$，阻抗/导纳方程用 \bm{F}、\bm{x}、刚度/阻尼 $K_d, B_d, M_d$。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt9/chapt9_force_demo.py`，使用说明见脚本头部注释。」
+  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt9/chapt9_force_control_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/：control / dynamics / joyarm / jacobian / fkine。
-  · 图示：配图放 docs/images/chapt9_force/。
+  · 图示：配图放 docs/images/chapt9_force_control/。
   · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意（接触/碰撞安全）。
-  · 跨章引用用相对链接（如 [第八章](chapt8_dyn.md)、[第十一章](chapt11_safety.md) 安全防护）。
+  · 跨章引用用相对链接（如 [第八章](chapt8_dynamics_and_control.md)、[第十一章](chapt11_state_viz_and_monitoring.md) 安全防护）。
   · 不写"本章小结"——第 3 行概述已替代它。
-【本章可引用的脚本/库】chapt9_force_demo.py（待建）、robotics/control/、robotics/dynamics/、joyarm/joyarm.py、robotics/jacobian/。
+【本章可引用的脚本/库】chapt9_force_control_demo.py（待建）、robotics/control/、robotics/dynamics/、joyarm/joyarm.py、robotics/jacobian/。
 -->
 
-![力控制分类](images/chapt9_force/force_control_classification.png)
+![力控制分类](images/chapt9_force_control/force_control_classification.png)
 
 ## 1 纯力控制
 
@@ -69,6 +69,6 @@
 ## 5 本章实践：JoyArm 力控制
 
 <!-- ✍️ 本节写作要点：
-  · 目标：用脚本把本章力控制方法在 JoyArm 上跑通（如接触面恒力跟踪）。对应脚本位于 `joyarm_code/chapt/chapt9/chapt9_force_demo.py`，使用说明见脚本头部注释。
+  · 目标：用脚本把本章力控制方法在 JoyArm 上跑通（如接触面恒力跟踪）。对应脚本位于 `joyarm_code/chapt/chapt9/chapt9_force_control_demo.py`，使用说明见脚本头部注释。
   · 结构建议：问题与目标 → 脚本流程（力控外环 + 位置/速度内环）→ 运行结果（配 ![图片占位：力控运行效果]()）。
 -->

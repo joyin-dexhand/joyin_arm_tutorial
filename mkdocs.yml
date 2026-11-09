@@ -58,17 +58,18 @@ nav:
       - 第四章 速度运动学与静力学: chapt4_jacobian.md
       - 第五章 轨迹生成: chapt5_trajectory.md
       - 第六章 运动控制: chapt6_control.md
+      - joyarm_core 库: joyarm_core.md
   - 进阶篇:
       - 第七章 构型结构设计与URDF导出: chapt7_urdf.md
-      - 第八章 动力学及控制: chapt8_dyn.md
-      - 第九章 力控制: chapt9_force.md
+      - 第八章 动力学及控制: chapt8_dynamics_and_control.md
+      - 第九章 力控制: chapt9_force_control.md
       - 第十章 ROS2: chapt10_ros2.md
   - 应用篇:
-      - 第十一章 状态监测与安全软防护: chapt11_safety.md
-      - 第十二章 示教和遥操作: chapt12_teleop.md
-      - 第十三章 末端执行器: chapt13_endeffector.md
-      - 第十四章 用户接口: chapt14_ui.md
-      - 第十五章 JoyArm 综合实践项目: chapt15_project.md
+      - 第十一章 状态监测与安全软防护: chapt11_state_viz_and_monitoring.md
+      - 第十二章 示教和遥操作: chapt12_teleoperation.md
+      - 第十三章 用户接口: chapt13_user_interface.md
+      - 第十四章 末端执行器: chapt14_end_effector.md
+      - 第十五章 JoyArm 综合实践项目: chapt15_comprehensive_project.md
   # 附件（以下 5 篇文档尚未创建，先注释避免发布死链；补齐 docs/ 文件后恢复）
   # - 理论部分主参考教材: 机器人学导论（第四版）.md
   # - 机械臂各型号参数: arm_config.md
