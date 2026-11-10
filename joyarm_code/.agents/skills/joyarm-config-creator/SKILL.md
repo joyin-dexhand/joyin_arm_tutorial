@@ -5,7 +5,7 @@ description: "为 JoyArm 机械臂新型号创建、修改或排错型号配置�
 
 # 型号配置文件创建（joyarm-config-creator）
 
-JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `joyarm_core/config/<型号>.yaml` 把整机参数（joyarm 段）、算法层（robotics 段）、通信层（backend 段）一次性装配成机械臂对象，并与 `robot_model/<型号>/` 下的 URDF 交叉核对。本 skill 是**新型号创建四件套的第一步**：提供配置模板 [assets/template.yaml](assets/template.yaml) 与完整性检查脚本 [scripts/config_check.py](scripts/config_check.py)，覆盖配置的**创建 → 完善更新 → 测试**全流程；URDF 数字模型见 [joyarm-urdf-creator](../joyarm-urdf-creator/)、backend 通信实现见 [joyarm-backend-creator](../joyarm-backend-creator/)、整机集成验收见 [joyarm-arm-creator](../joyarm-arm-creator/)。四件套依序为 config → urdf → backend → arm。
+JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `joyarm_core/config/<型号>.yaml` 把整机参数（joyarm 段）、算法层（robotics 段）、通信层（backend 段）一次性装配成机械臂对象，并与 `robot_model/<型号>/` 下的 URDF 交叉核对。本 skill 是**新型号创建四件套的第一步**：提供配置模板 [assets/template.yaml](assets/template.yaml) 与完整性检查脚本 [scripts/config_check.py](scripts/config_check.py)，覆盖配置的**创建 → 完善更新 → 测试**全流程；URDF 数字模型见 [joyarm-model-creator](../joyarm-model-creator/)、backend 通信实现见 [joyarm-backend-creator](../joyarm-backend-creator/)、整机集成验收见 [joyarm-arm-creator](../joyarm-arm-creator/)。四件套依序为 config → model → backend → arm。
 
 **命名链**（三处必须同名，任一不符即校验失败）：型号名 = `config/<型号>.yaml` 文件名 = `robot_model/<型号>/` 目录名 = URDF 文件名。
 
@@ -97,7 +97,7 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 
 ## 2 从 template.yaml 起步的创建流程
 
-> 📌 **前置依赖**：本 skill 只创建四件套中的第 1 件（config yaml）。H13（backend.name 在册）依赖 [joyarm-backend-creator](../joyarm-backend-creator/) 已完成后端注册；H14/H15（关节名与四键限位与 URDF 一致）依赖 [joyarm-urdf-creator](../joyarm-urdf-creator/) 已就位模型资产——这两项未完成时对应检查行会 FAIL，**属预期**，按 urdf → backend → arm 顺序补齐其余件后复跑本脚本直至 SUCCESS。**硬限位数值的最初来源**是电机数据手册 / 机械结构设计（行程、额定速度、额定力矩），新型号先据手册定下四键数值（先填本篇 config 或先填 urdf 篇 URDF 均可），再保证两侧逐键一致。
+> 📌 **前置依赖**：本 skill 只创建四件套中的第 1 件（config yaml）。H13（backend.name 在册）依赖 [joyarm-backend-creator](../joyarm-backend-creator/) 已完成后端注册；H14/H15（关节名与四键限位与 URDF 一致）依赖 [joyarm-model-creator](../joyarm-model-creator/) 已就位模型资产——这两项未完成时对应检查行会 FAIL，**属预期**，按 urdf → backend → arm 顺序补齐其余件后复跑本脚本直至 SUCCESS。**硬限位数值的最初来源**是电机数据手册 / 机械结构设计（行程、额定速度、额定力矩），新型号先据手册定下四键数值（先填本篇 config 或先填 urdf 篇 URDF 均可），再保证两侧逐键一致。
 
 1. **复制模板**（文件名即型号名；以下命令均在 `joyarm_code/` 目录下执行，路径方才成立）：
 
@@ -108,7 +108,7 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 2. **填 joyarm 段**：按真机填写软限位（= 硬限位整体内缩）、`home` 位形、`tcp_limits`、`MotionFSM` 阻尼增益等；模板数值仅示范结构，须逐项按真机修改；
 3. **填 robotics 段**：按 §1.2 注册名表选择各域实现并写构造参数（可直接参照参考型号配置）；
 4. **填 backend 段**：`backend.name` 指向新型号后端注册名（先在 [joyarm-backend-creator](../joyarm-backend-creator/) 完成子类实现与 REGISTRY 注册），再逐关节填电机表——四键硬限位须与 URDF `<limit>` 标定一致；
-5. **放置模型资产**：URDF + meshes 放入 `joyarm_core/robot_model/<型号>/urdf/` 与 `meshes/`（见 [joyarm-urdf-creator](../joyarm-urdf-creator/)）；
+5. **放置模型资产**：URDF + meshes 放入 `joyarm_core/robot_model/<型号>/urdf/` 与 `meshes/`（见 [joyarm-model-creator](../joyarm-model-creator/)）；
 6. **运行 §5 测试方法验收**，直至 `SUCCESS`。
 
 ## 3 硬性约束清单
@@ -135,7 +135,7 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 
 ## 5 测试方法
 
-> 📌 **SUCCESS 的完整含义**：H1~H15 全过 + `joyArm` 离线构造成功，其中 H13 依赖 backend 注册、H14/H15 依赖 URDF 就位——严格按 config → urdf → backend 顺序先做本篇时，这几行 FAIL 属预期（见 §2 前置依赖），补齐其余件后复跑直至 SUCCESS。
+> 📌 **SUCCESS 的完整含义**：H1~H15 全过 + `joyArm` 离线构造成功，其中 H13 依赖 backend 注册、H14/H15 依赖 URDF 就位——严格按 config → model → backend 顺序先做本篇时，这几行 FAIL 属预期（见 §2 前置依赖），补齐其余件后复跑直至 SUCCESS。
 
 1. **完整性检查脚本**（离线）：
 

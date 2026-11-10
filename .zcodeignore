@@ -12,9 +12,9 @@ __pycache__/
 .pytest_cache/
 
 # ROS2 colcon 工作空间构建产物
-joyarm_code/joyarm_ros2_ws/build/
-joyarm_code/joyarm_ros2_ws/install/
-joyarm_code/joyarm_ros2_ws/log/
+joyarm_code/joyarm_ros2/build/
+joyarm_code/joyarm_ros2/install/
+joyarm_code/joyarm_ros2/log/
 
 # ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====
 .git/

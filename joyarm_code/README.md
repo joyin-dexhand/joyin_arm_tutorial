@@ -5,11 +5,11 @@
 ```
 joyarm_code/
 ├── joyarm_core/     # ★ 核心 SDK ：joyarm / robotics / backend / utils / robot_model / config
-├── joyarm_ros2_ws/  # ROS2 工作空间（规划，未创建）
+├── joyarm_ros2/  # ROS2 工作空间（Ch10 落地）
 ├── chapt/           # 章节教学示例脚本（一次性演示）
 ├── test/            # 测试（含 fkine/ikine/jac/dyn/traj/ctrl 六域离线测试脚本）
 ├── quick_start/     # 快速上手
-├── .agents/skills/  # 新型号创建四 skill（joyarm-config/urdf/backend/arm-creator）
+├── .agents/skills/  
 └── pyproject.toml   # 工程配置与依赖
 ```
 
@@ -18,7 +18,7 @@ joyarm_code/
 核心包 `joyarm_core` 自底向上分层，导入单向、无环：
 
 ```
-   joyarm_ros2_ws/src/joyarm_node 
+   joyarm_ros2/src/joyarm_node 
               ↓ 依赖
    ┌──────────────────────────────────────────────────────────────┐
    │  joyarm/   组合根：JoyArm（主类） · joyArm（对象创建入口）        │
@@ -51,7 +51,7 @@ source .venv/bin/activate  # 激活后直接用 python；或免激活用 uv run 
 ```
 
 **ROS2 部分（第十章起）**：
-工作空间 `joyarm_ros2_ws/` 与环境步骤**规划中**，落地时补充。
+工作空间 `joyarm_ros2/`（ROS2 Jazzy，系统环境）；包创建流程与环境准备见 [`.agents/skills/joyarm-ros2pkg-creator/SKILL.md`](.agents/skills/joyarm-ros2pkg-creator/SKILL.md)。
 
 ## 4. 快速开始
 

@@ -5,7 +5,7 @@ description: "为 JoyArm 机械臂新型号开发或接入硬件后端（第三�
 
 # joyarm-backend-creator：硬件后端创建
 
-为机械臂新型号编写硬件后端子类（第三方 `joyarm_core/backend/backend_<型号>.py`、官方 `joyarm_core/backend/backend_<版本>.py`），把厂商总线协议接入 `Backend` 抽象基类的统一接口。本 skill 是新型号创建全流程（[joyarm-config-creator](../joyarm-config-creator/) → [joyarm-urdf-creator](../joyarm-urdf-creator/) → **本 skill** → [joyarm-arm-creator](../joyarm-arm-creator/)）的第三步；**第一个子类的参考实现**：`joyarm_core/backend/backend_rebot_arm_b601_dm.py`（DM 族完整实现，逐方法对照模板阅读）。
+为机械臂新型号编写硬件后端子类（第三方 `joyarm_core/backend/backend_<型号>.py`、官方 `joyarm_core/backend/backend_<版本>.py`），把厂商总线协议接入 `Backend` 抽象基类的统一接口。本 skill 是新型号创建全流程（[joyarm-config-creator](../joyarm-config-creator/) → [joyarm-model-creator](../joyarm-model-creator/) → **本 skill** → [joyarm-arm-creator](../joyarm-arm-creator/)）的第三步；**第一个子类的参考实现**：`joyarm_core/backend/backend_rebot_arm_b601_dm.py`（DM 族完整实现，逐方法对照模板阅读）。
 
 ## 1. 架构位置与选型链路
 
@@ -57,7 +57,7 @@ cp .agents/skills/joyarm-config-creator/assets/template.yaml joyarm_core/config/
 | `channel` / `protocol` / `baud_rate` | `arm`、`end` 段 | 总线通道（串口设备名）/ 总线类型标识 / 波特率；end 与 arm 同 channel 则共享单总线 |
 | `default_mode` | `arm`、`end` 段 | 连接成功后自动设置的控制模式（`mit`/`position`/`velocity`；无 MIT 的型号配 `position`） |
 | `name` / `motor_id` / `feedback_id` / `model` | `joints[]` | 关节名 / 电机总线地址 / 应答帧标识 / 电机型号（子类按型号查量程表） |
-| `q_min` / `q_max` / `dq_max` / `tau_max` | `joints[]` | 硬限位四键——**数值须与 URDF limit 标定一致**（joyarm-urdf-creator 产物），发送越限由基类按此裁剪 |
+| `q_min` / `q_max` / `dq_max` / `tau_max` | `joints[]` | 硬限位四键——**数值须与 URDF limit 标定一致**（joyarm-model-creator 产物），发送越限由基类按此裁剪 |
 | `MIT.kp` / `MIT.kd` | `joints[]` | MIT 指令未传 kp/kd 时的发送默认 |
 | `POS_VEL.pos_kp` 等 / `vlim` / `flim` | `joints[]` | 位置/速度模式的电机寄存器闭环增益（设模式时子类直取写入）/ 指令限速 / 归一化力矩电流上限 0~1 |
 

@@ -45,7 +45,7 @@ from pathlib import Path                                         # 配置与 URD
 import numpy as np                                               # 限位数组的维度与区间比较
 import yaml                                                      # 型号配置文件解析
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))    # 未安装 joyarm_core 时也可直接运行（指向 joyarm_code/：scripts→joyarm-config-creator→skills→.agents 共 4 级）
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from joyarm_core import (                                        # 核心库公开接口
     joyArm,                                                      # 工厂入口：终极离线构造校验
     listArm,                                                     # 列出当前可用型号（① 节展示）
@@ -274,7 +274,7 @@ def _urdf_table(urdf_path: Path) -> tuple:
         v = None if lim is None else lim.get(key)                # 无 <limit> 元素或无该属性 → None
         return None if v is None else float(v)                   # 缺值不参与比对（库同口径）
 
-    if not urdf_path.is_file():                                  # URDF 文件缺失（joyarm-urdf-creator 的 robot_model 未就绪）
+    if not urdf_path.is_file():                                  # URDF 文件缺失（joyarm-model-creator 的 robot_model 未就绪）
         return None, f"URDF 文件不存在：{urdf_path}"
     try:
         root = ET.parse(str(urdf_path)).getroot()                # 解析 XML 取 <robot> 根元素

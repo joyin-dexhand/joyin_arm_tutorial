@@ -54,11 +54,11 @@ joyarm_code/
 │   ├── robot_model/                 #   URDF + meshes 资产（运行期加载；robot=纯资产，加载逻辑在 JoyArm）
 │   └── config/                      #   per-model YAML（joyarm/robotics/backend 三段）
 │       └── rebot_arm_b601_dm.yaml           #     正式型号配置
-├── joyarm_ros2_ws/                  # ROS2 colcon 工作空间（规划，Ch10 落地时创建；见 §1.4）
+├── joyarm_ros2/                     # ROS2 colcon 工作空间（空目录占位已建，Ch10 落地真实包；见 §1.4）
 ├── chapt/                           # 章节教学示例脚本（一次性；基础设施优先复用 joyarm_core，章节算法可自行实现）
 ├── test/                            # 测试套件（{fkine,ikine,jac,dyn,traj,ctrl}_test.py：六域离线测试分析；joyarm_test.py：手动冒烟脚本）
 ├── quick_start/                     # 快速上手（01~09 例程；CLI/GUI 入口规划见 §2.3）
-├── .agents/skills/                  # 新型号创建四 skill（joyarm-config-creator：assets 模板 template.yaml；joyarm-urdf-creator：references 机械臂URDF格式规范.md；joyarm-backend-creator：assets 模板 backend_template.py；joyarm-arm-creator：整机验收；各含 SKILL.md + scripts/xx_check.py 自检脚本）
+├── .agents/skills/                  # 新型号创建四 skill（joyarm-config-creator：assets 模板 template.yaml；joyarm-model-creator：references 机械臂URDF格式规范.md；joyarm-backend-creator：assets 模板 backend_template.py；joyarm-arm-creator：整机验收；各含 SKILL.md + scripts/xx_check.py 自检脚本）+ 算法扩展 skill（joyarm-robotics-creator：六域子类模板 ×6 + 四级离线自检 robotics_check.py）+ ROS2 skill（joyarm-ros2pkg-creator：节点包/接口包模板 + 四级离线自检 ros2pkg_check.py；joyarm-ros2-operator：agent JSON 操控 CLI arm_operator.py）
 ├── pyproject.toml                   # 工程配置（可编辑安装 joyarm_core）
 ├── README.md                        # 用户向入口
 └── AGENTS.md                        # 本文件
@@ -69,7 +69,7 @@ joyarm_code/
 - `utils` → 仅 numpy；
 - `robotics` / `backend` → 依赖 `utils`（+ numpy）；robotics 的 Pin 默认实现另需 `pinocchio`；求解器按属性约定消费 `arm`（经公开门面/属性），**不 import `joyarm`**（约束7）；
 - `joyarm` → **组合根**（组装方式见约束1）：按 config `robotics:` 段查各域 `REGISTRY` 组装成员、按 `backend:` 段 `name` 经 `get_backend` 构建后端，运行期加载 `robot_model/`、`config/`；**运行状态可视化在 joyarm 包内**；
-- `joyarm_ros2_ws/src/*`（规划）→ 依赖 `joyarm_core` + `rclpy`；核心包保持 ROS2-free。
+- `joyarm_ros2/src/*`（规划）→ 依赖 `joyarm_core` + `rclpy`；核心包保持 ROS2-free。
 
 ### 1.3 配置（yaml 分段 + 限位语义）
 
@@ -83,15 +83,16 @@ backend: {name: backend_rebot_arm_b601_dm, 可选运行键 state_refresh_hz/writ
 
 **限位语义**：**backend 下发指令只裁硬限位**（`Backend.send_*` 守卫模板，唯一执行点）；软限位由 JoyArm 直配加载（`joint_limits_soft_arm/end`，必配）作上层状态判断依据（到位判断容差域、neutral 中点、home 校验区间、`rand_q_*` 缺省采样域），不拦指令；config 改动重启生效，**不回写 yaml**。硬限位解析鲁棒性（`limits_from_joint_cfgs`）：限位键值为 NaN/inf → 该键回退未限位（`q_min`→`-inf`、其余→`+inf`）并 warn（防 `np.clip` 产出 NaN 指令静默下发）；`q_min > q_max` 由 cfg↔URDF 硬校验拦截（utils 层仅 warn，勿依赖）。
 
-### 1.4 ROS2 工作空间（`joyarm_ros2_ws/`，**规划——Ch10 落地时创建，当前未建**）
+### 1.4 ROS2 工作空间（`joyarm_ros2/`，**空目录占位已建（含 .gitkeep），Ch10 落地真实包**）
 
-标准 colcon 工作空间，承载所有 ROS2 功能包（第十章起）；`build/ install/ log/` 为构建产物。规划目录：`src/joyarm_node/`（ament_python：`arm_node.py` 每机械臂一节点 + `adapters.py` 内部类型 ↔ ROS2 消息互转，四元数 wxyz↔xyzw 换序）、`config/rebot_arm_b601_dm.yaml`（model/rate/offline）、`launch/arm.launch.py`（+robot_state_publisher/rviz2，namespace 即多臂）。接口约定：状态广播走话题（`joint_states`、`~/tcp_pose`）；连接/夹爪走服务（std_srvs）；轨迹执行规划为 action（自定义 `joyarm_interfaces`）。规划中的应用包：`joyarm_teleop`(Ch12)、`joyarm_vision`(Ch13)、`joyarm_agent`(Ch15)；纯算法管线规划放 `joyarm_core/apps/`（ROS2-free）。
+标准 colcon 工作空间（Ubuntu 24.04 + **ROS2 Jazzy**，系统 Python），承载所有 ROS2 功能包（第十章起）；`build/ install/ log/` 为构建产物。规划目录：`src/joyarm_node/`（ament_python：`arm_node.py` 每机械臂一节点 + `adapters.py` 内部类型 ↔ ROS2 消息互转，四元数 wxyz↔xyzw 换序）、`config/rebot_arm_b601_dm.yaml`（model/rate/offline）、`launch/arm.launch.py`（+robot_state_publisher/rviz2，namespace 即多臂）。接口约定：状态广播走话题（`joint_states`、`~/tcp_pose`）；连接/夹爪走服务（std_srvs）；轨迹执行规划为 action（自定义 `joyarm_interfaces`）。规划中的应用包：`joyarm_teleop`(Ch12)、`joyarm_vision`(Ch13)、`joyarm_agent`(Ch15)；纯算法管线规划放 `joyarm_core/apps/`（ROS2-free）。**创建流程与模板见 joyarm-ros2pkg-creator skill；agent 操控接口见 joyarm-ros2-operator skill。**
 
-**环境与构建**：`python3 -m pip install --user -e joyarm_code` → `source /opt/ros/humble/setup.bash` → `colcon build` → `source install/setup.bash`。
+**环境与构建**：`sudo apt install ros-jazzy-pinocchio python3-zmq python3-tornado python3-u-msgpack ipython3` → meshcat 以 `uv pip --python /usr/bin/python3 --target ~/.local/... --no-deps` 装 → 写 `~/.local/lib/python3.12/site-packages/joyarm_code.pth` 指向 `joyarm_code/` → `source /opt/ros/jazzy/setup.bash` → `colcon build` → `source install/setup.bash`。
 
 > ⚠️ 边界：`joyarm_node` 不做 ros2_control hardware_interface、不追求直接兼容 MoveIt2。
 > ⚠️ 陷阱①：package.xml 的 XML 注释中禁止双连字符 `--`，否则 catkin_pkg 静默回退，`ros2 run/launch` 找不到包。
 > ⚠️ 陷阱②：ament_python 包 `setup.py` 须声明 `tests_require=["pytest"]`，否则 `colcon test` 发现 0 用例。
+> ⚠️ 陷阱③：系统 Python 勿 `pip install -e joyarm_code`（拉入 numpy≥2/PySide6/mujoco 与 Jazzy 冲突）——只用 .pth 路径文件引入。
 
 ## 2. 命名与设计约定
 
@@ -118,7 +119,7 @@ backend: {name: backend_rebot_arm_b601_dm, 可选运行键 state_refresh_hz/writ
 
 ### 2.3 库边界
 
-SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2_ws/src/`（规划）；快速上手示例脚本 → `quick_start/`；教学脚本 → `chapt/`。
+SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2/src/`（规划）；快速上手示例脚本 → `quick_start/`；教学脚本 → `chapt/`。
 
 ## 3. 模块与 API 速查（随代码进度实时更新）
 
@@ -160,7 +161,10 @@ SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2_ws/src/`（规划）
 | `quick_start/01~09_*.py` | 快速上手例程 9 个：01 对象创建 · 02 连接与状态读取 · 03 标零与参数 · 04 直通电机指令 · 05 在线计算与求解器 · 06 FSM 运动 · 07 安全监视 · 08 拖动示教回放（🟡 整文件暂注释待实现）· 09 综合抓取（🟡 整文件暂注释待实现） | 使用篇 | 01~07 ✅ / 08~09 🟡 |
 | `test/{fkine,ikine,jac,dyn,traj,ctrl}_test.py` | 六域离线测试分析 6 个：fkine · ikine · jacobian · dynamics · trajectory · control | 使用篇 | ✅ |
 | `test/joyarm_test.py` | JoyArm 手动冒烟脚本（FSM 真机逐状态转移序列等） | 使用篇 | ✅ |
-| `.agents/skills/joyarm-{config,urdf,backend,arm}-creator/` | 新型号创建四 skill（各含 SKILL.md + scripts/xx_check.py 自检脚本）：joyarm-config-creator（assets 模板 template.yaml + 完整性检查）· joyarm-urdf-creator（references 机械臂URDF格式规范.md + 资产检查）· joyarm-backend-creator（assets 模板 backend_template.py + 接入自检）· joyarm-arm-creator（整机集成四步校验） | 使用篇 | ✅ |
+| `.agents/skills/joyarm-{config,model,backend,arm}-creator/` | 新型号创建四 skill（各含 SKILL.md + scripts/xx_check.py 自检脚本）：joyarm-config-creator（assets 模板 template.yaml + 完整性检查）· joyarm-model-creator（references 机械臂URDF格式规范.md + 资产检查）· joyarm-backend-creator（assets 模板 backend_template.py + 接入自检）· joyarm-arm-creator（整机集成四步校验） | 使用篇 | ✅ |
+| `.agents/skills/joyarm-robotics-creator/` | 算法扩展 skill：六域新增算法全流程——assets 六域子类模板（fkine/ikine/jacobian/dynamics/trajectory/control，拷贝→继承→REGISTRY 注册）+ scripts/robotics_check.py 四级离线自检（注册命名 / 构造 / 契约数值含 pin 参考与探针仿真 / 整机接入） | Ch2~6/8 | ✅ |
+| `.agents/skills/joyarm-ros2pkg-creator/` | ROS2 包创建 skill：assets 节点包模板（ament_python：arm_node/adapters 四元数换序/launch/config/test）+ 接口包模板（ament_cmake：rosidl msg/srv/action）+ scripts/ros2pkg_check.py 四级离线自检（结构陷阱 / 环境 / colcon 构建测试 / launch 冒烟，产物全在 /tmp） | Ch10~13/15 | ✅ |
+| `.agents/skills/joyarm-ros2-operator/` | ROS2 agent 操控 skill：scripts/arm_operator.py JSON CLI（status/tcp/move_joints/gripper/event/wait_state，运动级 --confirm 门控与软限位校验）+ 操作规程 SKILL.md + operator_check.py 三级自检 | Ch15 | ✅ |
 
 ### 3.2 组装与数据流
 

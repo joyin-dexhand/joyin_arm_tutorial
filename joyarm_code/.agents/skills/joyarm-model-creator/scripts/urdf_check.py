@@ -1,6 +1,6 @@
 """
 ==============================================================================
-URDF 模型资产检查  (joyarm-urdf-creator skill)
+URDF 模型资产检查  (joyarm-model-creator skill)
 ==============================================================================
 【功能概要】
     离线检查某型号机械臂的 robot_model 模型资产是否满足 joyarm_core 接入要求：
@@ -27,7 +27,7 @@ URDF 模型资产检查  (joyarm-urdf-creator skill)
     ⓪ 安装 uv（仅首次）：curl -LsSf https://astral.sh/uv/install.sh | sh
        （Windows PowerShell：irm https://astral.sh/uv/install.ps1 | iex）
     ① cd <仓库路径>/joyarm_code && uv sync && source .venv/bin/activate
-    ② python .agents/skills/joyarm-urdf-creator/scripts/urdf_check.py --model <型号>
+    ② python .agents/skills/joyarm-model-creator/scripts/urdf_check.py --model <型号>
        （离线脚本，无需硬件；--model 缺省 rebot_arm_b601_dm）
 
 【预期输出】
@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))       # 仓库未�
 from joyarm_core.joyarm import load_config                         # 读取 config/<型号>.yaml（joyarm_core 公开入口）
 
 # ---------------- 常量（校验口径与 joyarm.py 保持一致） ----------------
-_JOYARM_CODE_DIR = Path(__file__).resolve().parents[4]             # joyarm_code/ 根目录（scripts→skill→skills→.agents→joyarm_code）
+_JOYARM_CODE_DIR = Path(__file__).resolve().parents[4]  # joyarm_code/ 根目录（scripts→skill→skills→.agents→joyarm_code）
 _ROBOT_MODEL_DIR = _JOYARM_CODE_DIR / "joyarm_core" / "robot_model"  # 全部型号模型资产的根目录
 _ACTIVE_JOINT_TYPES = ("revolute", "continuous", "prismatic")      # 活动关节类型（同 joyarm.py _ACTIVE_JOINT_TYPES）
 _LIMIT_KEYS = ("lower", "upper", "effort", "velocity")             # <limit> 四限位键（同 URDF 规范第 4 节）

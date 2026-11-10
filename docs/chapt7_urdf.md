@@ -424,7 +424,7 @@ $$
 | `inertial/origin rpy` | 惯性坐标系相对 link 坐标系的朝向，单位 rad | 报告惯量时采用的坐标轴方向 |
 | `inertia` 的六个分量 | 以质心为中心、在惯性坐标系下表达的惯性张量 | 同一计算中心、同一轴向下的惯量数据 |
 
-这里的 `origin` 位于 `inertial` 内，用于定位质心和惯性坐标系；第 4.5 节的 `joint/origin` 用于描述关节连接。两个标签名称相同，所属对象和用途不同。字段定义可对照 [ROS 官方物理属性教程](https://docs.ros.org/en/humble/Tutorials/URDF/Adding-Physical-and-Collision-Properties-to-a-URDF-Model.html)。
+这里的 `origin` 位于 `inertial` 内，用于定位质心和惯性坐标系；第 4.5 节的 `joint/origin` 用于描述关节连接。两个标签名称相同，所属对象和用途不同。字段定义可对照 [ROS 官方物理属性教程](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/URDF/Adding-Physical-and-Collision-Properties-to-a-URDF-Model.html)。
 
 #### 4.7.4 从 CAD 质量属性到导出参数
 

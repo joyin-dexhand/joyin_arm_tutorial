@@ -1,9 +1,9 @@
 ---
-name: joyarm-urdf-creator
+name: joyarm-model-creator
 description: "为 JoyArm 新型号机械臂创建或修复 robot_model 模型资产（URDF、mesh 网格、MuJoCo mjcf）时使用——新建型号目录骨架、SolidWorks 导出或手写 URDF、mesh 整理、命名与四限位规范核对、运行七项 URDF 校验并修复报错"
 ---
 
-# JoyArm URDF 模型资产创建
+# JoyArm 模型资产创建
 
 为新型号机械臂接入 joyarm_core 创建 `robot_model/` **模型资产**（URDF + 网格 + MuJoCo 模型），负责创建、完善与测试。型号接入由四个 skill 依序协作：[joyarm-config-creator](../joyarm-config-creator/) 配置文件（`config/<型号>.yaml`）→ **本 skill 模型资产** → [joyarm-backend-creator](../joyarm-backend-creator/) 硬件后端（`backend/backend_<型号>.py`）→ [joyarm-arm-creator](../joyarm-arm-creator/) 整机创建与联调；本 skill 产出合格后，由 joyarm-arm-creator 统一装配。
 
@@ -77,7 +77,7 @@ URDF 内 mesh 采用**相对路径**引用（如 `../meshes/link0.STL`），因�
 在 `joyarm_code/` 目录下运行（离线，无需硬件）：
 
 ```bash
-python .agents/skills/joyarm-urdf-creator/scripts/urdf_check.py --model <型号>
+python .agents/skills/joyarm-model-creator/scripts/urdf_check.py --model <型号>
 ```
 
 脚本对七项要求逐项输出 `[PASS]/[FAIL]` 及明细表，判定标准为**七项全 PASS → 打印 SUCCESS、退出码 0**：
