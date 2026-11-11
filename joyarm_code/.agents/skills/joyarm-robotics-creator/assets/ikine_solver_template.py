@@ -1,12 +1,19 @@
 """`TemplateIkineSolver` —— IkineSolver 子类实现模板（逆运动学）
 
-新增逆运动学算法的步骤（详见本 skill 的 SKILL.md）：
+新增逆运动学算法的步骤（详见本 skill 的 SKILL.md 第 3 节「七步接入新算法」）：
     1. 拷贝本文件为 `joyarm_core/robotics/ikine/ikine_solver_<new>.py`，类名改为 `<New>IkineSolver`，
        并把全文占位符 `<new>` / `<New>` 替换为算法名（snake_case / 驼峰，如 `lm` / `Lm`）；
     2. 按 :meth:`solve` 的实现要点完成算法；解析法可另覆写 `solve_all`（见类 docstring）；
     3. 在 `robotics/ikine/__init__.py` 导入新类，并在 `REGISTRY` 加一行 `"<new>_ikine_solver": <New>IkineSolver`；
-    4. 运行 `robotics_check.py --domain ikine --name <new>_ikine_solver`，逐项修复至全部 PASS；
-    5. 把本文件头 docstring 改为算法介绍（算法 / 数据 / 用法三段，参照 `ikine_solver_pin.py`）。
+    4. 在 `joyarm_code/` 目录下运行四级自检脚本，按 FAIL 行证据逐项修复，循环至退出码 0：
+       `uv run python .agents/skills/joyarm-robotics-creator/scripts/robotics_check.py`
+       `--domain ikine --name <new>_ikine_solver`；
+    5. 运行 `uv run python test/ikine_test.py <型号> --headless`，按「分析结论」表逐项对比优化，循环至退出码 0
+       （GUI 形态去掉 --headless；本域经门面测 cfg 已加载成员，新算法须先做第 6 步 yaml 选配才被覆盖）；
+    6. 在 `config/<型号>.yaml` 的 `robotics.ikine` 列表末尾追加 `"<new>_ikine_solver"`（首位默认激活不变），
+       复跑第 4 步：第四级「整机接入」由 SKIP 转为逐项实检；
+    7. 全域回归与文档同步（命令见 SKILL.md 第 7 步）：把本文件头 docstring 改为算法介绍
+       （算法 / 数据 / 用法三段，参照 `ikine_solver_pin.py`）。
 
 契约要点：
     - 构造参数自足（如数值法的阻尼/步长上限/重启次数），cfg `robotics.ikine` 条目的其余键原样透传给构造器；

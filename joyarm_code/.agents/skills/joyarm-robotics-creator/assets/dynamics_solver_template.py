@@ -1,12 +1,19 @@
 """`TemplateDynamicsSolver` —— DynamicsSolver 子类实现模板（动力学）
 
-新增动力学算法的步骤（详见本 skill 的 SKILL.md）：
+新增动力学算法的步骤（详见本 skill 的 SKILL.md 第 3 节「七步接入新算法」）：
     1. 拷贝本文件为 `joyarm_core/robotics/dynamics/dynamics_solver_<new>.py`，类名改为 `<New>DynamicsSolver`，
        并把全文占位符 `<new>` / `<New>` 替换为算法名（snake_case / 驼峰，如 `newton_euler` / `NewtonEuler`）；
     2. 按四个抽象方法的实现要点完成算法（四者须全部实现，缺一即无法实例化）；
     3. 在 `robotics/dynamics/__init__.py` 导入新类，并在 `REGISTRY` 加一行 `"<new>_dynamics_solver": <New>DynamicsSolver`；
-    4. 运行 `robotics_check.py --domain dynamics --name <new>_dynamics_solver`，逐项修复至全部 PASS；
-    5. 把本文件头 docstring 改为算法介绍（算法 / 数据 / 用法三段，参照 `dynamics_solver_pin.py`）。
+    4. 在 `joyarm_code/` 目录下运行四级自检脚本，按 FAIL 行证据逐项修复，循环至退出码 0：
+       `uv run python .agents/skills/joyarm-robotics-creator/scripts/robotics_check.py`
+       `--domain dynamics --name <new>_dynamics_solver`；
+    5. 运行 `uv run python test/dyn_test.py <型号> --headless`，按「分析结论」表逐项对比优化，循环至退出码 0
+       （GUI 形态去掉 --headless；本域经门面测 cfg 已加载成员，新算法须先做第 6 步 yaml 选配才被覆盖）；
+    6. 在 `config/<型号>.yaml` 的 `robotics.dynamics` 列表末尾追加 `"<new>_dynamics_solver"`（首位默认激活不变），
+       复跑第 4 步：第四级「整机接入」由 SKIP 转为逐项实检；
+    7. 全域回归与文档同步（命令见 SKILL.md 第 7 步）：把本文件头 docstring 改为算法介绍
+       （算法 / 数据 / 用法三段，参照 `dynamics_solver_pin.py`）。
 
 契约要点：
     - 四项须自洽：`idyn(q,dq,ddq) = M(q)·ddq + C(q,dq) + G(q)`，`idyn(q,0,0) = G(q)`，`M` 对称正定；

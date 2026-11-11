@@ -11,22 +11,25 @@ robotics 六域算法离线自检  (joyarm-robotics-creator skill)
     3. 第三级（契约与数值）：以离线 joyArm(model) 为鸭子 arm，按域判定数学契约——
        fkine 对 pin 参考、ikine 可达成功率+回代+不可达不抛、jacobian 对 pin 参考与中心差分、
        dynamics 对称正定+RNEA 分解+对 pin 参考、traj/ctrl 用探针 arm 做记录与一阶闭环仿真；
-    4. 第四级（整机接入）：算法配置进 yaml 时核对 get/set 求解器与门面冒烟，未配置记 SKIP 并给接入提示；
+    4. 第四级（整机接入）：算法配置进 yaml 时核对 get/set 求解器与门面冒烟——fkine/ikine/jacobian/dynamics
+       调数学门面，trajectory 经 set_target_trajframe 发布单帧目标后验证激活规划器 plan/sample 链路，
+       control 验证控制器 MODE 对应的下发通道；未配置记 SKIP 并给接入提示；
     5. 无 --domain/--name 时逐域检查全部已注册算法，并自检本 skill assets/ 下六个子类模板。
 
 【原理简介】
     JoyArm 算法层六域（fkine/ikine/jacobian/dynamics/trajectory/control）均为
     「ABC 基类 + 子类实现 + REGISTRY 注册 + yaml 选配」。新增算法只改两处——子类文件与
     注册表一行——却没有任何机制把关命名、契约与数值正确性；本脚本把 joyarm_code/AGENTS.md
-    约束 2/5/6/7/9 落成可执行判据：命名链与 abc 完备性查结构，构造与整机接入查装配链路，
-    数值契约以 pin 实现为中心差分/回代参考（算法本身即参考实现时该项 SKIP 不自比），
-    轨迹/控制用记录下发并做一阶仿真的探针 arm 离线驱动。全程离线、无需硬件。
+    约束 2/5/6/7/9/10 落成可执行判据：显式注册、命名链与 abc 完备性查结构（约束 2/9/10），
+    构造参数自足、不 import joyarm 与通用参数在前/特有参数仅关键字的调用形态查接口契约（约束 5/7），
+    字典化装配、热切换与门面冒烟查整机接入链路（约束 6）；数值契约以 pin 实现为中心差分/回代参考
+    （算法本身即参考实现时该项 SKIP 不自比），轨迹/控制用记录下发并做一阶仿真的探针 arm 离线驱动。
+    全程离线、无需硬件。
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
     curl -LsSf https://astral.sh/uv/install.sh | sh            # Linux
-    # Windows PowerShell:  irm https://astral.sh/uv/install.ps1 | iex
-
+    # irm https://astral.sh/uv/install.ps1 | iex               # Windows PowerShell
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
     source .venv/bin/activate
@@ -686,6 +689,10 @@ def check_contract(domain: str, name: str, arm, specs: dict) -> list:
 def check_integration(domain: str, name: str, arm, specs: dict) -> list:
     """第四级检查：算法配置进型号 yaml 时核对装配链路与门面冒烟。
 
+    冒烟按域分发：fkine/ikine/jacobian/dynamics 调数学门面；trajectory 走
+    `set_target_trajframe` 发布单帧目标 + 激活规划器 plan/sample（`_smoke_trajectory`）；
+    control 查 MODE 对应下发通道（`_smoke_control`）。
+
     :param domain: 域名。
     :param name: 注册名。
     :param arm: 离线 `joyArm(model)` 对象。
@@ -706,7 +713,11 @@ def check_integration(domain: str, name: str, arm, specs: dict) -> list:
     rng = np.random.default_rng(SEED_Q)                        # 冒烟采样（固定种子）
     q = rand_within_limits(arm.joint_limits_soft_arm, rng=rng) # 随机关节角
     frame = arm.get_config()["joyarm"]["frame_end"]            # 末端帧名
-    try:                                                        # 门面冒烟（traj 无单发门面，以切换为准）
+    if domain == "trajectory":                                  # traj 无单发数学门面：走目标通道 + plan/sample
+        return rows + _smoke_trajectory(name, arm, specs, q)
+    if domain == "control":                                     # ctrl 无单发数学门面：查 MODE 对应下发通道
+        return rows + _smoke_control(name, arm)
+    try:                                                        # 数学门面冒烟（四个求解器域）
         if domain == "fkine":
             arm.solve_fkine(q, frame)                           # 正解冒烟
         elif domain == "ikine":
@@ -719,6 +730,73 @@ def check_integration(domain: str, name: str, arm, specs: dict) -> list:
     except Exception as exc:                                    # 门面异常记 FAIL
         rows.append(("门面调用冒烟", FAIL, repr(exc)))
     return rows
+
+
+def _smoke_trajectory(name: str, arm, specs: dict, q) -> list:
+    """第四级 traj 冒烟：`set_target_trajframe` 发布单帧目标 → plan/sample 链路。
+
+    与运行期链路同形：应用线程 `set_target_trajframe` 原子发布，规划线程 `plan(arm, 目标)` 消费，
+    控制线程 `sample(t)` 取帧。激活对象无公开取用口，plan/sample 以 yaml 同参构造的同名注册实例
+    对真离线 arm 驱动；未连接时读不到关节状态，需起点的规划器（如三次多项式）按契约明确拒绝，
+    该离线语义记 SKIP（与 control 的 MIT 闭环同口径，真机/仿真验收），通道往返仍如实判定。
+
+    :param name: 注册名（已由调用方激活）。
+    :param arm: 离线 `joyArm(model)` 对象。
+    :param specs: `yaml_specs()` 返回的域规格表（同参构造用）。
+    :param q: `(n,)` 软限位内的目标关节角，rad。
+    :return: 结果行列表（单行）。
+    """
+    label = "目标通道 → plan/sample 冒烟"                       # 本项检查名
+    try:
+        arm.set_target_trajframe(TrajFrame(time=time.time() + TRAJ_T_DEMO, q=q))   # 发布单帧目标
+        tgt = arm.get_target_trajframe()                        # 读回（深拷贝往返应无损）
+        ok_chan = isinstance(tgt, TrajFrame) and np.array_equal(np.asarray(tgt.q, float), q)   # 通道往返
+        if not ok_chan:                                         # 通道失真：后序链路失去前提
+            return [(label, FAIL, "目标通道往返失真（set_target_trajframe / get_target_trajframe 不一致）")]
+        planner, _ = build_instance("trajectory", name, specs)  # 激活成员同参实例（激活对象无公开取用口）
+        try:
+            ok_plan = bool(planner.plan(arm, [tgt]))            # plan 链路（真离线整机作 arm）
+            plan_ev = "plan 成功"
+        except Exception as exc:                                # 明确拒绝（如起点状态不可得）
+            ok_plan = False
+            msg = " ".join(str(exc).split())                    # 折叠空白压成单行
+            plan_ev = f"plan 拒绝：{msg[:60]}{'……' if len(msg) > 60 else ''}"
+        if not ok_plan:
+            if arm.is_connected_arm is not True:                # 离线未连接：需在线状态的拒绝属确定语义
+                return [(label, SKIP, f"目标往返一致；{plan_ev}（离线未连接，真机/仿真验收）")]
+            return [(label, FAIL, f"目标往返一致；{plan_ev}")]
+        ok_act = arm.set_traj_solver(name) is True              # 激活规划器按已发布目标试规划（同规划线程调用形态）
+        frame = planner.sample(time.time())                     # sample 链路：当前时刻一帧
+        ok_smpl = (isinstance(frame, TrajFrame) and np.asarray(frame.q).shape == (arm.n_arm,)
+                   and bool(np.all(np.isfinite(np.asarray(frame.q, float)))))    # 帧类型/形状/有限
+        return [(label, PASS if (ok_act and ok_smpl) else FAIL,
+                 f"目标往返一致 / 激活规划器试规划{'成功' if ok_act else '失败'} / "
+                 f"sample 帧{'有效（q (n,) 有限）' if ok_smpl else '无效'}")]
+    except Exception as exc:                                    # 链路任一环异常记 FAIL
+        return [(label, FAIL, repr(exc))]
+    finally:
+        arm.set_target_trajframe(None)                          # 清空目标通道，还原离线 arm
+
+
+def _smoke_control(name: str, arm) -> list:
+    """第四级 ctrl 冒烟：控制器 MODE 须对应 arm 上存在的下发通道（只核对语义，不实际下发）。
+
+    运行期控制线程每拍调 `step`，控制器经与 `MODE` 对应的 `arm.send_*_arm` 下发；
+    离线 arm 未连接，实发会被后端连接门禁拒绝，故此处只核对「MODE → 通道」映射与通道可调用。
+
+    :param name: 注册名（已由调用方激活）。
+    :param arm: 离线 `joyArm(model)` 对象。
+    :return: 结果行列表（单行）。
+    """
+    label = "MODE 对应下发通道冒烟"                             # 本项检查名
+    mode = getattr(domain_registry("control")[name], "MODE", None)   # 控制器类属性 MODE
+    channel = {ControlMode.MIT: "send_mit_arm", ControlMode.POSITION: "send_position_arm",
+               ControlMode.VELOCITY: "send_velocity_arm"}.get(mode)  # MODE → 下发通道名（非枚举得 None）
+    if channel is None:                                         # MODE 不在三态内：无通道可对应
+        return [(label, FAIL, f"MODE = {mode} 无对应下发通道（须为 ControlMode 三态之一）")]
+    ok = callable(getattr(arm, channel, None))                  # 通道在 arm 上存在且可调用
+    return [(label, PASS if ok else FAIL,
+             f"MODE = {mode} → arm.{channel}" + ("" if ok else " 不存在或不可调用"))]
 
 
 # ============================================================
@@ -812,6 +890,11 @@ def main() -> None:
     if args.name and not args.domain:                           # --name 依赖 --domain
         parser.error("--name 须与 --domain 同用（如 --domain fkine --name pin_fkine_solver）")
     domains = [args.domain] if args.domain else list(DOMAINS)   # 待查域列表
+    cfg_path = CONFIG_DIR / f"{args.model}.yaml"                # 型号 yaml 路径
+    if not cfg_path.is_file():                                  # 型号无配置：用法错误，退出码 2
+        models = ", ".join(sorted(p.stem for p in CONFIG_DIR.glob("*.yaml")))
+        print(f"错误：型号『{args.model}』无配置文件 {cfg_path}；可用型号：{models}")
+        sys.exit(2)
     specs = yaml_specs(args.model)                              # 型号 yaml robotics 规格
     for d in domains:                                           # 参数与注册表一致性预检
         if args.name and args.name not in domain_registry(d):

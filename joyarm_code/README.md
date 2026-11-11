@@ -7,7 +7,7 @@ joyarm_code/
 ├── joyarm_core/     # ★ 核心 SDK ：joyarm / robotics / backend / utils / robot_model / config
 ├── joyarm_ros2/  # ROS2 工作空间（Ch10 落地）
 ├── chapt/           # 章节教学示例脚本（一次性演示）
-├── test/            # 测试（含 fkine/ikine/jac/dyn/traj/ctrl 六域离线测试脚本）
+├── test/            # 测试（fkine/ikine/jac/dyn/traj/ctrl 六域离线测试脚本，双形态）
 ├── quick_start/     # 快速上手
 ├── .agents/skills/  
 └── pyproject.toml   # 工程配置与依赖

@@ -10,8 +10,7 @@
 【环境与运行】
     # 0. 安装 uv（仅首次）
     curl -LsSf https://astral.sh/uv/install.sh | sh            # Linux
-    # Windows PowerShell:  irm https://astral.sh/uv/install.ps1 | iex
-
+    # irm https://astral.sh/uv/install.ps1 | iex               # Windows PowerShell
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
     # 若 Linux 缺少 libxcb-cursor.so.0 ，则先安装：

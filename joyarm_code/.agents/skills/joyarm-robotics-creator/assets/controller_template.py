@@ -1,12 +1,19 @@
 """`TemplateController` —— Controller 子类实现模板（控制律）
 
-新增控制律的步骤（详见本 skill 的 SKILL.md）：
+新增控制律的步骤（详见本 skill 的 SKILL.md 第 3 节「七步接入新算法」）：
     1. 拷贝本文件为 `joyarm_core/robotics/control/controller_<new>.py`，类名改为 `<New>Controller`，
        并把全文占位符 `<new>` / `<New>` 替换为算法名（snake_case / 驼峰，如 `joint_pd` / `JointPd`）；
     2. 按控制律所需电机模式覆写类属性 `MODE`，并按 :meth:`step` 的实现要点完成算法；
     3. 在 `robotics/control/__init__.py` 导入新类，并在 `REGISTRY` 加一行 `"<new>_controller": <New>Controller`；
-    4. 运行 `robotics_check.py --domain control --name <new>_controller`，逐项修复至全部 PASS；
-    5. 把本文件头 docstring 改为算法介绍（算法 / 数据 / 用法三段，参照 `controller_joint_drag_teach.py`）。
+    4. 在 `joyarm_code/` 目录下运行四级自检脚本，按 FAIL 行证据逐项修复，循环至退出码 0：
+       `uv run python .agents/skills/joyarm-robotics-creator/scripts/robotics_check.py`
+       `--domain control --name <new>_controller`；
+    5. 运行 `uv run python test/ctrl_test.py <型号> --headless`，按「分析结论」表逐项对比优化，循环至退出码 0
+       （GUI 形态去掉 --headless；本域直接实例化被测实现并以 StubArm 仿真，无需 yaml 选配）；
+    6. 需经 FSM 使用时，在 `config/<型号>.yaml` 的 `robotics.control` 列表末尾追加（必配 `ctrl_hz`，
+       首位默认激活不变），复跑第 4 步：第四级「整机接入」由 SKIP 转为逐项实检；
+    7. 全域回归与文档同步（命令见 SKILL.md 第 7 步）：把本文件头 docstring 改为算法介绍
+       （算法 / 数据 / 用法三段，参照 `controller_joint_drag_teach.py`）。
 
 契约要点：
     - `MODE` 决定 FSM 进入 MOTION 态时给电机设的模式，`step` 只能用与之对应的下发方法；
@@ -15,7 +22,7 @@
 """
 from __future__ import annotations
 
-from joyarm_core.robotics.control.controller import Controller                    # 基类（绝对导入：自检脚本按路径加载模板）
+from joyarm_core.robotics.control.controller import Controller                   # 基类（绝对导入：自检脚本按路径加载模板）
 from joyarm_core.utils.types import ControlMode, JointState, TrajFrame           # 电机模式枚举、关节状态、轨迹帧
 
 __all__ = ["TemplateController"]

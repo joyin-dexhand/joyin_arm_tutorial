@@ -80,7 +80,7 @@ class MdhFkineSolver(FkineSolver):
             missing = [key for key in ("arm_mdh", "T_linkn_endtcp") if key not in cfg]
             if missing:
                 raise ValueError(
-                    "fkine_solver_mdh.py - MdhFkineSolver：cfg.joyarm 段缺 {missing} 键，该型号未提供 MDH 数据，不可用 MDH 求解器"
+                    f"fkine_solver_mdh.py - MdhFkineSolver：cfg.joyarm 段缺 {missing} 键，该型号未提供 MDH 数据，不可用 MDH 求解器"
                 )
             mdh = np.asarray(cfg["arm_mdh"], dtype=float)
             T_ne = np.asarray(cfg["T_linkn_endtcp"], dtype=float)
@@ -113,7 +113,7 @@ class MdhFkineSolver(FkineSolver):
         )
         if frame_id != end_id:
             raise ValueError(
-                "fkine_solver_mdh.py - MdhFkineSolver.solve：仅支持末端 frame {frame_end!r}，实际为 {frame!r}"
+                f"fkine_solver_mdh.py - MdhFkineSolver.solve：仅支持末端 frame {frame_end!r}，实际为 {frame!r}"
             )
 
         return Pose.from_T(_fkine_mdh(mdh, q) @ T_ne)
