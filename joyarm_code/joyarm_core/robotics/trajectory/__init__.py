@@ -10,10 +10,16 @@
 from .traj_planner import TrajPlanner
 from .traj_planner_single_joint_direct import SingleJointDirectTrajPlanner
 from .traj_planner_single_joint_cubic import SingleJointCubicTrajPlanner
+from .traj_planner_single_joint_quintic import SingleJointQuinticTrajPlanner
+from .traj_planner_single_joint_trapezoid import SingleJointTrapezoidTrajPlanner
 
 REGISTRY: dict = {
     "single_joint_direct_traj_planner": SingleJointDirectTrajPlanner,
     "single_joint_cubic_traj_planner": SingleJointCubicTrajPlanner,
+    "single_joint_quintic_traj_planner": SingleJointQuinticTrajPlanner,
+    "single_joint_trapezoid_traj_planner": SingleJointTrapezoidTrajPlanner,
 }
 
-__all__ = ["TrajPlanner", "REGISTRY", "SingleJointDirectTrajPlanner", "SingleJointCubicTrajPlanner"]
+__all__ = ["TrajPlanner", "REGISTRY", 
+            "SingleJointDirectTrajPlanner", "SingleJointCubicTrajPlanner",
+            "SingleJointQuinticTrajPlanner", "SingleJointTrapezoidTrajPlanner"]

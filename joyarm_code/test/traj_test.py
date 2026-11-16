@@ -1,35 +1,34 @@
 """
 ==============================================================================
-trajectory 轨迹规划双形态测试
+trajectory 轨迹规划测试（GUI / --headless 双形态）
 ==============================================================================
 【功能概要】
-    trajectory 域离线测试工具，无需硬件，双形态共用同一批检查函数；被测成员遍历 REGISTRY 全部注册名：
-      - GUI 形态（默认，给人看）：左侧 3D 视图按采样率逐帧回放 cubic 轨迹；右侧输入目标 q 与时长 T、
-        「计算」按钮和两张表——采样序列表（τ、q、dq）与边界与对比结论表（全部断言逐项结论）；
-        启动即完成全部检查并填表，点「计算」按新输入全部重算并重播 3D 轨迹；
-      - --headless 形态（给 agent 看）：纯命令行，不创建任何窗口，按 ①~⑥ 分节打印全部检查、
-        末节「分析结论」表与「断言统计：k/n 项通过」行；全部通过退出码 0，任一未过退出码 1。
-    检查内容：① 测试环境 ② 契约：REGISTRY 全成员逐个构造 + 每成员通用契约 6 项（未规划先采样抛错、
-    单帧 plan 返 True、采样序列全有限、终点保持、无效目标受控处理、多帧告警去重）③ direct 专属：
-    透传/拷贝隔离/无效回退/多帧告警去重 ④ cubic 专属：四边界/缺省末速/超末保持/过期目标/无效回退/
-    多帧/time 缺失抛错/导数自洽 ⑤ 双规划器同目标并排对比 ⑥ 分析结论：成员 × 契约项结论表
-    （按成员分行、附关键数值与判据）+ direct/cubic 行为对照表。
-    ③④⑤ 按注册名点名检查域内既有 direct/cubic 两实现的特性；新注册成员自动进 ② 的构造与
-    通用契约及 ⑥ 的成员结论表，不强制进对比。
+    轨迹规划域的离线测试工具，不连硬件即可运行，两形态共用同一批检查函数、结论一致；
+    被测成员遍历 REGISTRY 全部注册名（新注册成员自动纳入契约检查与结论表）：
+      - GUI 形态（默认，给人看）：
+          启动即完成全部检查并填「边界与对比结论表」（检查与「计算」输入解耦，此后不重跑）；
+          右侧选规划器（REGISTRY 成员下拉）+ 输入目标 TrajFrame 帧（q/dq/ddq 与时长 T），
+          点「计算」自当前 t 规划并采样至目标帧终点 t：
+            三维图绘制末端位置轨迹与沿程姿态轴架（整条 T 矩阵轨迹），
+            关节位置/速度/加速度三组曲线分组其下（T_min 拓展段以灰虚线标出请求到达时刻）；
+          左侧 3D 视图与曲线游标按当前时间戳实时回放；起点链式衔接——上段终点即本段起点。
+      - headless 形态（--headless，给 agent 看）：纯命令行，不创建窗口与 3D 视图，
+          按 ①~⑥ 分节打印检查明细，末节「分析结论」给出结论表与断言统计，退出码 0 全过 / 1 有未过。
 
 【原理简介】
-    规划器把"带到达时刻的目标"加工成随时间变化的轨迹：plan(arm, target) 结合机械臂当前状态算出
-    轨迹并缓存于对象内，sample(t) 按 Unix 绝对秒 t 取回该时刻的轨迹帧 TrajFrame。
-    - direct：只取单帧目标（q 锚定有效性），任意时刻恒透传该帧 q/dq/ddq/tau（缺失为 None），忽略时刻 t；
-    - cubic：由起点 (q0,dq0) 与终点 (q1,dq1) 四个边界约束解 q(τ)=c0+c1τ+c2τ²+c3τ³，T=目标时刻−规划时刻，
-      τ 钳位 [0,T]（超末保持末端状态）；目标已过期则不解多项式、恒定发布目标。
-    被测成员遍历 REGISTRY 逐个直接实例化（无门面），构造口径同 robotics_check.build_instance：
-    读型号 yaml 的 robotics.trajectory 段，已配置成员用其条目参数（剥离 plan_hz 起搏键）、
-    未配置成员走缺省无参，构造抛错即记该成员未通过。通用契约只取基类与子类模板的成文口径，
-    故对任何合规新成员都可判定；「回退 home 且返 True」「告警恰 1 次」等属 direct/cubic 自身特性，
-    留在专属节断言。cubic 的起点取自 arm.get_state_arm()，离线真机该接口返回 None，
-    故以接口同名的鸭子替身 StubArm 向全部成员提供确定起点（joyArm 仅用于打印域信息与取
-    home_arm/软限位）。
+    规划器把"带到达时刻的目标"加工成随时间变化的参考轨迹：plan(arm, target) 结合机械臂当前状态
+    算出轨迹并缓存于对象内，sample(t) 按绝对时刻取回该时刻的轨迹帧 TrajFrame。六节检查：
+      ① 测试环境：型号加载与成员清单；
+      ② 通用契约：REGISTRY 全成员逐个构造（已选配走 yaml 条目参数、未选配走缺省无参），
+         每成员断言未规划先采样抛错、单帧 plan 返 True、采样全有限、终点保持、
+         无效目标受控、多帧告警去重；
+      ③ direct 专属：逐域透传、拷贝隔离、无效回退、告警去重与复位；
+      ④ cubic/quintic/trapezoid 专属：cubic 四边界与导数自洽；quintic 六边界（含非零端加速度）与辛普森型导数自洽；
+         trapezoid 四边界、密网格限速、加速度三值、四情形定向、T_min 拓展与 v_max 卡位、位移面积恒等；
+      ⑤ direct×cubic 同目标并排对比；
+      ⑥ 分析结论：成员 × 契约项结论表 + 四实现行为对照表。
+    起点取自 arm.get_state_arm() 的 (q, dq)（离线真机该接口返回 None），
+    故以接口同名的鸭子替身 StubArm 向全部成员提供确定起点。
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
@@ -38,15 +37,16 @@ trajectory 轨迹规划双形态测试
 
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
-    # 若 Linux 缺少 libxcb-cursor.so.0 ，则先安装：
+    # 若 Linux 缺少 libxcb-cursor.so.0 ，则先安装（GUI 形态需要）：
     sudo apt-get install -y libxcb-cursor0
 
     # 2. 运行（离线，无需硬件；加 --headless 为纯命令行形态）
     uv run python test/traj_test.py <型号> [--headless]      # 如：rebot_arm_b601_dm
 
 【预期输出】
-    GUI 形态：控制台打印域信息与检查汇总后弹出窗口，3D 视图回放 cubic 轨迹，两张表填好结论。
-    --headless 形态：①~⑥ 六节控制台输出 + 分析结论表 + 断言统计行，退出码 0 = 全部通过。
+    GUI 形态：控制台打印域信息与检查汇总后弹出窗口，左侧 3D 按当前时刻实时回放，
+        右侧三维末端位姿轨迹 + 关节 θ/θ̇/θ̈ 曲线组与结论表填好。
+    headless 形态：①~⑥ 六节控制台输出 + 分析结论表 + 断言统计行，退出码 0 = 全部通过。
 ==============================================================================
 """
 
@@ -67,7 +67,7 @@ from joyarm_core.robotics.trajectory import REGISTRY, TrajPlanner  # 轨迹域�
 from joyarm_core.utils.limits import rand_within_limits  # 软限位内随机采样（显式传 rng 可复现）
 
 # ============================================================
-# 全局常量（规模/种子/阈值可微调；种子仅用本域号段 2060~2062）
+# 全局常量（规模/种子/阈值可微调；种子仅用本域号段 2060~2066）
 # ============================================================
 T_DEMO = 2.0                                             # 默认 cubic 段时长 T（s）：目标时刻 = 规划时刻 + T
 T_MIN_INPUT = 0.1                                        # GUI 输入 T 下限（s）：过短则 plan 前已过期
@@ -75,23 +75,36 @@ T_MAX_INPUT = 30.0                                       # GUI 输入 T 上限�
 N_SAMPLE = 10                                            # [t0, t0+T] 均匀分段数（序列 11 点 + 1 行越末钳位行）
 DQ0_DEMO = 0.05                                          # 规划起点关节速度 dq0（rad/s，全关节同值）
 DQ1_DEMO = 0.02                                          # 目标终点关节速度 dq1（rad/s，全关节同值）
-BOUND_TOL = 1e-9                                         # 四边界约束/导数自洽最大绝对误差（解析解应机器精度）
+DDQ0_DEMO = 0.08                                         # quintic 规划起点关节加速度 ddq0（rad/s²，全关节同值）
+DDQ1_DEMO = -0.04                                        # quintic 目标终点关节加速度 ddq1（rad/s²，全关节同值）
+BOUND_TOL = 1e-9                                         # 边界约束/导数自洽/限速超速的最大绝对误差（解析解应机器精度）
 HOLD_TOL = 1e-6                                          # 终点保持最大绝对误差（同 robotics_check TOL_TRAJ_END 口径）
 HOLD_OFFSETS = (10.0, 60.0)                              # 超末保持检查的采样偏移（s，相对 t0+T）
-N_RAND_CASE = 20                                         # 随机用例组数（direct 透传 / cubic 边界 / 导数各一批）
+N_RAND_CASE = 20                                         # 随机用例组数（direct 透传 / cubic 边界 / quintic 六约束 / 梯形性质各一批）
 SEED_DIRECT_RAND = 2060                                  # direct 随机单帧四域透传的种子
 SEED_CUBIC_BOUND = 2061                                  # cubic 随机起终点四边界约束的种子
 SEED_CUBIC_DERIV = 2062                                  # cubic 随机段导数自洽（dq/ddq）的种子
-DQ_RAND_MAX = 0.5                                        # 随机用例起终点速度幅值上限（rad/s，均匀 ±）
-T_RAND_RANGE = (0.5, 3.0)                                # 随机用例段时长范围（s，均匀）
+SEED_QUINTIC_BOUND = 2063                                # quintic 随机起终点六边界约束（含非零端加速度）的种子
+SEED_QUINTIC_DERIV = 2064                                # quintic 随机段辛普森型导数自洽的种子
+SEED_TRAPEZOID_RAND = 2065                               # trapezoid 随机段全套性质 + 位移面积恒等的种子
+DQ_RAND_MAX = 0.5                                        # 随机用例起终点速度幅值上限（rad/s，均匀 ±；梯形须 < min(v_max)）
+DDQ_RAND_MAX = 1.0                                       # 随机用例起终点加速度幅值上限（rad/s²，均匀 ±）
+T_RAND_RANGE = (0.5, 3.0)                                # 随机用例段时长范围（s，均匀；梯形可被 T_min 拓展）
+TRAP_GRID_N = 6000                                       # 梯形密网格分段数（限速/ddq 三值/位移面积恒等共用）
+AREA_TOL = 1e-6                                          # 位移面积恒等（θ̇ 梯形数值积分 ≈ q1−q0）容差（折点误差 O(a·h²)）
 REPLAY_HZ = 30                                           # GUI 3D 回放采样率（Hz）：每帧 sample(t)→display(q)
-REPLAY_HOLD = 0.5                                        # 回放到达 τ=T 后再保持的时长（s）
+REPLAY_HOLD = 0.5                                        # 回放到达（τ=1）后再保持的时长（s）
+N_PLOT_SAMPLE = 200                                      # 「计算」后 [t0, t_end] 曲线采样点数（绘制密度）
+N_POSE_FRAME = 15                                        # 三维位姿图沿程姿态轴架个数（等距取点，含起终）
+POSE_FRAME_SCALE = 0.08                                  # 姿态轴架臂长 = 轨迹最大边长 × 此比例（自适应尺度）
 ROW_H = 26                                               # 表格固定行高（px）：表高 = 表头 + 行数 × 行高
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "joyarm_core" / "config"  # 型号 yaml 目录（构造参数来源）
 PACING_KEYS = ("name", "plan_hz", "ctrl_hz")             # yaml 条目中不传构造器的键：选型名 + 起搏键
 CORE_LOGGER = "joyarm_core"                              # 包级 logger：各规划器模块 logger 均在其下（含新成员）
 DIRECT_NAME = "single_joint_direct_traj_planner"         # 域内既有实现·单帧直传的注册名（③⑤ 专属节点名）
 CUBIC_NAME = "single_joint_cubic_traj_planner"           # 域内既有实现·三次多项式的注册名（④⑤ 专属节点名）
+QUINTIC_NAME = "single_joint_quintic_traj_planner"       # 域内既有实现·五次多项式的注册名（④ 专属节点名）
+TRAPEZOID_NAME = "single_joint_trapezoid_traj_planner"   # 域内既有实现·梯形速度规划的注册名（④ 专属节点名）
 
 TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字段表（utils/types.py）
     ("time", "float", "绝对时间戳（Unix 秒）"), ("pose", "Pose", "末端位姿参考（笛卡尔任务）"),
@@ -100,15 +113,21 @@ TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字�
     ("dq", "ndarray (n,)", "关节速度参考（rad/s）"), ("ddq", "ndarray (n,)", "关节加速度参考（rad/s²）"),
     ("tau", "ndarray (n,)", "前馈力矩参考（N·m）"),
 )
-CONCLUSION_ROWS = (                                      # ⑥ 两规划器行为逐项对照（与检查项一一对应）
-    ("单帧目标", "任意时刻逐域透传 q/dq/ddq/tau（缺失 None）", "[t0,t0+T] 三次多项式平滑过渡，τ=T 精确到达"),
-    ("目标时刻 t", "忽略（不参与 plan 计算）", "决定 T = t − 规划时刻 与过渡节奏"),
-    ("无效目标", "回退恒定 home 且三域置 None，plan 仍返回 True", "零系数退化段恒保持 home，plan 仍返回 True"),
-    ("过期目标", "无时间概念，行为与单帧相同", "不规划多项式，恒定发布目标 q1（dq=0）"),
-    ("超末采样", "恒为目标帧（四域不变）", "τ 钳位到 T，保持末端状态 (q1, dq1)"),
-    ("多帧目标", "告警一次 + 回退 home，单帧规划后复位", "同左（同一语义）"),
-    ("未规划先采样", "RuntimeError", "RuntimeError"),
-    ("适用场景", "高频目标帧直传流（限速交电机与 backend）", "带到达时刻的单段平滑运动"),
+CONCLUSION_ROWS = (                                      # ⑥ 四规划器行为逐项对照（与检查项一一对应）
+    ("单帧目标", "任意时刻逐域透传 q/dq/ddq/tau（缺失 None）", "[t0,t0+T] 三次多项式平滑过渡，τ=1 精确到达",
+     "[t0,t0+T] 五次多项式平滑过渡，τ=1 精确到达（加速度连续）", "匀变速-巡航-匀变速三区段过渡，τ=1 精确到达"),
+    ("目标时刻 t", "忽略（不参与 plan 计算）", "决定 T = t − 规划时刻 与过渡节奏", "同 cubic（六约束定节奏）",
+     "决定 T；过短无可行解则拓展为 T_min（宁迟到不超限）"),
+    ("无效目标", "回退恒定 home 且三域置 None，plan 仍返回 True", "零系数退化段恒保持 home，plan 仍返回 True",
+     "零系数退化段恒保持 home，plan 仍返回 True", "零速度退化段恒保持 home，plan 仍返回 True"),
+    ("过期目标", "无时间概念，行为与单帧相同", "不规划多项式，恒定发布目标 q1（dq=0）",
+     "不规划多项式，恒定发布目标 q1（dq=ddq=0）", "不规划梯形段，恒定发布目标 q1（dq=0）"),
+    ("超末采样", "恒为目标帧（四域不变）", "τ 钳位到 1，保持末端状态 (q1, dq1)", "钳位保持末端状态 (q1, dq1, ddq1)",
+     "钳位保持末端状态 (q1, dq1)"),
+    ("多帧目标", "告警一次 + 回退 home，单帧规划后复位", "同左（同一语义）", "同左（同一语义）", "同左（同一语义）"),
+    ("未规划先采样", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError"),
+    ("适用场景", "高频目标帧直传流（限速交电机与 backend）", "带到达时刻的单段平滑运动",
+     "端加速度受控/需衔接的平滑运动", "显式限速 v_max、限加速度 a 的运动"),
 )
 CONTRACT_ITEMS = (                                       # ②⑥ 通用契约 7 项（列名, 判据）：顺序即每成员断言顺序
     ("构造", "型号 yaml 已配置则用其条目参数（剥离起搏键），否则缺省无参；构造成功且为 TrajPlanner 实例"),
@@ -171,8 +190,9 @@ def expect_raise(name: str, exc_type, fn) -> dict:
 class StubArm:
     """鸭子替身机械臂：只实现各规划器 plan 所需的最小接口（与 JoyArm 公开接口同名）。
 
-    direct 的 plan 只读 home_arm；读起点型规划器（如 cubic）另调 get_state_arm() 取
-    (q, dq)——离线真机该接口返回 None，故以本替身向全部被测成员提供确定起点。
+    direct 的 plan 只读 home_arm；读起点型规划器（cubic/trapezoid）另调 get_state_arm() 取
+    (q, dq)（quintic 再经 getattr(st,"ddq") 取起点加速度）——离线真机该接口返回 None，
+    故以本替身向全部被测成员提供确定起点。
     """
 
     def __init__(self, home_arm) -> None:
@@ -181,13 +201,23 @@ class StubArm:
         self._st = JointState(q=self.home_arm.copy(), dq=np.zeros_like(self.home_arm))  # 状态快照
 
     def get_state_arm(self) -> JointState:
-        """返回内部关节状态快照（cubic 的 plan 以其 q/dq 为起点）。"""
+        """返回内部关节状态快照（读起点型规划器的 plan 以其 q/dq[/ddq] 为起点）。"""
         return self._st
 
-    def set_state(self, q, dq) -> None:
-        """设定替身当前状态：模拟机械臂处在位形 q、以关节速度 dq 运动。"""
+    def set_state(self, q, dq, ddq=None) -> None:
+        """设定替身当前状态：位形 q、关节速度 dq，可选关节加速度 ddq（quintic 起点）。
+
+        真机 JointState 无 ddq 字段，quintic 的 plan 以 getattr(st,"ddq",None) 读取、缺省取 0；
+        JointState 为无 slots 的 dataclass，可直接在其快照上动态挂/删 ddq 属性——ddq=None 时
+        删除已挂属性即还原「真机无该字段」形态，保证各检查的起点口径确定。
+        """
         self._st.q = np.asarray(q, dtype=float).copy()
         self._st.dq = np.asarray(dq, dtype=float).copy()
+        if ddq is None:
+            if hasattr(self._st, "ddq"):
+                del self._st.ddq                     # 还原无该字段的真机形态（quintic 缺省取 0）
+        else:
+            self._st.ddq = np.asarray(ddq, dtype=float).copy()
 
 
 class _WarnCounter(logging.Handler):
@@ -334,7 +364,10 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
     home, n = stub.home_arm, len(stub.home_arm)
     checks = [expect_raise(f"{name}：未 plan 先 sample 抛 RuntimeError", RuntimeError,
                            lambda: inst.sample(time.time()))]
-    # 单帧有效目标：起点置 (home, 0)，目标 (q_goal, dq1) 于 T 秒后到达
+    # 单帧有效目标：起点置 (home, 0)，目标 (q_goal, dq1) 于 T 秒后到达。
+    # 对梯形成员核过：demo 目标（偏移 ≤0.30 rad）在 T_DEMO=2.0s 下逐关节 T_min ≈0.20~0.49s、
+    # 软限位内最坏 |Δθ| 也就 T_min≈2.02s——均 ≪ T+10s 保持窗，不触发 T_min 拓展，
+    # 「终点保持 +10s」不会被「宁迟到」语义误红，故此输入无需对成员放宽目标时刻。
     stub.set_state(home, np.zeros(n))
     t_pre = time.time()                                  # 锚定时刻（plan 之前捕获）
     item = f"{name}：单帧有效目标 plan 返回 True"
@@ -345,15 +378,15 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
         checks.append(record(item, False, f"plan 抛 {type(e).__name__}：{brief(e, 56)}",
                              f"抛 {type(e).__name__}"))
     # 采样序列：[t_pre, t_pre+T] 均匀网格 + 越末 1 点，逐帧判合规
-    taus = (*np.linspace(0.0, T, N_SAMPLE + 1), T + HOLD_OFFSETS[0])
+    grid = (*np.linspace(0.0, T, N_SAMPLE + 1), T + HOLD_OFFSETS[0])
     faults = []
-    for tau in taus:
-        fault = sample_fault(inst, t_pre + float(tau), n)
+    for off in grid:
+        fault = sample_fault(inst, t_pre + float(off), n)
         if fault:
-            faults.append(f"τ={tau:.2f}s：{fault}")
+            faults.append(f"t−t₀={off:.2f}s：{fault}")
     detail = f"首个不合规 {faults[0]}" if faults else f"T={T:g}s，q 与非 None 的 dq/ddq/tau 均为 (n,) 有限"
     checks.append(record(f"{name}：有效目标采样序列全有限（{N_SAMPLE + 1} 点网格 + 越末 1 点）",
-                         not faults, detail, f"{len(taus) - len(faults)}/{len(taus)} 帧"))
+                         not faults, detail, f"{len(grid) - len(faults)}/{len(grid)} 帧"))
     # 终点保持：到达时刻 t_pre+T 之后按 HOLD_OFFSETS 采样，q 与目标 q 的最大偏差 ≤ HOLD_TOL
     offs = "/".join(f"+{off:.0f}s" for off in HOLD_OFFSETS)
     item = f"{name}：到达时刻后保持终点（q 与目标 q 偏差 ≤ {HOLD_TOL:.0e}）"
@@ -517,7 +550,7 @@ def check_direct(stub: StubArm, q_goal, soft, counter: _WarnCounter) -> dict:
 
 
 # ============================================================
-# 检查 ④：cubic 三次多项式（域内既有实现，按注册名点名）
+# 检查 ④（之一）：cubic 三次多项式（域内既有实现，按注册名点名）
 # ============================================================
 def check_cubic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft, counter: _WarnCounter) -> dict:
     """cubic 全部检查：采样序列、四边界、缺省末速、超末保持、过期、无效、多帧、time 缺失、随机边界、导数自洽。
@@ -540,19 +573,19 @@ def check_cubic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft, counter: _W
                                   "注册表中无此注册名")]}
     n, home = len(stub.home_arm), stub.home_arm
     checks = []
-    # 采样序列：τ 网格锚定 plan 前时刻 t_pre（内部 t0 ≥ t_pre，首行被钳位到 τ=0）
+    # 采样序列：归一化 τ 网格（τ = 耗时/T ∈ [0,1]）锚定 plan 前时刻 t_pre（内部 t0 ≥ t_pre，首行被钳位到 τ=0）
     stub.set_state(q0, dq0)
     p = cls()
     t_pre = time.time()
     p.plan(stub, TrajFrame(time=t_pre + T, q=q_goal, dq=dq1))
     seq = []
-    for tau in np.linspace(0.0, T, N_SAMPLE + 1):
-        fr = p.sample(t_pre + float(tau))
-        seq.append((f"{tau:.2f}", fr.q, fr.dq))
+    for off in np.linspace(0.0, T, N_SAMPLE + 1):
+        fr = p.sample(t_pre + float(off))
+        seq.append((f"{off / T:.2f}", fr.q, fr.dq))
     fr_over = p.sample(time.time() + T + 1.0)
-    seq.append(("钳位→T", fr_over.q, fr_over.dq))
+    seq.append(("钳位→1", fr_over.q, fr_over.dq))
     # 四边界约束（钳位采样得精确边界）
-    fr_s, fr_e = p.sample(t_pre), p.sample(t_pre + T + 5.0)  # τ 精确为 0 / 精确为 T
+    fr_s, fr_e = p.sample(t_pre), p.sample(t_pre + T + 5.0)  # τ 精确为 0 / 精确为 1
     bounds, b_all = [], True
     for name_b, expect, actual in (("q(t0)=q0", q0, fr_s.q), ("dq(t0)=dq0", dq0, fr_s.dq),
                                    ("q(t0+T)=q1", q_goal, fr_e.q), ("dq(t0+T)=dq1", dq1, fr_e.dq)):
@@ -579,7 +612,8 @@ def check_cubic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft, counter: _W
     checks.append(record("cubic：过期目标恒定发布目标 q1（dq 恒 0）",
                          ret_e is True and np.allclose(fr_e0.q, q_goal) and np.allclose(fr_e9.q, q_goal)
                          and np.allclose(fr_e9.dq, 0.0),
-                         f"plan={ret_e}，立即/+10s 采样 q 偏差 {np.max([max_err(fr_e0.q, q_goal), max_err(fr_e9.q, q_goal)]):.1e}"))
+                         f"plan={ret_e}，立即/+10s 采样 q 偏差 "
+                         f"{np.max([max_err(fr_e0.q, q_goal), max_err(fr_e9.q, q_goal)]):.1e}"))
     # 五类无效目标：零系数退化段恒保持 home、dq=0
     p_bad, invalid, ok_all = cls(), [], True
     for bad, why in invalid_targets(n):
@@ -638,10 +672,333 @@ def check_cubic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft, counter: _W
 
 
 # ============================================================
+# 检查 ④：quintic 五次多项式（域内既有实现，按注册名点名）
+# ============================================================
+def check_quintic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft, counter: _WarnCounter) -> dict:
+    """quintic 全部检查：六边界、缺省取 0、超末保持、过期、无效、多帧、time 缺失、随机六约束、辛普森型导数自洽。
+
+    本节断言的是域内既有实现 single_joint_quintic_traj_planner 的特性（六边界、缺省语义等），
+    非全体成员契约——新注册成员不进本节，其检查在 ② 的通用契约。
+
+    :param stub: 鸭子替身（起点由 set_state 设定，起点加速度经其 ddq 形参动态挂到状态快照）。
+    :param q0: 起点位形；:param dq0: 起点速度；:param q_goal: 终点位形；:param dq1: 终点速度。
+    :param T: 段时长（s）。
+    :param soft: 软限位（随机用例采样域）。
+    :param counter: 规划器告警计数器。
+    :return: {"bounds": [(约束, 期望 J1, 实测 J1, 最大误差, 判定)]，"invalid": [(说明, plan 返回, 判定)]，
+              "checks": [断言记录]}。
+    """
+    cls = REGISTRY.get(QUINTIC_NAME)
+    if cls is None:                                      # 既有成员被移出注册表：显性记未通过
+        return {"bounds": [], "invalid": [],
+                "checks": [record(f"{QUINTIC_NAME}：仍在 REGISTRY（④ 专属节前提）", False,
+                                  "注册表中无此注册名")]}
+    n, home = len(stub.home_arm), stub.home_arm
+    ddq0, ddq1 = np.full(n, DDQ0_DEMO), np.full(n, DDQ1_DEMO)  # 演示端加速度（均非零，验证六约束完整求解）
+    checks = []
+    # 六边界约束：起点动态挂非零 ddq0、目标帧带非零 ddq1（钳位采样得精确边界）
+    stub.set_state(q0, dq0, ddq0)
+    p = cls()
+    t_pre = time.time()
+    p.plan(stub, TrajFrame(time=t_pre + T, q=q_goal, dq=dq1, ddq=ddq1))
+    fr_s, fr_e = p.sample(t_pre), p.sample(t_pre + T + 5.0)  # τ 精确为 0 / 精确为 1
+    bounds, b_all = [], True
+    for name_b, expect, actual in (("q(t0)=q0", q0, fr_s.q), ("dq(t0)=dq0", dq0, fr_s.dq),
+                                   ("ddq(t0)=ddq0", ddq0, fr_s.ddq),
+                                   ("q(t0+T)=q1", q_goal, fr_e.q), ("dq(t0+T)=dq1", dq1, fr_e.dq),
+                                   ("ddq(t0+T)=ddq1", ddq1, fr_e.ddq)):
+        err = max_err(actual, expect)
+        ok = err <= BOUND_TOL
+        b_all = b_all and ok
+        bounds.append((name_b, float(expect[0]), float(actual[0]), err, ok))
+    checks.append(record("quintic：六边界约束（位置/速度/加速度，含非零起点与目标端加速度）全部精确成立",
+                         b_all, "；".join(f"{b[0]} 误差 {b[3]:.1e}" for b in bounds)
+                         + f"（阈 {BOUND_TOL:.0e}）"))
+    # 缺省语义两用例：目标 dq 缺省 → 末速 0（ddq 显式给定，隔离缺省项）；目标 ddq 缺省 → 末加速度 0
+    p_nd = cls()
+    stub.set_state(q0, dq0, ddq0)
+    p_nd.plan(stub, TrajFrame(time=time.time() + 0.5, q=q_goal, ddq=ddq1))
+    dq_end = p_nd.sample(time.time() + 1.0).dq
+    checks.append(record("quintic：目标 dq 缺省（None）时终点速度取 0", np.allclose(dq_end, 0.0),
+                         f"越末 dq 最大幅值 {max_err(dq_end, 0.0):.1e}"))
+    p_na = cls()
+    stub.set_state(q0, dq0, ddq0)
+    p_na.plan(stub, TrajFrame(time=time.time() + 0.5, q=q_goal, dq=dq1))
+    ddq_end = p_na.sample(time.time() + 1.0).ddq
+    checks.append(record("quintic：目标 ddq 缺省（None）时终点加速度取 0", np.allclose(ddq_end, 0.0),
+                         f"越末 ddq 最大幅值 {max_err(ddq_end, 0.0):.1e}"))
+    # 超末保持：t0+T 之后 +10s / +60s 仍为 (q1, dq1, ddq1)
+    hold = np.max([np.max([max_err(fr.q, q_goal), max_err(fr.dq, dq1), max_err(fr.ddq, ddq1)])
+                   for fr in (p.sample(t_pre + T + off) for off in HOLD_OFFSETS)])
+    checks.append(record("quintic：远超末端的任意采样恒为末端状态（含 ddq 末值）", hold <= HOLD_TOL,
+                         f"+{HOLD_OFFSETS[0]:.0f}s/+{HOLD_OFFSETS[1]:.0f}s 最大偏差 {hold:.1e}（阈 {HOLD_TOL:.0e}）"))
+    # 过期目标：到达时刻已过 → 恒发 q1（dq=ddq=0）
+    p_exp = cls()
+    ret_e = p_exp.plan(stub, TrajFrame(time=time.time() - 1.0, q=q_goal, dq=dq1, ddq=ddq1))
+    fr_e0, fr_e9 = p_exp.sample(time.time()), p_exp.sample(time.time() + 10.0)
+    checks.append(record("quintic：过期目标恒定发布目标 q1（dq=ddq 恒 0）",
+                         ret_e is True and np.allclose(fr_e0.q, q_goal) and np.allclose(fr_e9.q, q_goal)
+                         and np.allclose(fr_e9.dq, 0.0) and np.allclose(fr_e9.ddq, 0.0),
+                         f"plan={ret_e}，立即/+10s 采样 q 偏差 "
+                         f"{np.max([max_err(fr_e0.q, q_goal), max_err(fr_e9.q, q_goal)]):.1e}"))
+    # 五类无效目标：零系数退化段恒保持 home、dq=ddq=0
+    p_bad, invalid, ok_all = cls(), [], True
+    for bad, why in invalid_targets(n):
+        r = p_bad.plan(stub, bad)
+        fr = p_bad.sample(time.time() + 10.0)
+        hit = r is True and np.allclose(fr.q, home) and np.allclose(fr.dq, 0.0) and np.allclose(fr.ddq, 0.0)
+        ok_all = ok_all and hit
+        invalid.append((why, r, hit))
+    checks.append(record("quintic：五类无效目标均回退恒定 home（dq=ddq 恒 0）", ok_all,
+                         "；".join(f"{w}{'✓' if h else '✗'}" for w, _, h in invalid)))
+    # 多帧目标：重复 plan 3 次告警恰一次并回退 home
+    p_m = cls()
+    counter.messages.clear()
+    ret_m = None
+    for _ in range(3):
+        ret_m = p_m.plan(stub, multi_targets(home))
+    fr_m = p_m.sample(time.time() + 10.0)
+    checks.append(record("quintic：同一多帧目标重复 plan 3 次仅告警 1 次并回退恒定 home",
+                         ret_m is True and len(counter.messages) == 1
+                         and np.allclose(fr_m.q, home) and np.allclose(fr_m.dq, 0.0),
+                         f"plan={ret_m}，告警 {len(counter.messages)} 次，采样 q={fmt_vec(fr_m.q)}"))
+    # q 有效但 time=None：显性 ValueError
+    p_v = cls()
+    checks.append(expect_raise("quintic：q 有效但 time=None 抛 ValueError", ValueError,
+                               lambda: p_v.plan(stub, TrajFrame(q=np.asarray(q_goal, dtype=float)))))
+    # 随机起终点六边界（种子 SEED_QUINTIC_BOUND，端加速度 ±DDQ_RAND_MAX 非零纳入）
+    rng = np.random.default_rng(SEED_QUINTIC_BOUND)
+    worst, p_r = 0.0, cls()
+    for _ in range(N_RAND_CASE):
+        a0, da0, a1, da1, tr = rand_case(rng, soft, n)
+        dda0 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)
+        dda1 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)
+        stub.set_state(a0, da0, dda0)
+        t_r = time.time()
+        p_r.plan(stub, TrajFrame(time=t_r + tr, q=a1, dq=da1, ddq=dda1))
+        s, e = p_r.sample(t_r), p_r.sample(t_r + tr + 1.0)
+        worst = np.max([worst, max_err(s.q, a0), max_err(s.dq, da0), max_err(s.ddq, dda0),
+                        max_err(e.q, a1), max_err(e.dq, da1), max_err(e.ddq, dda1)])
+    checks.append(record(f"quintic：{N_RAND_CASE} 组随机起终点六边界约束（种子 {SEED_QUINTIC_BOUND}，非零端加速度）",
+                         worst <= BOUND_TOL, f"最大误差 {worst:.1e}（阈 {BOUND_TOL:.0e}）"))
+    # 导数自洽（种子 SEED_QUINTIC_DERIV）：五次段 dq 为四次、ddq 为三次——辛普森型恒等式
+    #（段内三点 a<m<b 含中点，另取半步外扩 ddq 两点，采样窗口 [0.1T,0.9T] 全在段内）：
+    #   ddq 三次 → 辛普森精确：dq_b−dq_a = h/6·(ddq_a+4·ddq_m+ddq_b)；
+    #   dq 四次 → 辛普森差四次项（系数 b4=ddq'''/24 由 ddq 三阶中心差分精确表出）：
+    #   q_b−q_a = h/6·(dq_a+4·dq_m+dq_b) − h²/720·(ddq_{b+h/2}−2·ddq_b+2·ddq_a−ddq_{a−h/2})
+    # 采样网格取 2 的幂次步长：Unix 时刻 ~1.7e9 的 float 格距为 2⁻²²，整数个 2⁻¹⁵ 步长的
+    # 节点/间距均精确可表示（中点无舍入偏移），恒等式保持机器精度（任意 0.5*(ta+tb) 型
+    # 中点在该量级有 ~1.2e-7s 舍入，会把残差抬到 ~1e-6）。
+    delta = 2.0 ** -15                                   # 网格步长（s，2 的幂）：~3.05e-5
+    rng = np.random.default_rng(SEED_QUINTIC_DERIV)
+    worst, p_d = 0.0, cls()
+    for _ in range(N_RAND_CASE):
+        a0, da0, a1, da1, tr = rand_case(rng, soft, n)
+        dda0 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)
+        dda1 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)
+        stub.set_state(a0, da0, dda0)
+        t_r = time.time()
+        p_d.plan(stub, TrajFrame(time=t_r + tr, q=a1, dq=da1, ddq=dda1))
+        k = max(1, int(round(0.2 * tr / delta)))         # 半窗步数（a→m 与 m→b 各 k 步，h≈0.4T）
+        t_mid = t_r + 0.5 * tr                           # 段中心锚点（= 采样中点 m；t0 与 t_r 差微秒级，窗口仍在段内）
+        f_lo, fa, fm, fb, f_hi = (p_d.sample(t_mid + i * delta) for i in (-2 * k, -k, 0, k, 2 * k))
+        h = 2.0 * k * delta                              # a→b 间距（整数×2 的幂，精确浮点）
+        e_dq = max_err(fb.dq - fa.dq, h / 6 * (fa.ddq + 4.0 * fm.ddq + fb.ddq))
+        d_ext = f_hi.ddq - 2.0 * fb.ddq + 2.0 * fa.ddq - f_lo.ddq
+        e_q = max_err(fb.q - fa.q, h / 6 * (fa.dq + 4.0 * fm.dq + fb.dq) - h * h / 720.0 * d_ext)
+        worst = np.max([worst, e_dq, e_q])
+    checks.append(record(f"quintic：{N_RAND_CASE} 组随机段 q/dq/ddq 辛普森型积分自洽（种子 {SEED_QUINTIC_DERIV}）",
+                         worst <= BOUND_TOL, f"积分恒等式最大残差 {worst:.1e}（阈 {BOUND_TOL:.0e}）"))
+    stub.set_state(q0, dq0)                              # 复原起点（并清 ddq 挂载），供后续检查使用
+    return {"bounds": bounds, "invalid": invalid, "checks": checks}
+
+
+# ============================================================
+# 检查 ④：trapezoid 梯形速度规划（域内既有实现，按注册名点名）
+# ============================================================
+def trapezoid_probe(p, v_ref, a_ref) -> dict:
+    """已 plan 梯形实例的密网格性质探针 → 全套诊断数值。
+
+    白盒说明：实际时长 T（可能被 T_min 拓展）与巡航速度 V、首末段归一化时长 τ1/τ3 无法从公开采样
+    精确反演，此处直读发布段缓存（同库白盒测试，不构成对私有字段的接口承诺）。
+
+    :param p: 已 plan 的梯形实例。
+    :param v_ref: (n,) 巡航速度上限；:param a_ref: (n,) 加速度幅值。
+    :return: {"t0","T","V","tau13","v_over","ddq_off","ts","dqs"}——v_over 为最大超速幅
+        max(|dq|−v_max)（≤BOUND_TOL 即合规），ddq_off 为 ddq 距 {−a,0,+a} 的最大偏差，
+        ts/dqs 为密网格时刻与速度矩阵（供位移面积恒等复用）。
+    """
+    t0, T, _, _, _, _, V, tau1, tau3, _, _ = p._seg     # 发布段：白盒读实际时长/巡航速度/τ1/τ3
+    ts = t0 + T * np.linspace(0.0, 1.0, TRAP_GRID_N + 1)
+    dqs = np.array([p.sample(float(t)).dq for t in ts])          # (k, n) 全程速度网格
+    ddqs = np.array([p.sample(float(t)).ddq for t in ts])        # (k, n) 全程加速度网格
+    return {"t0": t0, "T": T, "V": V.copy(), "tau13": float(np.max(tau1 + tau3)),
+            "v_over": float(np.max(np.abs(dqs) - v_ref)),
+            "ddq_off": float(np.max(np.minimum(np.abs(ddqs),
+                                               np.minimum(np.abs(ddqs - a_ref), np.abs(ddqs + a_ref))))),
+            "ts": ts, "dqs": dqs}
+
+
+def check_trapezoid(model: str, stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft,
+                    counter: _WarnCounter) -> dict:
+    """trapezoid 全部检查：默认实例四边界/密网格限速/ddq 三值/τ1+τ3；定向四情形、T_min 拓展、
+    v_max 卡位、逆行三角形；拓展告警去重与复位；随机 20 组全套性质 + 位移面积恒等。
+
+    本节断言的是域内既有实现 single_joint_trapezoid_traj_planner 的特性（限速语义、宁迟到拓展等），
+    非全体成员契约——新注册成员不进本节，其检查在 ② 的通用契约。
+
+    :param model: 型号名（默认实例经 yaml_traj_specs 读其 robotics.trajectory 条目 v_max/a）。
+    :param stub: 鸭子替身（起点由 set_state 设定）。
+    :param q0: 起点位形；:param dq0: 起点速度；:param q_goal: 终点位形；:param dq1: 终点速度。
+    :param T: 段时长（s）。
+    :param soft: 软限位（随机用例采样域）。
+    :param counter: 规划器告警计数器（钉住 T_min 拓展告警的去重与复位）。
+    :return: {"cases": [(定向用例, 构造摘要, 关键结果, 判定)]，"checks": [断言记录]}。
+    """
+    cls = REGISTRY.get(TRAPEZOID_NAME)
+    if cls is None:                                      # 既有成员被移出注册表：显性记未通过
+        return {"cases": [],
+                "checks": [record(f"{TRAPEZOID_NAME}：仍在 REGISTRY（④ 专属节前提）", False,
+                                  "注册表中无此注册名")]}
+    n = len(stub.home_arm)
+    ent = yaml_traj_specs(model).get(TRAPEZOID_NAME, {})  # 型号条目（v_max/a 已按关节选配；缺省 4.5/5.0）
+    v_ref = np.broadcast_to(np.asarray(ent.get("v_max", 4.5), dtype=float), (n,))
+    a_ref = np.broadcast_to(np.asarray(ent.get("a", 5.0), dtype=float), (n,))
+    checks = []
+    # 默认实例（yaml 参数）四边界：demo 目标逐关节 T_min≈0.20~0.49s ≪ T_DEMO，无拓展（钳位采样得精确边界）
+    stub.set_state(q0, dq0)
+    p = cls(**ent)
+    t_pre = time.time()
+    p.plan(stub, TrajFrame(time=t_pre + T, q=q_goal, dq=dq1))
+    pr = trapezoid_probe(p, v_ref, a_ref)
+    fr_s, fr_e = p.sample(t_pre), p.sample(t_pre + pr["T"] + 5.0)
+    bounds, b_all = [], True
+    for name_b, expect, actual in (("q(t0)=q0", q0, fr_s.q), ("dq(t0)=dq0", dq0, fr_s.dq),
+                                   ("q(t0+T)=q1", q_goal, fr_e.q), ("dq(t0+T)=dq1", dq1, fr_e.dq)):
+        err = max_err(actual, expect)
+        ok = err <= BOUND_TOL
+        b_all = b_all and ok
+        bounds.append((name_b, float(expect[0]), float(actual[0]), err, ok))
+    checks.append(record("trapezoid：四边界约束（起终点位置与速度）全部精确成立", b_all,
+                         "；".join(f"{b[0]} 误差 {b[3]:.1e}" for b in bounds)
+                         + f"（阈 {BOUND_TOL:.0e}，实际时长 {pr['T']:.3f}s 无拓展）"))
+    checks.append(record(f"trapezoid：密网格（{TRAP_GRID_N + 1} 点）全程 |dq| ≤ v_max（逐关节，阈 {BOUND_TOL:.0e}）",
+                         pr["v_over"] <= BOUND_TOL,
+                         f"超速幅 max(|dq|−v_max) = {pr['v_over']:.1e}（v_max={fmt_vec(v_ref, 1)}）"))
+    checks.append(record("trapezoid：密网格 ddq 逐点 ∈ {−a, 0, +a}（逐关节）", pr["ddq_off"] <= BOUND_TOL,
+                         f"距三值最大偏差 {pr['ddq_off']:.1e}（a={fmt_vec(a_ref, 1)}）"))
+    checks.append(record("trapezoid：首末匀变速段归一化时长 τ1+τ3 ≤ 1（逐关节，白盒读发布段）",
+                         pr["tau13"] <= 1.0 + BOUND_TOL, f"max τ1+τ3 = {pr['tau13']:.6f}"))
+
+    # 定向用例（显式构造 v_max/a 标量）：每例核「四边界精确 + 限速全程 + ddq 三值 + τ1+τ3 + 情形专属关系」
+    cases = []
+
+    def run_case(label, dth, dq0v, dq1v, T_req, v_max, a, extra, brief_case) -> None:
+        """规划一个定向用例（起点 0 位形）并核全套性质；extra(pr) 为该用例专属判据，brief_case 供展示。"""
+        p_c = cls(v_max=v_max, a=a)
+        stub.set_state(np.zeros(n), np.full(n, dq0v))
+        t_c = time.time()
+        p_c.plan(stub, TrajFrame(time=t_c + T_req, q=np.full(n, dth), dq=np.full(n, dq1v)))
+        pr_c = trapezoid_probe(p_c, np.full(n, v_max), np.full(n, a))
+        fs, fe = p_c.sample(t_c), p_c.sample(t_c + pr_c["T"] + 5.0)
+        b_err = np.max([max_err(fs.q, np.zeros(n)), max_err(fs.dq, np.full(n, dq0v)),
+                        max_err(fe.q, np.full(n, dth)), max_err(fe.dq, np.full(n, dq1v))])
+        ok = (b_err <= BOUND_TOL and pr_c["v_over"] <= BOUND_TOL and pr_c["ddq_off"] <= BOUND_TOL
+              and pr_c["tau13"] <= 1.0 + BOUND_TOL and bool(extra(pr_c)))
+        note = brief_case(pr_c)
+        cases.append((label, f"Δθ={dth:g}，dq0={dq0v:g}，dq1={dq1v:g}，T={T_req:g}s，v_max={v_max:g}，a={a:g}",
+                      note, "✅" if ok else "❌"))
+        checks.append(record(f"trapezoid：定向·{label}", ok,
+                             f"边界误差 {b_err:.1e}，超速 {pr_c['v_over']:.1e}，ddq 偏差 {pr_c['ddq_off']:.1e}，"
+                             f"τ1+τ3={pr_c['tau13']:.6f}；{note}"))
+
+    # 四情形各一（_solve_cruise 的四个代数分支，固定顺序取首个可行）：以 V 与两端速度的大小关系区分
+    run_case("情形一 居大（V≥max(dq0,dq1)）", 1.0, 0.0, 0.0, 1.0, 4.5, 5.0,
+             lambda pr: np.all(pr["V"] >= -BOUND_TOL), lambda pr: f"V={pr['V'][0]:+.4f} ≥ max=0")
+    run_case("情形二 居小（V≤min(dq0,dq1)）", 0.2, 1.0, 1.0, 1.0, 4.5, 5.0,
+             lambda pr: np.all(pr["V"] <= 1.0 + BOUND_TOL), lambda pr: f"V={pr['V'][0]:+.4f} ≤ min=1")
+    run_case("情形三 居中升（dq0≤V≤dq1）", 0.5, 0.0, 1.0, 1.0, 4.5, 5.0,
+             lambda pr: np.all((pr["V"] >= -BOUND_TOL) & (pr["V"] <= 1.0 + BOUND_TOL)),
+             lambda pr: f"V={pr['V'][0]:+.4f} ∈ [0,1]")
+    run_case("情形四 居中降（dq1≤V≤dq0）", 0.5, 1.0, 0.0, 1.0, 4.5, 5.0,
+             lambda pr: np.all((pr["V"] >= -BOUND_TOL) & (pr["V"] <= 1.0 + BOUND_TOL)),
+             lambda pr: f"V={pr['V'][0]:+.4f} ∈ [0,1]")
+    # T 过短 → T_min 拓展（零端速对称情形 T_min=2√(Δθ/a)）：实际到达延后、边界精确、限速全程成立
+    t_min_e = 2.0 * np.sqrt(1.0 / 5.0)
+    run_case("T 过短拓展为 T_min", 1.0, 0.0, 0.0, 0.3, 4.5, 5.0,
+             lambda pr: pr["T"] > 0.3 and abs(pr["T"] - t_min_e) <= BOUND_TOL,
+             lambda pr: f"T 0.3s→{pr['T']:.6f}s（=2√(Δθ/a)={t_min_e:.6f}s）")
+    # v_max 卡位（小 v_max 强制，零端速 T_min=(Δθ+v_max²/a)/v_max）：V 恰卡在 v_max 巡航
+    t_clamp = (2.0 + 0.5 ** 2 / 5.0) / 0.5
+    run_case("v_max 卡位（巡航恰达上限）", 2.0, 0.0, 0.0, 3.0, 0.5, 5.0,
+             lambda pr: pr["T"] > 3.0 and abs(pr["T"] - t_clamp) <= BOUND_TOL
+                        and float(np.max(np.abs(pr["V"] - 0.5))) <= BOUND_TOL,
+             lambda pr: f"T 3s→{pr['T']:.6f}s，V={pr['V'][0]:+.6f}=v_max")
+    # Δθ=0 且两端同速非零 → 逆行三角形（T_min=4v/a，V=−v，τ1+τ3=1 巡航段恰退化）
+    run_case("逆行三角形（Δθ=0 同速往返）", 0.0, 0.5, 0.5, 0.3, 4.5, 5.0,
+             lambda pr: abs(pr["T"] - 0.4) <= BOUND_TOL
+                        and float(np.max(np.abs(pr["V"] + 0.5))) <= BOUND_TOL
+                        and pr["tau13"] >= 1.0 - BOUND_TOL,
+             lambda pr: f"T 0.3s→{pr['T']:.6f}s=4v/a，V={pr['V'][0]:+.6f}=−v，τ1+τ3={pr['tau13']:.6f}")
+
+    # T_min 拓展告警去重与复位（模块头「同一拓展场景只告警一次」）：同一实例 T 过短连 plan 3 次
+    # 只告警 1 次；未拓展的规划复位标志，再遇拓展场景会再次告警（与多帧告警去重同语义）
+    p_w = cls(v_max=4.5, a=5.0)
+    stub.set_state(np.zeros(n), np.zeros(n))
+    counter.messages.clear()
+    for _ in range(3):
+        p_w.plan(stub, TrajFrame(time=time.time() + 0.3, q=np.full(n, 1.0)))  # T=0.3s < T_min≈0.894s → 拓展
+    n_warn = len(counter.messages)
+    checks.append(record("trapezoid：同一拓展场景重复 plan 3 次仅告警 1 次（去重）", n_warn == 1,
+                         f"告警 {n_warn} 次"))
+    counter.messages.clear()
+    p_w.plan(stub, TrajFrame(time=time.time() + 5.0, q=np.full(n, 1.0)))      # 充足时长 → 未拓展、复位标志
+    mid = len(counter.messages)
+    p_w.plan(stub, TrajFrame(time=time.time() + 0.3, q=np.full(n, 1.0)))      # 复位后再拓展应再次告警
+    checks.append(record("trapezoid：未拓展规划复位拓展告警去重（再拓展会再次告警）",
+                         mid == 0 and len(counter.messages) == 1,
+                         f"未拓展规划告警 {mid} 次，其后拓展告警 {len(counter.messages)} 次"))
+
+    # 随机 20 组（种子 SEED_TRAPEZOID_RAND，种子 2066 段并入本循环）：锚定实际时长核全套性质
+    #（大位移短时长用例会被 T_min 拓展，边界/网格均按拓展后的实际段核），另核位移面积恒等
+    rng = np.random.default_rng(SEED_TRAPEZOID_RAND)
+    p_r = cls(**ent)
+    worst_b = worst_v = worst_d = worst_tau = worst_area = 0.0
+    n_ext = 0
+    for _ in range(N_RAND_CASE):
+        a0, da0, a1, da1, tr = rand_case(rng, soft, n)
+        stub.set_state(a0, da0)
+        t_r = time.time()
+        p_r.plan(stub, TrajFrame(time=t_r + tr, q=a1, dq=da1))
+        pr_r = trapezoid_probe(p_r, v_ref, a_ref)
+        n_ext += int(pr_r["T"] > tr + 1e-6)              # 该用例实际时长超期望 → 被 T_min 拓展（宁迟到）
+        fs, fe = p_r.sample(t_r), p_r.sample(t_r + pr_r["T"] + 1.0)
+        worst_b = np.max([worst_b, max_err(fs.q, a0), max_err(fs.dq, da0),
+                          max_err(fe.q, a1), max_err(fe.dq, da1)])
+        worst_v = np.max([worst_v, pr_r["v_over"]])
+        worst_d = np.max([worst_d, pr_r["ddq_off"]])
+        worst_tau = np.max([worst_tau, pr_r["tau13"]])
+        area = np.sum(0.5 * (pr_r["dqs"][1:] + pr_r["dqs"][:-1]) * np.diff(pr_r["ts"])[:, None], axis=0)
+        worst_area = np.max([worst_area, max_err(area, a1 - a0)])
+    checks.append(record(f"trapezoid：{N_RAND_CASE} 组随机段全套性质（种子 {SEED_TRAPEZOID_RAND}，"
+                         f"其中 {n_ext} 组被 T_min 拓展）",
+                         worst_b <= BOUND_TOL and worst_v <= BOUND_TOL and worst_d <= BOUND_TOL
+                         and worst_tau <= 1.0 + BOUND_TOL,
+                         f"边界 {worst_b:.1e}，超速 {worst_v:.1e}，ddq 偏差 {worst_d:.1e}，"
+                         f"max τ1+τ3={worst_tau:.6f}"))
+    checks.append(record(f"trapezoid：{N_RAND_CASE} 组随机段位移面积恒等（θ̇ 梯形数值积分 ≈ q1−q0，"
+                         f"种子 {SEED_TRAPEZOID_RAND}，阈 {AREA_TOL:.0e}）",
+                         worst_area <= AREA_TOL,
+                         f"最大偏差 {worst_area:.1e}（网格 {TRAP_GRID_N + 1} 点，折点误差 O(a·h²)）"))
+    stub.set_state(q0, dq0)                              # 复原起点，供后续对比使用
+    return {"cases": cases, "checks": checks}
+
+
+# ============================================================
 # 检查 ⑤：同目标双规划器并排对比（域内既有 direct/cubic，按注册名点名）
 # ============================================================
 def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
-    """同一目标帧、同一 τ 网格并排采样：direct 全程恒目标值（忽略 t），cubic 于 τ=T 到达。
+    """同一目标帧、同一 τ 网格并排采样：direct 全程恒目标值（忽略 t），cubic 于 τ=1 到达。
 
     对比只在域内既有两成员之间有意义，故点名取用；新注册成员不强制进对比。
 
@@ -659,15 +1016,15 @@ def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
     p_d.plan(stub, tgt)
     p_c.plan(stub, tgt)
     rows, const = [], True
-    for tau in np.linspace(0.0, T, N_SAMPLE + 1):
-        fh, fc = p_d.sample(t_cmp + float(tau)), p_c.sample(t_cmp + float(tau))
+    for off in np.linspace(0.0, T, N_SAMPLE + 1):
+        fh, fc = p_d.sample(t_cmp + float(off)), p_c.sample(t_cmp + float(off))
         const = const and np.allclose(fh.q, q_goal) and np.allclose(fh.dq, dq1)
-        rows.append((f"{tau:.2f}", fh.q[0], fh.dq[0], fc.q[0], fc.dq[0]))
+        rows.append((f"{off / T:.2f}", fh.q[0], fh.dq[0], fc.q[0], fc.dq[0]))
     fh, fc = p_d.sample(t_cmp + T + 1.0), p_c.sample(t_cmp + T + 1.0)
-    rows.append(("钳位→T", fh.q[0], fh.dq[0], fc.q[0], fc.dq[0]))
+    rows.append(("钳位→1", fh.q[0], fh.dq[0], fc.q[0], fc.dq[0]))
     ok = const and np.allclose(fc.q, q_goal) and np.allclose(fc.dq, dq1)
     return {"rows": rows, "checks": [record(
-        "对比：direct 全程恒透传目标帧 q/dq（目标时刻 t 被忽略），cubic 于 τ=T 精确到达", ok,
+        "对比：direct 全程恒透传目标帧 q/dq（目标时刻 t 被忽略），cubic 于 τ=1 精确到达", ok,
         f"direct 恒定={const}，cubic 到达偏差 {np.max([max_err(fc.q, q_goal), max_err(fc.dq, dq1)]):.1e}")]}
 
 
@@ -677,8 +1034,9 @@ def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
 def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCounter) -> dict:
     """按目标 q_goal 与时长 T 跑全部检查：起点 (home, DQ0_DEMO) → 终点 (q_goal, DQ1_DEMO)。
 
-    :param model: 型号名（② 据此读型号 yaml 的 robotics.trajectory 构造参数）。
-    :return: {"setup": 起终点与 T, "contract"/"direct"/"cubic"/"compare": 各节结构化结果}。
+    :param model: 型号名（② 与 trapezoid 据此读型号 yaml 的 robotics.trajectory 构造参数）。
+    :return: {"setup": 起终点与 T,
+              "contract"/"direct"/"cubic"/"quintic"/"trapezoid"/"compare": 各节结构化结果}。
     """
     home = np.asarray(home, dtype=float)
     q_goal = np.asarray(q_goal, dtype=float)
@@ -690,13 +1048,16 @@ def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCount
                 "contract": check_contract(model, stub, q_goal, dq1, float(T), counter),
                 "direct": check_direct(stub, q_goal, soft, counter),
                 "cubic": check_cubic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "quintic": check_quintic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "trapezoid": check_trapezoid(model, stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "compare": compare_planners(stub, q0, dq0, q_goal, dq1, T)}
 
 
 def flatten_checks(res: dict) -> list:
     """按节序展开全部断言：[(节号, 断言记录)]（条数只随 REGISTRY 成员数定、与输入无关，GUI 表行数据此定死）。"""
     out = []
-    for sec, key in (("②", "contract"), ("③", "direct"), ("④", "cubic"), ("⑤", "compare")):
+    for sec, key in (("②", "contract"), ("③", "direct"), ("④", "cubic"), ("④", "quintic"),
+                     ("④", "trapezoid"), ("⑤", "compare")):
         out.extend((sec, rec) for rec in res[key]["checks"])
     return out
 
@@ -750,6 +1111,7 @@ def run_headless(arm, model: str) -> bool:
     home, soft, n = np.asarray(arm.home_arm, dtype=float), arm.joint_limits_soft_arm, arm.n_arm
     res = run_all_checks(model, home, soft, default_goal(home), T_DEMO, counter)
     st, d, c = res["setup"], res["direct"], res["cubic"]
+    q5, tp = res["quintic"], res["trapezoid"]
 
     section(f"① 测试环境：trajectory 域（型号 {model}，离线，无需硬件）")
     print(f"   traj 域已加载规划器：{arm.get_traj_solvers()}")
@@ -775,7 +1137,7 @@ def run_headless(arm, model: str) -> bool:
     print_table(["注册名", "规划器类", "继承", "构造来源 / 失败原因"],
                 [(m[0], m[1], "是" if m[2] else "否", m[3]) for m in res["contract"]["members"]])
     print("   通用契约对全体注册成员一致（构造口径同 robotics_check.build_instance）；")
-    print("   ③④⑤ 为域内既有 direct/cubic 实现的特性检查，按注册名点名，新成员不适用。")
+    print("   ③④⑤ 为域内既有 direct/cubic/quintic/trapezoid 实现的特性检查，按注册名点名（⑤ 对比限 direct×cubic），新成员不适用。")
     print_checks(res["contract"]["checks"])
 
     section("③ single_joint_direct_traj_planner（单帧关节域直传）")
@@ -790,28 +1152,39 @@ def run_headless(arm, model: str) -> bool:
     print_checks(d["checks"])
     print(f"   告警消息样例：{brief(d['warn_sample'], 60)}")
 
-    section("④ single_joint_cubic_traj_planner（三次多项式）")
-    sub(f"4.1 [t0, t0+T] 均匀采样序列（T = {st['T']:.1f} s，{N_SAMPLE + 1} 点 + 1 行越末钳位行）")
+    section("④ cubic / quintic / trapezoid 专属检查（域内既有实现，按注册名点名）")
+    sub(f"4.1 cubic [t0, t0+T] 均匀采样序列（T = {st['T']:.1f} s，{N_SAMPLE + 1} 点 + 1 行越末钳位行）")
     joints = [f"J{i + 1}" for i in range(n)]
     print("   位置 q（rad）：")
-    print_table(["τ(s)", *joints], [(lbl, *(f"{v:+.3f}" for v in q)) for lbl, q, _ in c["seq"]])
+    print_table(["τ", *joints], [(lbl, *(f"{v:+.3f}" for v in q)) for lbl, q, _ in c["seq"]])
     print("   速度 dq（rad/s）：")
-    print_table(["τ(s)", *joints], [(lbl, *(f"{v:+.3f}" for v in dq)) for lbl, _, dq in c["seq"]])
-    sub(f"4.2 四边界约束（钳位采样得精确边界，阈 {BOUND_TOL:.0e}）")
+    print_table(["τ", *joints], [(lbl, *(f"{v:+.3f}" for v in dq)) for lbl, _, dq in c["seq"]])
+    sub(f"4.2 cubic 四边界约束（钳位采样得精确边界，阈 {BOUND_TOL:.0e}）")
     print_table(["约束", "期望(J1)", "实测(J1)", "全关节最大误差", "判定"],
                 [(b[0], f"{b[1]:+.3f}", f"{b[2]:+.3f}", f"{b[3]:.2e}", "✅" if b[4] else "❌") for b in c["bounds"]])
-    sub("4.3 五类无效目标：零系数退化段恒保持 home（dq=0）")
+    sub("4.3 cubic 五类无效目标：零系数退化段恒保持 home（dq=0）")
     print_table(["无效目标", "plan 返回", "判定"], [(w, r, "✅" if h else "❌") for w, r, h in c["invalid"]])
-    sub("4.4 断言")
+    sub("4.4 cubic 断言")
     print_checks(c["checks"])
+    sub(f"4.5 quintic 六边界约束（位置/速度/加速度，非零端加速度，阈 {BOUND_TOL:.0e}）")
+    print_table(["约束", "期望(J1)", "实测(J1)", "全关节最大误差", "判定"],
+                [(b[0], f"{b[1]:+.3f}", f"{b[2]:+.3f}", f"{b[3]:.2e}", "✅" if b[4] else "❌") for b in q5["bounds"]])
+    sub("4.6 quintic 五类无效目标：零系数退化段恒保持 home（dq=ddq=0）")
+    print_table(["无效目标", "plan 返回", "判定"], [(w, r, "✅" if h else "❌") for w, r, h in q5["invalid"]])
+    sub("4.7 quintic 断言")
+    print_checks(q5["checks"])
+    sub("4.8 trapezoid 定向用例（四情形 / T_min 拓展 / v_max 卡位 / 逆行三角形，均核边界+限速+ddq 三值）")
+    print_table(["定向用例", "构造", "关键结果", "判定"], tp["cases"])
+    sub("4.9 trapezoid 断言")
+    print_checks(tp["checks"])
 
     section("⑤ 同一目标双规划器并排对比：direct 忽略目标时刻 t")
     print("   同一目标帧、同一 τ 网格并排采样（以关节 J1 为代表，其余关节同理）：")
-    print_table(["τ(s)", "direct q(J1)", "direct dq(J1)", "cubic q(J1)", "cubic dq(J1)"],
+    print_table(["τ", "direct q(J1)", "direct dq(J1)", "cubic q(J1)", "cubic dq(J1)"],
                 [(r[0], *(f"{v:+.3f}" for v in r[1:])) for r in res["compare"]["rows"]])
     print_checks(res["compare"]["checks"])
     print("   - direct 只取单帧关节域，目标时刻 t 不参与计算：采样一步到位，q/dq 原样透传；")
-    print("   - cubic 以 T = t − 规划时刻 解三次多项式：沿 [0,T] 平滑过渡，τ=T 精确到达；")
+    print("   - cubic 以 T = t − 规划时刻 解三次多项式：沿 [0,T] 平滑过渡，τ=1 精确到达；")
     print("   - quick_start/06_fsm_motion.py 回放逐点下发 set_target_joint(t, q)：默认 direct 时 t 被忽略、")
     print("     退化为位置直传流——这正是该例程回放前将 traj 域切到 cubic 规划器的原因。")
 
@@ -820,8 +1193,9 @@ def run_headless(arm, model: str) -> bool:
     print_table(["注册名", *(h for h, _ in CONTRACT_ITEMS)], matrix_rows(res["contract"]["matrix"]))
     print("   各列判据（未通过项的完整原因见下方「❌ 未通过」行与 ② 断言明细）：")
     print_table(["契约项", "判据"], CONTRACT_ITEMS)
-    sub("6.2 域内既有 direct/cubic 行为对照（③④⑤ 专属节结论，新成员不适用）")
-    print_table(["测试项", "direct（单帧关节域直传）", "cubic（三次多项式）"], CONCLUSION_ROWS)
+    sub("6.2 域内既有 direct/cubic/quintic/trapezoid 行为对照（③④⑤ 专属节结论，新成员不适用）")
+    print_table(["测试项", "direct（单帧关节域直传）", "cubic（三次多项式）",
+                 "quintic（五次多项式）", "trapezoid（梯形速度）"], CONCLUSION_ROWS)
     flat = flatten_checks(res)
     ok_n = sum(1 for _, rec in flat if rec["ok"])
     for sec, rec in flat:
@@ -839,14 +1213,17 @@ if not HEADLESS:
     import joyarm_core.robot_model as robot_model        # 资产包：仅用其包路径定位 URDF
     import meshcat                                       # meshcat 服务器（左栏 3D，失败整体降级）
     import pinocchio as pin                              # 构建 COLLISION/VISUAL 几何模型
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg  # Figure → Qt 部件（qtagg 与 PySide6 同栈）
+    from matplotlib.figure import Figure                 # 绘图容器（右侧曲线面板离屏构建，不引 pyplot）
     from pinocchio.visualize import MeshcatVisualizer    # meshcat 可视化器（与 start_state_viz 同法）
     from PySide6.QtCore import QEvent, Qt, QTimer, QUrl  # 事件类型/常量/回放定时器/URL
     from PySide6.QtWebEngineCore import QWebEnginePage   # 网页页抽象（覆写 JS 控制台回调做静音）
     from PySide6.QtWebEngineWidgets import QWebEngineView  # 内嵌网页视图（显示 meshcat 页）
-    from PySide6.QtWidgets import (                      # Qt 部件：窗口/布局/输入框/表格
-        QApplication, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-        QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    from PySide6.QtWidgets import (                      # Qt 部件：窗口/布局/输入框/下拉框/表格
+        QApplication, QComboBox, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+        QMainWindow, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
     )
+    from joyarm_core.utils.transforms import quat_to_R   # 四元数 (w,x,y,z) → 旋转矩阵（姿态轴架来源）
 
     def fit_table_height(table: QTableWidget) -> None:
         """表高精确贴合内容：固定行高，表高 = 表头 + 全部行 + 边框（行数定死后调用、终身不变）。"""
@@ -961,32 +1338,151 @@ if not HEADLESS:
                     pass                                 # 收尾尽力而为
                 self._server_proc = None
 
-    class TrajTestWindow(QMainWindow):
-        """trajectory 交互测试主窗口：启动检查填两表并回放 3D；「计算」按输入全量重算 + 重播。"""
+    class TrajPlotPanel(QWidget):
+        """轨迹曲线面板：上方三维末端位姿轨迹（位置曲线 + 沿程 RGB 姿态轴架），下方关节 θ/θ̇/θ̈ 三组共 x 曲线。"""
 
-        SEQ_HEADERS = ("τ (s)", "cubic q (rad)", "cubic dq (rad/s)")
+        JOINT_COLORS = ("#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b")  # 关节 1~6 固定色（三组一致）
+        IDLE_TEXT = "点「计算」后绘制：三维末端位姿轨迹（位置 + 姿态轴架）与关节 θ/θ̇/θ̈ 曲线"
+
+        def __init__(self, n_arm: int, parent=None):
+            """构建画布与四轴（1×3D + 3×2D sharex），进入空闲提示态（数据到来前不显画布）。
+
+            :param n_arm: 关节数（曲线条数与图例符号 θ₁~θₙ）。
+            """
+            super().__init__(parent)
+            self._n_arm = int(n_arm)
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            self._idle_label = QLabel(self.IDLE_TEXT)     # 空闲提示标签（中文留在 Qt 侧，不进 matplotlib）
+            self._idle_label.setAlignment(Qt.AlignCenter)
+            self._idle_label.setWordWrap(True)
+            layout.addWidget(self._idle_label)
+            self._fig = Figure(figsize=(8.6, 10.2), constrained_layout=True)  # constrained 布局兼容 3D 轴
+            self._canvas = FigureCanvasQTAgg(self._fig)
+            self._canvas.hide()
+            layout.addWidget(self._canvas)
+            self._ax_pose = self._fig.add_subplot(4, 1, 1, projection="3d")  # 三维末端位姿轨迹
+            self._ax_q = self._fig.add_subplot(4, 1, 2)                      # 关节位置
+            self._ax_dq = self._fig.add_subplot(4, 1, 3, sharex=self._ax_q)  # 关节速度（共 x）
+            self._ax_ddq = self._fig.add_subplot(4, 1, 4, sharex=self._ax_q)  # 关节加速度（共 x）
+            self._tau = None                              # 当前曲线 τ 网格（游标定位用）
+            self._pos = None                              # 当前曲线末端位置（3D 游标定位用）
+            self._cursors = []                            # 游标对象：前 3 个 2D 竖线 + 末位 3D 移动点
+            self.set_idle()
+
+        def set_idle(self) -> None:
+            """回到空闲态：清游标引用、隐藏画布、显示提示标签。"""
+            self._tau = None
+            self._pos = None
+            self._cursors = []
+            self._canvas.hide()
+            self._idle_label.show()
+
+        def set_data(self, tau, pos, Rs, q, dq, ddq, tau_req=None) -> None:
+            """按一次「计算」的采样结果重绘四轴（每次清轴重建，数据量小无性能压力）。
+
+            :param tau: (N,) 相对规划时刻 τ（s），自 0 至段实际终点（含 T_min 拓展）。
+            :param pos: (N,3) 末端位置序列（m）。
+            :param Rs: (N,3,3) 末端姿态旋转矩阵序列（沿程轴架三列即 R/G/B 三轴）。
+            :param q: (N,n) 关节位置；dq/ddq 同形或 None（规划器未透传时该组显「—」占位）。
+            :param tau_req: 请求到达时刻的 τ（s）；实际终点更晚（T_min 拓展）时以灰虚线标出。
+            """
+            self._idle_label.hide()
+            self._canvas.show()
+            self._draw_pose(tau, pos, Rs)
+            groups = ((self._ax_q, q, r"\theta", "rad"), (self._ax_dq, dq, r"\dot\theta", "rad/s"),
+                      (self._ax_ddq, ddq, r"\ddot\theta", "rad/s$^2$"))
+            for ax, data, sym, unit in groups:
+                ax.clear()
+                ax.set_ylabel(f"${sym}$ ({unit})")
+                if data is None:                          # 规划器未透传该域（如 direct 缺 dq）：该组显占位
+                    ax.text(0.5, 0.5, "—", ha="center", va="center", transform=ax.transAxes, fontsize=14)
+                    continue
+                for j in range(self._n_arm):
+                    ax.plot(tau, data[:, j], lw=1.2, color=self.JOINT_COLORS[j % len(self.JOINT_COLORS)],
+                            label=f"${sym}_{j + 1}$" if ax is self._ax_q else None)  # 图例仅位置组标一次
+                ax.grid(alpha=0.3)
+            self._ax_q.legend(fontsize=7, ncol=self._n_arm, loc="upper right", columnspacing=0.8,
+                              handlelength=1.2)          # 三组同色同名：图例只在首组给出
+            self._ax_ddq.set_xlabel(r"$\tau$ (s)")
+            if tau_req is not None and float(tau_req) < float(tau[-1]) - 1e-9:  # T_min 拓展：标请求到达时刻
+                for ax in (self._ax_q, self._ax_dq, self._ax_ddq):
+                    ax.axvline(float(tau_req), color="0.55", ls="--", lw=1.0)
+            self._cursors = [ax.axvline(float(tau[0]), color="k", lw=1.0, alpha=0.75)  # 2D 三竖线游标
+                             for ax in (self._ax_q, self._ax_dq, self._ax_ddq)]
+            self._cursors.append(self._ax_pose.plot([pos[0, 0]], [pos[0, 1]], [pos[0, 2]], "o",
+                                                    color="k", ms=6, zorder=5)[0])      # 3D 移动点游标
+            self._tau = np.asarray(tau, dtype=float)
+            self._pos = np.asarray(pos, dtype=float)
+            self._canvas.draw_idle()
+
+        def _draw_pose(self, tau, pos, Rs) -> None:
+            """绘三维组：位置曲线 + 起终点标记 + 沿程等距 RGB 姿态轴架（整条 T 矩阵轨迹）。"""
+            ax = self._ax_pose
+            ax.clear()
+            ax.plot(pos[:, 0], pos[:, 1], pos[:, 2], "-", color="#1f77b4", lw=1.6, label="path")
+            ax.scatter([pos[0, 0]], [pos[0, 1]], [pos[0, 2]], color="#2ca02c", s=30, depthshade=False, label="start")
+            ax.scatter([pos[-1, 0]], [pos[-1, 1]], [pos[-1, 2]], color="#d62728", s=30, depthshade=False, label="end")
+            L = max(float(np.max(np.ptp(pos, axis=0))), 0.02) * POSE_FRAME_SCALE  # 轴架臂长随轨迹尺度自适应
+            idx = np.unique(np.linspace(0, len(tau) - 1, N_POSE_FRAME).round().astype(int))  # 等距索引（含起终）
+            for k, i in enumerate(idx):
+                p, R = pos[i], Rs[i]
+                for c, colr, lbl in ((0, "#d62728", "$x$"), (1, "#2ca02c", "$y$"), (2, "#1f77b4", "$z$")):
+                    tip = p + L * R[:, c]                 # 轴架第 c 轴端点：p + L·R[:,c]
+                    ax.plot([p[0], tip[0]], [p[1], tip[1]], [p[2], tip[2]], color=colr, lw=1.1,
+                            label=lbl if k == 0 else None)  # 轴架图例只在首个轴架标一次
+            ax.set_xlabel("$x$ (m)")
+            ax.set_ylabel("$y$ (m)")
+            ax.set_zlabel("$z$ (m)")
+            spans = []
+            for c in range(3):
+                lo, hi = float(pos[:, c].min()), float(pos[:, c].max())
+                if hi - lo < 1e-6:                        # 近乎静止（如 direct 透传）：给最小可视范围
+                    lo, hi = lo - 0.03, hi + 0.03
+                pad = (hi - lo) * 0.08
+                spans.append((lo - pad, hi + pad))
+            ax.set_xlim(*spans[0])
+            ax.set_ylim(*spans[1])
+            ax.set_zlim(*spans[2])
+            ax.set_box_aspect([hi - lo for lo, hi in spans])  # 盒比例按各轴真实跨度：几何不变形
+            ax.legend(fontsize=7, loc="upper left")
+
+        def set_cursor(self, tau: float) -> None:
+            """把游标推进到 τ（2D 三竖线 + 3D 曲线上移动点；钳位到曲线范围，空闲态忽略）。"""
+            if self._tau is None:
+                return
+            t = float(np.clip(tau, self._tau[0], self._tau[-1]))
+            for ln in self._cursors[:3]:
+                ln.set_xdata([t])
+            i = min(max(int(np.searchsorted(self._tau, t, side="right")) - 1, 0), len(self._pos) - 1)
+            p = self._pos[i]
+            dot = self._cursors[3]
+            dot.set_data([p[0]], [p[1]])
+            dot.set_3d_properties([p[2]])
+            self._canvas.draw_idle()
+
+    class TrajTestWindow(QMainWindow):
+        """trajectory 交互测试主窗口：启动检查填结论表；「计算」规划-采样-绘图并按当前时刻实时回放。"""
+
         CHECK_HEADERS = ("节", "检查项", "结论", "数值 / 详情")
 
         def __init__(self, arm, model: str):
-            """构建窗口并完成启动检查（毫秒级同步执行）。
+            """构建窗口：检查仅启动跑一次（与「计算」输入解耦），随后按默认目标演示一次规划回放。
 
-            :param arm: 离线 JoyArm 对象（仅取域信息、home_arm、软限位与 pin_model）。
+            :param arm: 离线 JoyArm 对象（域信息、home_arm、软限位、pin_model 与 fkine 门面）。
             :param model: 型号名。
             """
             super().__init__()
             self._arm = arm
             self._model = model
-            self._home = np.asarray(arm.home_arm, dtype=float)  # 起点位形 / 无效目标回退基准
-            self._soft = arm.joint_limits_soft_arm       # 随机用例采样域
+            self._home = np.asarray(arm.home_arm, dtype=float)  # 链式起点初值 / 无效目标回退基准
+            self._soft = arm.joint_limits_soft_arm       # 随机用例采样域（启动检查用）
             self._counter = _WarnCounter()               # 规划器告警计数器（检查期间由 run_all_checks 挂载）
-            self._q_goal = default_goal(self._home)      # 当前生效目标 q
-            self._T = T_DEMO                             # 当前生效段时长 T（s）
-            self._res = None                             # 最近一次 run_all_checks 结果
-            # 检查项条数与输入无关（条数只随 REGISTRY 成员数定）：以默认输入预跑一次定结论表行数（毫秒级）
-            self._n_checks = len(flatten_checks(
-                run_all_checks(self._model, self._home, self._soft, self._q_goal, self._T, self._counter)))
-            self._replay_planner = None                  # 3D 回放用 cubic 实例（每次重播新建）
-            self._replay_t0 = 0.0                        # 回放起始时刻（Unix 秒）
+            self._specs = yaml_traj_specs(model)         # 注册名 → yaml 构造参数（下拉框成员构造用）
+            self._stub = StubArm(self._home)             # 链式状态替身：初始 home+零速，每段回放结束推进到终点
+            self._replay_planner = None                  # 回放用规划器实例（每次「计算」新建）
+            self._replay_t0 = 0.0                        # 本段规划时刻 t0（Unix 秒）
+            self._replay_tend = 0.0                      # 本段实际终点时刻（含 T_min 拓展；Unix 秒）
             self._replay_timer = QTimer(self)            # 回放定时器（按 REPLAY_HZ 逐帧采样）
             self._replay_timer.setInterval(int(round(1000 / REPLAY_HZ)))
             self._replay_timer.timeout.connect(self._on_replay_tick)
@@ -996,12 +1492,24 @@ if not HEADLESS:
             print(f"trajectory 轨迹规划交互测试：型号 {model}（离线，无需硬件）")
             print(f"   traj 域已加载：{arm.get_traj_solvers()}，默认激活：{arm.get_activated_traj_solver()}")
             print(f"   n_arm={arm.n_arm}，home_arm={fmt_vec(self._home)}；REGISTRY 全成员直接实例化 + StubArm")
+            t0 = time.perf_counter()
+            self._res = run_all_checks(model, self._home, self._soft,
+                                       default_goal(self._home), T_DEMO, self._counter)
+            flat = flatten_checks(self._res)             # 检查只此一次：条数与输入无关，结论表行数据此定死
+            self._n_checks = len(flat)
+            for sec, rec in flat:
+                print(f"   [{'✅' if rec['ok'] else '❌'}] {sec} {rec['name']}")
+            ok_n = sum(1 for _, rec in flat if rec["ok"])
+            print(f"   启动检查完成：断言统计 {ok_n}/{len(flat)} 项通过，用时 {time.perf_counter() - t0:.3f} s")
             self._build_ui()
-            self._recompute_all(verbose=True)
+            self._fill_check_rows(flat)
+            self._on_compute()                           # 启动即按默认目标演示（cubic 自 home 起规划并回放）
+            self.hint.setStyleSheet("")
+            self.hint.setText("启动检查完成并已按默认目标演示；选规划器、改目标 q/dq/ddq/T 后点「计算」重新规划。")
 
         # ---------------- UI 构建 ----------------
         def _build_ui(self) -> None:
-            """左 meshcat 3D，右滚动栏：输入组 + 采样序列表 + 边界与对比结论表 + 弹性留白。"""
+            """左 meshcat 3D 实时姿态，右滚动栏：输入组 + 轨迹曲线面板 + 边界与对比结论表。"""
             central = QWidget()
             self.setCentralWidget(central)
             h = QHBoxLayout(central)
@@ -1010,11 +1518,10 @@ if not HEADLESS:
             right = QWidget()
             rv = QVBoxLayout(right)
             rv.addWidget(self._build_input_group())
-            self.seq_table = make_table(self.SEQ_HEADERS, N_SAMPLE + 2)  # 11 点 + 越末钳位行
-            rv.addWidget(self._wrap("采样序列表（cubic，起点 home / dq0，终点目标 q / dq1）", self.seq_table))
+            self.plot_panel = TrajPlotPanel(self._arm.n_arm)  # 右侧曲线面板（三维位姿 + 关节三组）
+            rv.addWidget(self._wrap("轨迹曲线（三维末端位姿轨迹 + 关节 θ/θ̇/θ̈）", self.plot_panel))
             self.check_table = make_table(self.CHECK_HEADERS, self._n_checks + 1, bold_last=True)  # +汇总行
             rv.addWidget(self._wrap("边界与对比结论表", self.check_table))
-            rv.addStretch(1)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.NoFrame)
@@ -1022,62 +1529,66 @@ if not HEADLESS:
             h.addWidget(scroll, 5)
 
         @staticmethod
-        def _wrap(title: str, table: QTableWidget) -> QGroupBox:
-            """把表格装入带标题的 QGroupBox。"""
+        def _wrap(title: str, widget: QWidget) -> QGroupBox:
+            """把部件装入带标题的 QGroupBox。"""
             box = QGroupBox(title)
-            QVBoxLayout(box).addWidget(table)
+            QVBoxLayout(box).addWidget(widget)
             return box
 
         def _build_input_group(self) -> QGroupBox:
-            """输入区：目标 q（逗号分隔）+ 时长 T +「计算」按钮 + 提示标签 + 回放状态标签。"""
-            box = QGroupBox("目标输入")
+            """输入区：规划器下拉 + 目标 TrajFrame 帧（q/dq/ddq 与时长 T）+「计算」+ 提示与回放状态。"""
+            box = QGroupBox("目标输入（TrajFrame 帧）")
             v = QVBoxLayout(box)
-            row = QHBoxLayout()
-            row.addWidget(QLabel(f"目标 q（{self._arm.n_arm} 个，rad）:"))
-            self.q_edit = QLineEdit(", ".join(f"{v:g}" for v in self._q_goal))
-            self.q_edit.setToolTip("单位弧度，逗号分隔；非法输入红字提示且不刷新")
-            row.addWidget(self.q_edit, 1)
-            row.addWidget(QLabel("时长 T（s）:"))
-            self.t_edit = QLineEdit(f"{self._T:g}")
-            self.t_edit.setToolTip(f"取值范围 [{T_MIN_INPUT:g}, {T_MAX_INPUT:g}] s")
+            row1 = QHBoxLayout()
+            row1.addWidget(QLabel("规划器:"))
+            self.planner_box = QComboBox()
+            names = self._planner_names()
+            for name in names:
+                self.planner_box.addItem(name)
+            if CUBIC_NAME in names:                      # 默认选 cubic：单段平滑、边界行为最直观
+                self.planner_box.setCurrentIndex(names.index(CUBIC_NAME))
+            self.planner_box.setToolTip("REGISTRY 注册名；构造参数取型号 yaml 对应条目（未配置则无参缺省）")
+            row1.addWidget(self.planner_box, 1)
+            row1.addWidget(QLabel("时长 T（s）:"))
+            self.t_edit = QLineEdit(f"{T_DEMO:g}")
+            self.t_edit.setToolTip(f"目标 time = 点击「计算」时刻 + T；取值范围 [{T_MIN_INPUT:g}, {T_MAX_INPUT:g}] s")
             self.t_edit.setFixedWidth(80)
-            row.addWidget(self.t_edit)
+            row1.addWidget(self.t_edit)
             self.calc_btn = QPushButton("计算")
             self.calc_btn.clicked.connect(self._on_compute)
-            row.addWidget(self.calc_btn)
-            v.addLayout(row)
-            self.hint = QLabel("启动检查完成（默认目标）；修改目标 q / T 后点击「计算」全部重算并重播 3D 轨迹。")
+            row1.addWidget(self.calc_btn)
+            v.addLayout(row1)
+            row2 = QHBoxLayout()
+            row2.addWidget(QLabel(f"目标 q（{self._arm.n_arm} 个，rad）:"))
+            self.q_edit = QLineEdit(", ".join(f"{x:g}" for x in default_goal(self._home)))
+            self.q_edit.setToolTip("目标帧关节位置（rad），逗号分隔；非法输入红字提示且不刷新")
+            row2.addWidget(self.q_edit, 1)
+            v.addLayout(row2)
+            row3 = QHBoxLayout()
+            row3.addWidget(QLabel("目标 dq（rad/s）:"))
+            self.dq_edit = QLineEdit("")
+            self.dq_edit.setToolTip("目标帧关节速度；留空 = 不写入该域（规划器按 0，direct 透传 None）")
+            row3.addWidget(self.dq_edit, 1)
+            row3.addWidget(QLabel("目标 ddq（rad/s²）:"))
+            self.ddq_edit = QLineEdit("")
+            self.ddq_edit.setToolTip("目标帧关节加速度（quintic 端加速度用）；留空 = 不写入该域")
+            row3.addWidget(self.ddq_edit, 1)
+            v.addLayout(row3)
+            self.hint = QLabel("启动检查中……")
             self.hint.setWordWrap(True)
             v.addWidget(self.hint)
             self.replay_label = QLabel("3D 回放：—")
             v.addWidget(self.replay_label)
             return box
 
-        # ---------------- 全量重算（启动与「计算」同一路径） ----------------
-        def _recompute_all(self, verbose: bool = True) -> None:
-            """按当前目标 q 与 T 重算全部检查（与输入无关者一并重算防过期）→ 填两表 → 重播 3D。"""
-            t0 = time.perf_counter()
-            self._res = run_all_checks(self._model, self._home, self._soft, self._q_goal, self._T, self._counter)
-            self._fill_seq_rows()
-            flat = self._fill_check_rows()
-            ok_n = sum(1 for _, rec in flat if rec["ok"])
-            if verbose:
-                for sec, rec in flat:
-                    print(f"   [{'✅' if rec['ok'] else '❌'}] {sec} {rec['name']}")
-            print(f"   {'启动检查' if verbose else '重算'}完成：断言统计 {ok_n}/{len(flat)} 项通过，"
-                  f"用时 {time.perf_counter() - t0:.3f} s")
-            self._start_replay()
+        def _planner_names(self) -> list:
+            """下拉框成员清单：既有四实现按教学序在前，其余 REGISTRY 成员按字典序追加（新注册自动入列）。"""
+            known = [n for n in (DIRECT_NAME, CUBIC_NAME, QUINTIC_NAME, TRAPEZOID_NAME) if n in REGISTRY]
+            return known + sorted(n for n in REGISTRY if n not in known)
 
-        def _fill_seq_rows(self) -> None:
-            """填采样序列表：逐行 τ、cubic q、cubic dq。"""
-            for r, (lbl, q, dq) in enumerate(self._res["cubic"]["seq"]):
-                self._set_cell(self.seq_table, r, 0, lbl)
-                self._set_cell(self.seq_table, r, 1, fmt_vec(q))
-                self._set_cell(self.seq_table, r, 2, fmt_vec(dq))
-
-        def _fill_check_rows(self) -> list:
-            """填结论表：逐断言（节/检查项/结论/详情）+ 末行断言统计；返回展开的断言列表。"""
-            flat = flatten_checks(self._res)
+        # ---------------- 结论表填充（仅启动一次；检查与「计算」输入解耦） ----------------
+        def _fill_check_rows(self, flat: list) -> None:
+            """填结论表：逐断言（节/检查项/结论/详情）+ 末行断言统计（启动后不再重填）。"""
             if len(flat) != self._n_checks:              # 行数终身不变的前提被破坏：显性报错
                 raise RuntimeError(f"traj_test.py - _fill_check_rows：断言条数 {len(flat)} ≠ 表行数 {self._n_checks}")
             for r, (sec, rec) in enumerate(flat):
@@ -1090,8 +1601,7 @@ if not HEADLESS:
             self._set_cell(self.check_table, r, 0, "汇总")
             self._set_cell(self.check_table, r, 1, f"断言统计：{ok_n}/{len(flat)} 项通过")
             self._set_cell(self.check_table, r, 2, "全部通过" if ok_n == len(flat) else "存在未通过项")
-            self._set_cell(self.check_table, r, 3, f"目标 q={fmt_vec(self._q_goal)}，T={self._T:g} s")
-            return flat
+            self._set_cell(self.check_table, r, 3, f"启动默认目标 q={fmt_vec(default_goal(self._home))}，T={T_DEMO:g} s")
 
         @staticmethod
         def _set_cell(table: QTableWidget, row: int, col: int, text: str) -> None:
@@ -1100,54 +1610,74 @@ if not HEADLESS:
             item.setText(text)
             item.setToolTip(text)
 
-        # ---------------- 3D 轨迹回放 ----------------
-        def _start_replay(self) -> None:
-            """新建 cubic 实例按当前目标规划（起点 home/dq0），启动定时器逐帧 sample(t)→display(q)。"""
+        # ---------------- 3D 实时回放（与曲线游标同步） ----------------
+        def _start_replay(self, planner, t0: float, tend: float) -> None:
+            """重启回放：登记本段规划器与起止时刻并启动定时器；3D 视图不可用时仅游标推进。"""
             self._replay_timer.stop()
+            self._replay_planner = planner
+            self._replay_t0, self._replay_tend = t0, tend
             if not self.meshcat_panel.available:
-                self.replay_label.setText("3D 回放：视图不可用，已跳过")
-                return
-            st = self._res["setup"]
-            cls = REGISTRY.get(CUBIC_NAME)                # 回放固定用域内既有 cubic 实现
-            if cls is None:
-                self.replay_label.setText("3D 回放：cubic 规划器不在 REGISTRY，已跳过")
-                return
-            stub = StubArm(self._home)
-            stub.set_state(st["q0"], st["dq0"])
-            self._replay_planner = cls()
-            self._replay_t0 = time.time()
-            self._replay_planner.plan(stub, TrajFrame(time=self._replay_t0 + self._T, q=st["q_goal"], dq=st["dq1"]))
+                self.replay_label.setText("3D 回放：视图不可用，仅曲线游标推进")
             self._replay_timer.start()
 
         def _on_replay_tick(self) -> None:
-            """回放一帧：按当前绝对时刻采样并刷新 3D；到达 τ=T 再保持 REPLAY_HOLD 后停止。"""
+            """回放一帧：按当前绝对时刻采样 → 刷新 3D 姿态与曲线游标；到点保持片刻并链式推进起点。"""
             t = time.time()
             fr = self._replay_planner.sample(t)
             self.meshcat_panel.display(fr.q)
-            tau = t - self._replay_t0
-            if tau >= self._T + REPLAY_HOLD or not self.meshcat_panel.available:
-                self._replay_timer.stop()
-                self.replay_label.setText(f"3D 回放：完成（T = {self._T:g} s，{REPLAY_HZ} Hz）")
-            else:
-                self.replay_label.setText(f"3D 回放中：τ = {min(tau, self._T):.2f} / {self._T:g} s")
+            self.plot_panel.set_cursor(t - self._replay_t0)
+            if t < self._replay_tend + REPLAY_HOLD:
+                off = min(t - self._replay_t0, self._replay_tend - self._replay_t0)
+                self.replay_label.setText(
+                    f"3D 回放中：τ = {off:.2f} / {self._replay_tend - self._replay_t0:.2f} s")
+                return
+            self._replay_timer.stop()
+            end = self._replay_planner.sample(self._replay_tend + 1.0)  # 终点后采样即钳位保持的终点态
+            self._stub.set_state(end.q, end.dq if end.dq is not None else np.zeros_like(end.q), end.ddq)
+            self.replay_label.setText(f"3D 回放：完成（T = {self._replay_tend - self._replay_t0:.2f} s，"
+                                      f"{REPLAY_HZ} Hz），起点已推进到终点")
 
         def stop_replay(self) -> None:
             """停止回放定时器（收尾用）。"""
             self._replay_timer.stop()
 
-        # ---------------- 「计算」按钮 ----------------
+        # ---------------- 「计算」：规划 → 自当前 t 采样至终点 → 绘图 → 回放 ----------------
         def _on_compute(self) -> None:
-            """解析目标 q 与 T（非法 → 红字提示、不刷新）→ 全量重算 + 重播。"""
-            q, err = self._parse_q(self.q_edit.text())
+            """解析输入（非法 → 红字提示、不刷新）→ 规划并自当前 t 采样至目标帧终点 t → 重绘 + 重播。"""
+            q, err_q = self._parse_q(self.q_edit.text())
+            dq, err_dq = self._parse_vec(self.dq_edit.text(), "目标 dq")
+            ddq, err_ddq = self._parse_vec(self.ddq_edit.text(), "目标 ddq")
             T, err_t = self._parse_t(self.t_edit.text())
-            if q is None or T is None:
+            errs = [e for e in (err_q, err_dq, err_ddq, err_t) if e]
+            if errs:                                    # 任一解析错误即非法（q/T 必填；dq/ddq 留空 = None 合法）
                 self.hint.setStyleSheet("color: #dc2626;")
-                self.hint.setText(f"输入非法：{err or err_t}（表格与 3D 视图均不刷新）")
+                self.hint.setText(f"输入非法：{'；'.join(errs)}（曲线与 3D 视图均不刷新）")
                 return
-            self._q_goal, self._T = q, T
-            self._recompute_all(verbose=False)
+            name = self.planner_box.currentText()
+            planner = REGISTRY[name](**self._specs.get(name, {}))  # yaml 条目参数构造（未配置走无参）
+            t_now = time.time()
+            planner.plan(self._stub, TrajFrame(time=t_now + T, q=q, dq=dq, ddq=ddq))  # 起点取替身当前状态（链式）
+            seg = getattr(planner, "_seg", None)         # 同库白盒读实际段（同 trapezoid_probe）；direct 无 _seg
+            if seg is not None:
+                t0, tend = float(seg[0]), float(seg[0]) + float(seg[1])  # 实际段（规划时刻 t0，时长 T）
+            else:
+                t0, tend = t_now, t_now + T              # direct 无段时间：按请求区间采样
+            ts = np.linspace(t0, tend, N_PLOT_SAMPLE)    # 自当前 t 采样至段实际终点（含 T_min 拓展）
+            frames = [planner.sample(t) for t in ts]
+            q_arr = np.array([fr.q for fr in frames], dtype=float)
+            dq_arr = (None if frames[0].dq is None       # 规划器未透传域 → None：曲线组显占位
+                      else np.array([fr.dq for fr in frames], dtype=float))
+            ddq_arr = (None if frames[0].ddq is None
+                       else np.array([fr.ddq for fr in frames], dtype=float))
+            poses = [self._arm.solve_fkine(q_i) for q_i in q_arr]  # fkine 门面逐点求末端位姿
+            pos = np.array([p.position for p in poses], dtype=float)
+            R_arr = np.array([quat_to_R(p.orientation) for p in poses], dtype=float)
+            tau_req = (t_now + T) - t0                   # 请求到达 τ；实际终点更晚 = T_min 拓展
+            self.plot_panel.set_data(ts - t0, pos, R_arr, q_arr, dq_arr, ddq_arr, tau_req=tau_req)
+            self._start_replay(planner, t0, tend)
+            ext = f"，T_min 拓展至 {tend - t0:.2f} s" if tend - t0 > T + 1e-9 else ""
             self.hint.setStyleSheet("")
-            self.hint.setText(f"已按目标 q = {fmt_vec(q)}、T = {T:g} s 全部重算并重播 3D 轨迹")
+            self.hint.setText(f"已按 {name} 自当前 t 规划并采样至终点（T = {T:g} s{ext}），3D 与游标实时回放")
 
         def _parse_q(self, text: str) -> tuple:
             """解析目标 q → (q, 错误说明)；合法要求个数 = n_arm 且全为有限数。"""
@@ -1162,6 +1692,22 @@ if not HEADLESS:
             if not bool(np.all(np.isfinite(q))):
                 return None, "目标 q 含非有限数值（NaN/inf）"
             return q, ""
+
+        def _parse_vec(self, text: str, what: str) -> tuple:
+            """解析可选向量 → (vec, 错误说明)；空串 = None（不写入该域，规划器按缺省处理）。"""
+            if not text.strip():
+                return None, ""
+            parts = [s for s in text.replace("，", ",").replace(" ", "").split(",") if s]
+            try:
+                vals = [float(s) for s in parts]
+            except ValueError:
+                return None, f"{what}存在无法识别为数字的内容"
+            if len(vals) != self._arm.n_arm:
+                return None, f"{what}个数须为 {self._arm.n_arm}（留空 = 不写入），实际 {len(vals)}"
+            vec = np.asarray(vals, dtype=float)
+            if not bool(np.all(np.isfinite(vec))):
+                return None, f"{what}含非有限数值（NaN/inf）"
+            return vec, ""
 
         @staticmethod
         def _parse_t(text: str) -> tuple:
@@ -1223,7 +1769,7 @@ def main() -> None:
     app = QApplication.instance() or new_qapp()
     win = TrajTestWindow(arm, model)
     win.show()
-    print("窗口已显示：左侧 3D 回放 cubic 轨迹；右侧修改目标 q / T 并点击「计算」全部重算。")
+    print("窗口已显示：左侧 3D 按当前时刻实时回放；右侧选规划器/输入目标帧点「计算」重新规划并重绘曲线。")
     app.exec()
     dispose_window(win)                                  # 视图/窗口先于 QApplication 销毁
     close_quiet(arm)
