@@ -101,7 +101,13 @@ robotics:
     - { name: single_joint_quintic_traj_planner, plan_hz: 10.0 } # 五次多项式
     - name: single_joint_trapezoid_traj_planner # 梯形速度规划：限加速度 + 限巡航速度
       plan_hz: 10.0
-      v_max: [0.8, 0.8, 0.8, 1.0, 1.0, 1.0] # 巡航速度上限 rad/s，随软限速
+      v_max: [0.8, 0.8, 0.8, 1.0, 1.0, 1.0] # 巡航速度上限 rad/s
+      a: [1.0, 1.0, 1.0, 1.5, 1.5, 1.5] # 加速度幅度 rad/s²
+    - { name: multi_joint_cubic_heuristic_traj_planner, plan_hz: 10.0 } # 多路点速度启发式三次拼接
+    - { name: multi_joint_smooth_poly_traj_planner, plan_hz: 10.0 } # 多路点加速度平滑拼接
+    - name: multi_joint_trapezoid_traj_planner # 多路点抛物线过渡线性拼接：限巡航速度 + 限加速度
+      plan_hz: 10.0
+      v_max: [0.8, 0.8, 0.8, 1.0, 1.0, 1.0] # 巡航速度上限 rad/s
       a: [1.0, 1.0, 1.0, 1.5, 1.5, 1.5] # 加速度幅度 rad/s²
   control:
     - { name: joint_position_direct_controller, ctrl_hz: 200.0 } # 电机模式由控制器 MODE 类属性指定

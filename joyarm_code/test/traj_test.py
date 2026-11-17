@@ -25,6 +25,9 @@ trajectory 轨迹规划测试（GUI / --headless 双形态）
       ③ direct 专属：逐域透传、拷贝隔离、无效回退、告警去重与复位；
       ④ cubic/quintic/trapezoid 专属：cubic 四边界与导数自洽；quintic 六边界（含非零端加速度）与辛普森型导数自洽；
          trapezoid 四边界、密网格限速、加速度三值、四情形定向、T_min 拓展与 v_max 卡位、位移面积恒等；
+         多路点三实现专属：cubic_heuristic 路点精确经过 + 拼接速度启发式公式 + 独立重算 C¹；
+         smooth_poly 起末三要素 + 路点精确 + 外推恒等式 C¹/C²；multi_trapezoid 起末 (q,dq) +
+         逐关节限速 + ddq 三值 + 中间路点滑过偏差公式 + 不可行停-走回退 + 逐关节 v_max；
       ⑤ direct×cubic 同目标并排对比；
       ⑥ 分析结论：成员 × 契约项结论表 + 四实现行为对照表。
     起点取自 arm.get_state_arm() 的 (q, dq)（离线真机该接口返回 None），
@@ -67,7 +70,7 @@ from joyarm_core.robotics.trajectory import REGISTRY, TrajPlanner  # 轨迹域�
 from joyarm_core.utils.limits import rand_within_limits  # 软限位内随机采样（显式传 rng 可复现）
 
 # ============================================================
-# 全局常量（规模/种子/阈值可微调；种子仅用本域号段 2060~2066）
+# 全局常量（规模/种子/阈值可微调；种子仅用本域号段 2060~2069）
 # ============================================================
 T_DEMO = 2.0                                             # 默认 cubic 段时长 T（s）：目标时刻 = 规划时刻 + T
 T_MIN_INPUT = 0.1                                        # GUI 输入 T 下限（s）：过短则 plan 前已过期
@@ -80,18 +83,23 @@ DDQ1_DEMO = -0.04                                        # quintic 目标终点�
 BOUND_TOL = 1e-9                                         # 边界约束/导数自洽/限速超速的最大绝对误差（解析解应机器精度）
 HOLD_TOL = 1e-6                                          # 终点保持最大绝对误差（同 robotics_check TOL_TRAJ_END 口径）
 HOLD_OFFSETS = (10.0, 60.0)                              # 超末保持检查的采样偏移（s，相对 t0+T）
-N_RAND_CASE = 20                                         # 随机用例组数（direct 透传 / cubic 边界 / quintic 六约束 / 梯形性质各一批）
+N_RAND_CASE = 20                                         # 随机用例组数（direct 透传 / cubic 边界 / quintic 六约束 / 梯形性质 / 多路点三实现各一批）
 SEED_DIRECT_RAND = 2060                                  # direct 随机单帧四域透传的种子
 SEED_CUBIC_BOUND = 2061                                  # cubic 随机起终点四边界约束的种子
 SEED_CUBIC_DERIV = 2062                                  # cubic 随机段导数自洽（dq/ddq）的种子
 SEED_QUINTIC_BOUND = 2063                                # quintic 随机起终点六边界约束（含非零端加速度）的种子
-SEED_QUINTIC_DERIV = 2064                                # quintic 随机段辛普森型导数自洽的种子
+SEED_QUINTIC_DERIV = 2064                                # quintic 随机段导数自洽（dq/ddq）的种子
 SEED_TRAPEZOID_RAND = 2065                               # trapezoid 随机段全套性质 + 位移面积恒等的种子
+SEED_CUBIC_HEUR_RAND = 2067                              # cubic_heuristic 随机多路点（路点/拼接速度/C¹）的种子
+SEED_SMOOTH_POLY_RAND = 2068                             # smooth_poly 随机多路点（三要素/路点/C²）的种子
+SEED_MULTI_TRAP_RAND = 2069                              # multi_trapezoid 随机多路点（待用号段，定向检查为主）的种子
 DQ_RAND_MAX = 0.5                                        # 随机用例起终点速度幅值上限（rad/s，均匀 ±；梯形须 < min(v_max)）
 DDQ_RAND_MAX = 1.0                                       # 随机用例起终点加速度幅值上限（rad/s²，均匀 ±）
 T_RAND_RANGE = (0.5, 3.0)                                # 随机用例段时长范围（s，均匀；梯形可被 T_min 拓展）
 TRAP_GRID_N = 6000                                       # 梯形密网格分段数（限速/ddq 三值/位移面积恒等共用）
 AREA_TOL = 1e-6                                          # 位移面积恒等（θ̇ 梯形数值积分 ≈ q1−q0）容差（折点误差 O(a·h²)）
+SLIP_TOL = 1e-6                                          # 多路点梯形中间路点滑过偏差核对容差（rad）：区段起始时刻
+                                                         # 受 Unix 时刻量化（ulp≈2⁻²²s）影响，位置误差 ~ v_max·ulp
 REPLAY_HZ = 30                                           # GUI 3D 回放采样率（Hz）：每帧 sample(t)→display(q)
 REPLAY_HOLD = 0.5                                        # 回放到达（τ=1）后再保持的时长（s）
 N_PLOT_SAMPLE = 200                                      # 「计算」后 [t0, t_end] 曲线采样点数（绘制密度）
@@ -105,6 +113,11 @@ DIRECT_NAME = "single_joint_direct_traj_planner"         # 域内既有实现·�
 CUBIC_NAME = "single_joint_cubic_traj_planner"           # 域内既有实现·三次多项式的注册名（④⑤ 专属节点名）
 QUINTIC_NAME = "single_joint_quintic_traj_planner"       # 域内既有实现·五次多项式的注册名（④ 专属节点名）
 TRAPEZOID_NAME = "single_joint_trapezoid_traj_planner"   # 域内既有实现·梯形速度规划的注册名（④ 专属节点名）
+CUBIC_HEURISTIC_NAME = "multi_joint_cubic_heuristic_traj_planner"   # 域内既有实现·多路点速度启发式三次拼接的注册名（④ 专属节点名）
+SMOOTH_POLY_NAME = "multi_joint_smooth_poly_traj_planner"           # 域内既有实现·多路点加速度平滑拼接的注册名（④ 专属节点名）
+MULTI_TRAPEZOID_NAME = "multi_joint_trapezoid_traj_planner"         # 域内既有实现·多路点抛物线过渡拼接的注册名（④ 专属节点名）
+MULTI_WAYPOINT_NAMES = {SMOOTH_POLY_NAME, MULTI_TRAPEZOID_NAME}     # 多路点成员（≥2 帧目标才有效，单帧回退恒定）：
+                                                                      # ② 通用契约对其以两帧路点链驱动（cubic_heuristic 单帧亦有效）
 
 TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字段表（utils/types.py）
     ("time", "float", "绝对时间戳（Unix 秒）"), ("pose", "Pose", "末端位姿参考（笛卡尔任务）"),
@@ -113,26 +126,39 @@ TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字�
     ("dq", "ndarray (n,)", "关节速度参考（rad/s）"), ("ddq", "ndarray (n,)", "关节加速度参考（rad/s²）"),
     ("tau", "ndarray (n,)", "前馈力矩参考（N·m）"),
 )
-CONCLUSION_ROWS = (                                      # ⑥ 四规划器行为逐项对照（与检查项一一对应）
+CONCLUSION_ROWS = (                                      # ⑥ 七实现行为逐项对照（与检查项一一对应）
     ("单帧目标", "任意时刻逐域透传 q/dq/ddq/tau（缺失 None）", "[t0,t0+T] 三次多项式平滑过渡，τ=1 精确到达",
-     "[t0,t0+T] 五次多项式平滑过渡，τ=1 精确到达（加速度连续）", "匀变速-巡航-匀变速三区段过渡，τ=1 精确到达"),
+     "[t0,t0+T] 五次多项式平滑过渡，τ=1 精确到达（加速度连续）", "匀变速-巡航-匀变速三区段过渡，τ=1 精确到达",
+     "单帧即 N=2 退化：单段三次精确到达（多帧为路点链拼接）",
+     "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）", "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）"),
     ("目标时刻 t", "忽略（不参与 plan 计算）", "决定 T = t − 规划时刻 与过渡节奏", "同 cubic（六约束定节奏）",
-     "决定 T；过短无可行解则拓展为 T_min（宁迟到不超限）"),
+     "决定 T；过短无可行解则拓展为 T_min（宁迟到不超限）",
+     "各帧绝对到达时刻定各段时长（非严格递增/首帧过期即无效）", "同 cubic_heuristic（首帧须晚于当前时刻）",
+     "同 cubic_heuristic；回退段过短拓展至 T_min（宁迟到不超限）"),
     ("无效目标", "回退恒定 home 且三域置 None，plan 仍返回 True", "零系数退化段恒保持 home，plan 仍返回 True",
-     "零系数退化段恒保持 home，plan 仍返回 True", "零速度退化段恒保持 home，plan 仍返回 True"),
+     "零系数退化段恒保持 home，plan 仍返回 True", "零速度退化段恒保持 home，plan 仍返回 True",
+     "零系数退化段恒保持 home，plan 仍返回 True", "零阶退化段恒保持 home，plan 仍返回 True",
+     "零速退化段恒保持 home，plan 仍返回 True"),
     ("过期目标", "无时间概念，行为与单帧相同", "不规划多项式，恒定发布目标 q1（dq=0）",
-     "不规划多项式，恒定发布目标 q1（dq=ddq=0）", "不规划梯形段，恒定发布目标 q1（dq=0）"),
+     "不规划多项式，恒定发布目标 q1（dq=ddq=0）", "不规划梯形段，恒定发布目标 q1（dq=0）",
+     "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home"),
     ("超末采样", "恒为目标帧（四域不变）", "τ 钳位到 1，保持末端状态 (q1, dq1)", "钳位保持末端状态 (q1, dq1, ddq1)",
-     "钳位保持末端状态 (q1, dq1)"),
-    ("多帧目标", "告警一次 + 回退 home，单帧规划后复位", "同左（同一语义）", "同左（同一语义）", "同左（同一语义）"),
-    ("未规划先采样", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError"),
+     "钳位保持末端状态 (q1, dq1)", "钳位保持末段末端 (q1, dq1)", "钳位保持末端 (q1, dq1, ddq1)",
+     "t≥t_end 保持末端 (q1, 末速)"),
+    ("多帧目标", "告警一次 + 回退 home，单帧规划后复位", "同左（同一语义）", "同左（同一语义）", "同左（同一语义）",
+     "多帧即正常语义：路点链速度启发式拼接（C¹）", "多帧即正常语义：整体联立 C² 拼接",
+     "多帧即正常语义：抛物线过渡线性拼接（不可行回退停-走）"),
+    ("未规划先采样", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError",
+     "RuntimeError", "RuntimeError"),
     ("适用场景", "高频目标帧直传流（限速交电机与 backend）", "带到达时刻的单段平滑运动",
-     "端加速度受控/需衔接的平滑运动", "显式限速 v_max、限加速度 a 的运动"),
+     "端加速度受控/需衔接的平滑运动", "显式限速 v_max、限加速度 a 的运动",
+     "多路点关节空间过渡（速度连续即可）", "多路点需加速度连续的平稳拼接",
+     "多路点显式限速 v_max、限加速度 a 的拼接运动"),
 )
 CONTRACT_ITEMS = (                                       # ②⑥ 通用契约 7 项（列名, 判据）：顺序即每成员断言顺序
     ("构造", "型号 yaml 已配置则用其条目参数（剥离起搏键），否则缺省无参；构造成功且为 TrajPlanner 实例"),
     ("未规划先采样", "未 plan 先 sample 抛 RuntimeError"),
-    ("单帧 plan", "单帧有效目标 plan 返回 True"),
+    ("有效目标 plan", "有效目标 plan 返回 True（单帧；多路点成员 single 帧无效，改以两帧路点链驱动）"),
     ("采样有限", f"[t0,t0+T] {N_SAMPLE + 1} 点网格 + 越末 1 点：各帧 q 与非 None 的 dq/ddq/tau 均为 (n,) 有限"),
     ("终点保持", f"到达时刻后 +{HOLD_OFFSETS[0]:.0f}s/+{HOLD_OFFSETS[1]:.0f}s 采样，q 与目标 q 的最大偏差 ≤ {HOLD_TOL:.0e}"),
     ("无效目标", "五类无效目标返 bool 或抛 ValueError（其他异常即未通过），且其后采样仍有限"),
@@ -362,17 +388,22 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
     :return: [断言记录]，依次为未规划先采样、单帧 plan、采样序列、终点保持、无效目标、多帧告警。
     """
     home, n = stub.home_arm, len(stub.home_arm)
+    multi = name in MULTI_WAYPOINT_NAMES                 # 多路点成员：单帧为无效目标（回退恒定），改用两帧链
     checks = [expect_raise(f"{name}：未 plan 先 sample 抛 RuntimeError", RuntimeError,
                            lambda: inst.sample(time.time()))]
-    # 单帧有效目标：起点置 (home, 0)，目标 (q_goal, dq1) 于 T 秒后到达。
+    # 有效目标：起点置 (home, 0)，目标 (q_goal, dq1) 于 T 秒后到达；多路点成员（smooth_poly/
+    # multi_trapezoid 单帧无效）改发两帧链（中途 (home+q_goal)/2 于 T/2、终点 (q_goal, dq1) 于 T）。
     # 对梯形成员核过：demo 目标（偏移 ≤0.30 rad）在 T_DEMO=2.0s 下逐关节 T_min ≈0.20~0.49s、
     # 软限位内最坏 |Δθ| 也就 T_min≈2.02s——均 ≪ T+10s 保持窗，不触发 T_min 拓展，
     # 「终点保持 +10s」不会被「宁迟到」语义误红，故此输入无需对成员放宽目标时刻。
     stub.set_state(home, np.zeros(n))
     t_pre = time.time()                                  # 锚定时刻（plan 之前捕获）
-    item = f"{name}：单帧有效目标 plan 返回 True"
+    item = f"{name}：{'两帧' if multi else '单帧'}有效目标 plan 返回 True"
     try:
-        ret = inst.plan(stub, TrajFrame(time=t_pre + T, q=q_goal, dq=dq1))
+        goal_tgt = ([TrajFrame(time=t_pre + 0.5 * T, q=(np.asarray(home, float) + q_goal) / 2.0),
+                     TrajFrame(time=t_pre + T, q=q_goal, dq=dq1)] if multi
+                    else TrajFrame(time=t_pre + T, q=q_goal, dq=dq1))
+        ret = inst.plan(stub, goal_tgt)
         checks.append(record(item, ret is True, f"plan={ret!r}", f"返 {ret!r}"))
     except Exception as e:                               # plan 抛错：记未通过，后项自然判定
         checks.append(record(item, False, f"plan 抛 {type(e).__name__}：{brief(e, 56)}",
@@ -995,6 +1026,427 @@ def check_trapezoid(model: str, stub: StubArm, q0, dq0, q_goal, dq1, T: float, s
 
 
 # ============================================================
+# 检查 ④：cubic_heuristic 多路点速度启发式三次拼接（域内既有实现，按注册名点名）
+# ============================================================
+def check_cubic_heuristic(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft,
+                          counter: _WarnCounter) -> dict:
+    """cubic_heuristic 全部检查：随机多路点（路点精确 + 拼接速度=启发式公式 + 独立重算 C¹）、
+    定向拼接点（同向公式值/反号置 0/零位移置 0）、单帧退化、终点 dq 两例、
+    五类无效回退 + 告警去重复位、time 缺失、未规划采样。
+
+    本节断言的是域内既有实现 multi_joint_cubic_heuristic_traj_planner 的特性（拼接语义、
+    启发式公式等），非全体成员契约——新注册成员不进本节，其检查在 ② 的通用契约。
+
+    白盒口径：规划时刻 t0 由 plan 内部 ``time.time()`` 定，首段时长不可精确复现，
+    故拼接速度公式与段多项式独立重算只核「两侧时长均已知」的段边界 j≥2
+    （各帧时刻均给定，段 j≥1 的时长 = 相邻帧时刻之差，与实现 np.diff 同一浮点减法）。
+
+    :param stub: 鸭子替身（起点由 set_state 设定）。
+    :param q0: 起点位形；:param dq0: 起点速度；:param q_goal: 终点位形；:param dq1: 终点速度。
+    :param T: 段时长基准（s，未直接使用——多路点各段时长由用例自带）。
+    :param soft: 软限位（随机用例采样域）。
+    :param counter: 规划器告警计数器。
+    :return: {"junctions": [(拼接点, 期望 dq(J1), 实测 dq(J1), 最大误差, 判定)]，
+              "invalid": [(说明, plan 返回, 判定)]，"checks": [断言记录]}。
+    """
+    cls = REGISTRY.get(CUBIC_HEURISTIC_NAME)
+    if cls is None:                                      # 既有成员被移出注册表：显性记未通过
+        return {"junctions": [], "invalid": [],
+                "checks": [record(f"{CUBIC_HEURISTIC_NAME}：仍在 REGISTRY（④ 专属节前提）", False,
+                                  "注册表中无此注册名")]}
+    n, home = len(stub.home_arm), stub.home_arm
+    checks = []
+    # 随机 N_RAND_CASE 组（种子 SEED_CUBIC_HEUR_RAND）：4 帧路点链（N=5 点、4 段）——
+    #   路点位置精确经过（起点钳位 τ=0、各路点时刻左段末端、越末保持）；
+    #   拼接点速度 = 启发式公式 2·d1·d2/((d1+d2)(T1+T2))（j=2..3，两侧段时长均已知可精确重算）；
+    #   C¹：段 j≥2 的三次系数按（端点位置 + 拼接速度）独立重算，比对 τ=δ 处 q/dq/ddq
+    delta = 2.0 ** -15                                   # 外推/重算比对步长（s，2 的幂：时刻差精确可表示）
+    rng = np.random.default_rng(SEED_CUBIC_HEUR_RAND)
+    worst_wp = worst_jv = worst_rec = 0.0
+    p_r = cls()
+
+    def heur(d1, d2, tl, tr):
+        """启发式拼接速度的独立重算：θ̇=2·d1·d2/((d1+d2)(T1+T2))，d1·d2 ≤ 0（逐关节）置 0。"""
+        prod = d1 * d2                                   # 逐关节掩码判据（>0 才用公式）
+        return np.divide(2.0 * prod, (d1 + d2) * (tl + tr), out=np.zeros_like(prod), where=prod > 0.0)
+
+    for _ in range(N_RAND_CASE):
+        a0, da0, a1, da1, _ = rand_case(rng, soft, n)    # a0/da0 起点、a1/da1 末帧位置与速度
+        wps = rand_within_limits(soft, size=3, rng=rng)  # 3 个中间路点 (3, n)
+        stub.set_state(a0, da0)
+        t_r = time.time()
+        tks = t_r + np.cumsum(rng.uniform(0.5, 1.5, 4))  # 4 帧到达时刻（严格递增、未过期）
+        frames = [TrajFrame(time=float(tks[k]), q=wps[k]) for k in range(3)]
+        frames.append(TrajFrame(time=float(tks[3]), q=a1, dq=da1))
+        p_r.plan(stub, frames)
+        qs = np.vstack((a0, wps, a1))                    # 路点链 (5, n)：θ0 + 4 帧
+        seg_T = np.diff(tks)                             # 段 1..3 时长（与实现 np.diff 同一浮点减法）
+        fs = p_r.sample(t_r)                             # 起点钳位 τ=0
+        worst_wp = float(np.max([worst_wp, max_err(fs.q, a0), max_err(fs.dq, da0)]))
+        for j in range(1, 5):                            # 各路点时刻（左段末端）
+            fj = p_r.sample(float(tks[j - 1]))
+            worst_wp = max(worst_wp, max_err(fj.q, qs[j]))
+        fe = p_r.sample(float(tks[3]) + 5.0)             # 越末保持末端 (a1, da1)
+        worst_wp = float(np.max([worst_wp, max_err(fe.q, a1), max_err(fe.dq, da1)]))
+        for j in (2, 3):                                 # 拼接点速度（两侧段时长已知）
+            v_exp = heur(qs[j] - qs[j - 1], qs[j + 1] - qs[j], seg_T[j - 2], seg_T[j - 1])
+            worst_jv = max(worst_jv, max_err(p_r.sample(float(tks[j - 1])).dq, v_exp))
+        for j in (2, 3):                                 # C¹：段 j 系数独立重算后比对 τ=δ
+            That = float(seg_T[j - 1])                   # 段 j 时长（与实现同一减法结果）
+            vs = heur(qs[j] - qs[j - 1], qs[j + 1] - qs[j], seg_T[j - 2], seg_T[j - 1])
+            ve = (heur(qs[j + 1] - qs[j], qs[j + 2] - qs[j + 1], seg_T[j - 1], seg_T[j])
+                  if j + 1 <= 3 else da1)                # 段末速度：内点公式 / 末帧速度
+            dth = qs[j + 1] - qs[j]
+            c1 = vs
+            c2 = (3.0 * dth - (2.0 * vs + ve) * That) / That ** 2
+            c3 = (-2.0 * dth + (vs + ve) * That) / That ** 3
+            fr = p_r.sample(float(tks[j - 1]) + delta)   # τ=δ 精确（2 的幂步长无舍入）
+            worst_rec = float(np.max([worst_rec,
+                                      max_err(fr.q, qs[j] + c1 * delta + c2 * delta ** 2 + c3 * delta ** 3),
+                                      max_err(fr.dq, c1 + 2.0 * c2 * delta + 3.0 * c3 * delta ** 2),
+                                      max_err(fr.ddq, 2.0 * c2 + 6.0 * c3 * delta)]))
+    checks.append(record(f"cubic_heuristic：{N_RAND_CASE} 组随机多路点位置精确经过（起点/各路点/越末保持，"
+                         f"种子 {SEED_CUBIC_HEUR_RAND}）", worst_wp <= BOUND_TOL,
+                         f"最大误差 {worst_wp:.1e}（阈 {BOUND_TOL:.0e}）"))
+    checks.append(record(f"cubic_heuristic：{N_RAND_CASE} 组随机拼接点速度 = 启发式公式（种子 {SEED_CUBIC_HEUR_RAND}）",
+                         worst_jv <= BOUND_TOL, f"最大误差 {worst_jv:.1e}（阈 {BOUND_TOL:.0e}）"))
+    checks.append(record(f"cubic_heuristic：{N_RAND_CASE} 组随机段独立重算一致（C¹，种子 {SEED_CUBIC_HEUR_RAND}）",
+                         worst_rec <= BOUND_TOL, f"q/dq/ddq 最大偏差 {worst_rec:.1e}（阈 {BOUND_TOL:.0e}）"))
+    # 定向拼接点：同向（公式值）/ 反号（置 0）/ 零位移（置 0）——路点偏移 0.20→0.50→0.70→0.40→0.40，各段 1s
+    stub.set_state(home, np.zeros(n))
+    p_d = cls()
+    t_d = time.time()
+    offs = (0.20, 0.50, 0.70, 0.40, 0.40)
+    tks_d = [t_d + 1.0 * (k + 1) for k in range(5)]
+    p_d.plan(stub, [TrajFrame(time=tks_d[k], q=home + offs[k]) for k in range(5)])
+    junctions, j_all = [], True
+    for label, j, v_exp in (("同向（公式值）", 2, 0.12), ("反号（置 0）", 3, 0.0), ("零位移（置 0）", 4, 0.0)):
+        fr = p_d.sample(tks_d[j - 1])                    # 拼接点 j = 帧 j−1 的到达时刻、位置 offs[j−1]
+        expect = np.full(n, v_exp)
+        err = float(np.max([max_err(fr.dq, expect), max_err(fr.q, home + offs[j - 1])]))
+        ok = err <= BOUND_TOL
+        j_all = j_all and ok
+        junctions.append((f"路点{j}（{offs[j - 1]:+.2f}）·{label}", v_exp, float(fr.dq[0]), err, ok))
+    checks.append(record("cubic_heuristic：定向拼接点速度（同向公式值 / 反号置 0 / 零位移置 0）且路点位置精确",
+                         j_all, "；".join(f"{j[0]} 误差 {j[3]:.1e}" for j in junctions)
+                         + f"（阈 {BOUND_TOL:.0e}）"))
+    # 单帧退化（N=2 无中间路点）：plan 返 True、起点/终点精确、末帧 dq 缺省 → 末速 0
+    p_s = cls()
+    stub.set_state(q0, dq0)
+    t_s = time.time()
+    ret_s = p_s.plan(stub, TrajFrame(time=t_s + 0.5, q=q_goal))
+    fr_s, fr_e = p_s.sample(t_s), p_s.sample(t_s + 2.0)
+    err_s = float(np.max([max_err(fr_s.q, q0), max_err(fr_s.dq, dq0),
+                          max_err(fr_e.q, q_goal), max_err(fr_e.dq, np.zeros(n))]))
+    checks.append(record("cubic_heuristic：单帧退化（N=2）合法（plan 返 True、精确到达、dq 缺省末速取 0）",
+                         ret_s is True and err_s <= BOUND_TOL,
+                         f"plan={ret_s}，起点/终点/末速最大误差 {err_s:.1e}（阈 {BOUND_TOL:.0e}）"))
+    # 终点 dq 非零一例：末速精确取末帧 dq
+    p_e = cls()
+    stub.set_state(q0, dq0)
+    t_e = time.time()
+    p_e.plan(stub, TrajFrame(time=t_e + 0.5, q=q_goal, dq=dq1))
+    err_e = float(np.max([max_err(p_e.sample(t_e + 2.0).q, q_goal),
+                          max_err(p_e.sample(t_e + 2.0).dq, dq1)]))
+    checks.append(record("cubic_heuristic：终点 dq 非零一例（末速精确取末帧 dq）", err_e <= BOUND_TOL,
+                         f"终点 (q,dq) 最大误差 {err_e:.1e}（阈 {BOUND_TOL:.0e}）"))
+    # 五类无效目标（空/维度/非递增/首帧过期 + q None）：回退恒定 home（dq=0），plan 仍返 True
+    p_bad, invalid, ok_all = cls(), [], True
+    now_b = time.time()
+    bads = [([], "空列表 []"),
+            ([TrajFrame(time=now_b + 1.0)], "q 为 None"),
+            ([TrajFrame(time=now_b + 1.0, q=np.zeros(n - 1))], "q 维度 n−1"),
+            ([TrajFrame(time=now_b + 2.0, q=q_goal), TrajFrame(time=now_b + 2.0, q=q_goal)],
+             "帧 time 相等（非严格递增）"),
+            ([TrajFrame(time=now_b - 1.0, q=q_goal)], "首帧到达时刻已过期")]
+    counter.messages.clear()
+    for bad, why in bads:
+        r = p_bad.plan(stub, bad)
+        fr = p_bad.sample(now_b + 10.0)
+        hit = r is True and np.allclose(fr.q, home) and np.allclose(fr.dq, 0.0)
+        ok_all = ok_all and hit
+        invalid.append((why, r, hit))
+    for _ in range(2):                                   # 同一无效目标重复 plan（告警去重）
+        p_bad.plan(stub, bads[0][0])
+    n_warn = len(counter.messages)
+    checks.append(record("cubic_heuristic：五类无效目标（空/q None/维度/非递增/首帧过期）均回退恒定 home",
+                         ok_all, "；".join(f"{w}{'✓' if h else '✗'}" for w, _, h in invalid)))
+    p_bad.plan(stub, TrajFrame(time=time.time() + 1.0, q=np.asarray(q_goal, dtype=float)))  # 有效 → 复位
+    counter.messages.clear()
+    p_bad.plan(stub, bads[0][0])                         # 复位后再遇无效应再次告警
+    checks.append(record("cubic_heuristic：无效告警去重与复位（5 无效 + 重复 2 次仅 1 条；复位后再告警）",
+                         n_warn == 1 and len(counter.messages) == 1,
+                         f"去重期告警 {n_warn} 次，复位后再遇无效告警 {len(counter.messages)} 次"))
+    # q 有效但 time=None：显性 ValueError；未规划先采样：RuntimeError
+    p_v = cls()
+    checks.append(expect_raise("cubic_heuristic：q 有效但 time=None 抛 ValueError", ValueError,
+                               lambda: p_v.plan(stub, [TrajFrame(q=np.asarray(q_goal, dtype=float))])))
+    checks.append(expect_raise("cubic_heuristic：未 plan 先 sample 抛 RuntimeError", RuntimeError,
+                               lambda: cls().sample(time.time())))
+    stub.set_state(q0, dq0)                              # 复原起点，供后续检查使用
+    return {"junctions": junctions, "invalid": invalid, "checks": checks}
+
+
+# ============================================================
+# 检查 ④：smooth_poly 多路点加速度平滑拼接（域内既有实现，按注册名点名）
+# ============================================================
+def check_smooth_poly(stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft,
+                      counter: _WarnCounter) -> dict:
+    """smooth_poly 全部检查：随机 N=3..5 路点（起末三要素精确 + 各路点精确 + 拼接点 C¹/C²）、
+    帧数 <2 回退、time 缺失、未规划采样。
+
+    本节断言的是域内既有实现 multi_joint_smooth_poly_traj_planner 的特性（C² 拼接、
+    回退语义等），非全体成员契约——新注册成员不进本节，其检查在 ② 的通用契约。
+
+    白盒口径：拼接点连续性以等距外推恒等式核——段内 dq 至多三次（四次段）、ddq 至多二次，
+    4 点三次外推 / 3 点二次外推分别精确重建拼接点两侧单侧极限（步长 2 的幂，时刻差无舍入），
+    两侧一致即 C¹/C²（机器精度，无需白盒读系数）。
+
+    :param stub: 鸭子替身（起点由 set_state 设定，起点加速度经其 ddq 形参动态挂到状态快照）。
+    :param q0: 起点位形；:param dq0: 起点速度；:param q_goal: 终点位形；:param dq1: 终点速度。
+    :param T: 段时长基准（s，未直接使用——各段时长由用例自带）。
+    :param soft: 软限位（随机用例采样域）。
+    :param counter: 规划器告警计数器。
+    :return: {"checks": [断言记录]}。
+    """
+    cls = REGISTRY.get(SMOOTH_POLY_NAME)
+    if cls is None:                                      # 既有成员被移出注册表：显性记未通过
+        return {"checks": [record(f"{SMOOTH_POLY_NAME}：仍在 REGISTRY（④ 专属节前提）", False,
+                                  "注册表中无此注册名")]}
+    n, home = len(stub.home_arm), stub.home_arm
+    checks = []
+    # 随机 N_RAND_CASE 组（种子 SEED_SMOOTH_POLY_RAND）：帧数 2~4 → 路点数 N=帧数+1 ∈ 3..5；
+    #   起点三要素挂非零 (dq0, ddq0)、终点三要素取末帧非零 (dq, ddq)；
+    #   各路点时刻采样位置 = 路点值（左段 τ=1 末端）；
+    #   拼接点 C¹/C²：两侧单侧极限经 4 点三次 / 3 点二次外推精确重建后比对
+    delta = 2.0 ** -15                                   # 外推步长（s，2 的幂：时刻差精确可表示）
+    rng = np.random.default_rng(SEED_SMOOTH_POLY_RAND)
+    worst_end = worst_wp = worst_c = 0.0
+    p_r = cls()
+    for _ in range(N_RAND_CASE):
+        m = int(rng.integers(2, 5))                      # 帧数 2~4（N = m+1 ∈ 3..5）
+        a0, da0, a1, da1, _ = rand_case(rng, soft, n)    # 起点 / 末帧位置与速度
+        dda0 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)   # 非零端加速度
+        dda1 = rng.uniform(-DDQ_RAND_MAX, DDQ_RAND_MAX, n)
+        wps = rand_within_limits(soft, size=m - 1, rng=rng)  # m−1 个中间路点
+        stub.set_state(a0, da0, dda0)
+        t_r = time.time()
+        tks = t_r + np.cumsum(rng.uniform(0.5, 1.5, m))  # m 帧到达时刻（严格递增、未过期）
+        frames = [TrajFrame(time=float(tks[k]), q=wps[k]) for k in range(m - 1)]
+        frames.append(TrajFrame(time=float(tks[m - 1]), q=a1, dq=da1, ddq=dda1))
+        p_r.plan(stub, frames)
+        fs, fe = p_r.sample(t_r), p_r.sample(float(tks[m - 1]) + 5.0)   # 起点钳位 / 越末保持
+        worst_end = float(np.max([worst_end, max_err(fs.q, a0), max_err(fs.dq, da0), max_err(fs.ddq, dda0),
+                                  max_err(fe.q, a1), max_err(fe.dq, da1), max_err(fe.ddq, dda1)]))
+        for k in range(m):                               # 各路点：位置 = 路点值
+            exp = wps[k] if k < m - 1 else a1
+            worst_wp = max(worst_wp, max_err(p_r.sample(float(tks[k])).q, exp))
+        for k in range(m - 1):                           # 拼接点（帧 0..m−2 时刻）C¹/C²
+            tk = float(tks[k])
+            sl = [p_r.sample(tk - i * delta) for i in (1, 2, 3, 4)]   # 左侧 4 点（段内）
+            sr = [p_r.sample(tk + i * delta) for i in (1, 2, 3, 4)]   # 右侧 4 点（段内）
+            dq_l = 4.0 * sl[0].dq - 6.0 * sl[1].dq + 4.0 * sl[2].dq - sl[3].dq   # 三次外推至 tk
+            dq_r = 4.0 * sr[0].dq - 6.0 * sr[1].dq + 4.0 * sr[2].dq - sr[3].dq
+            ddq_l = 3.0 * sl[0].ddq - 3.0 * sl[1].ddq + sl[2].ddq                 # 二次外推至 tk
+            ddq_r = 3.0 * sr[0].ddq - 3.0 * sr[1].ddq + sr[2].ddq
+            worst_c = float(np.max([worst_c, max_err(dq_l, dq_r), max_err(ddq_l, ddq_r)]))
+    checks.append(record(f"smooth_poly：{N_RAND_CASE} 组随机 N=3..5 起点与终点三要素精确"
+                         f"（非零端加速度，种子 {SEED_SMOOTH_POLY_RAND}）",
+                         worst_end <= BOUND_TOL, f"最大误差 {worst_end:.1e}（阈 {BOUND_TOL:.0e}）"))
+    checks.append(record(f"smooth_poly：{N_RAND_CASE} 组随机各路点位置精确经过（种子 {SEED_SMOOTH_POLY_RAND}）",
+                         worst_wp <= BOUND_TOL, f"最大误差 {worst_wp:.1e}（阈 {BOUND_TOL:.0e}）"))
+    checks.append(record(f"smooth_poly：{N_RAND_CASE} 组随机拼接点速度/加速度连续（C¹/C² 外推恒等式，"
+                         f"种子 {SEED_SMOOTH_POLY_RAND}）", worst_c <= BOUND_TOL,
+                         f"两侧极限最大偏差 {worst_c:.1e}（阈 {BOUND_TOL:.0e}）"))
+    # 帧数 <2（单帧与空列表）：warn 去重 + 零阶退化段恒保持 home（dq=ddq=0），plan 仍返 True
+    p_bad = cls()
+    counter.messages.clear()
+    rets = [p_bad.plan(stub, TrajFrame(time=time.time() + 1.0, q=q_goal)),
+            p_bad.plan(stub, [])]
+    fr_bad = p_bad.sample(time.time() + 10.0)
+    checks.append(record("smooth_poly：帧数 <2（单帧/空列表）回退恒定 home（dq=ddq=0）且告警恰一次",
+                         all(r is True for r in rets) and np.allclose(fr_bad.q, home)
+                         and np.allclose(fr_bad.dq, 0.0) and np.allclose(fr_bad.ddq, 0.0)
+                         and len(counter.messages) == 1,
+                         f"plan={rets}，告警 {len(counter.messages)} 次，采样 q={fmt_vec(fr_bad.q)}"))
+    # q 有效但 time=None：显性 ValueError；未规划先采样：RuntimeError
+    p_v = cls()
+    checks.append(expect_raise("smooth_poly：q 有效但 time=None 抛 ValueError", ValueError,
+                               lambda: p_v.plan(stub, [TrajFrame(q=np.asarray(q_goal, dtype=float)),
+                                                       TrajFrame(time=time.time() + 1.0, q=q_goal)])))
+    checks.append(expect_raise("smooth_poly：未 plan 先 sample 抛 RuntimeError", RuntimeError,
+                               lambda: cls().sample(time.time())))
+    stub.set_state(q0, dq0)                              # 复原起点（并清 ddq 挂载），供后续检查使用
+    return {"checks": checks}
+
+
+# ============================================================
+# 检查 ④：multi_trapezoid 多路点抛物线过渡线性拼接（域内既有实现，按注册名点名）
+# ============================================================
+def multi_trapezoid_probe(p, v_ref, a_ref) -> dict:
+    """已 plan 多路点梯形实例的密网格性质探针 → 全套诊断数值（白盒，同 trapezoid_probe 先例）。
+
+    白盒说明：末端时刻与逐关节区段表无法从公开采样精确反演，此处直读发布规划包
+    ``p._plan``（(t_end, q_end, dq_end, pieces, starts)，同库白盒测试，不构成对私有字段的
+    接口承诺）。
+
+    :param p: 已 plan 的 MultiJointTrapezoidTrajPlanner 实例。
+    :param v_ref: (n,) 巡航速度上限；:param a_ref: (n,) 加速度幅值。
+    :return: {"t0","t_end","pieces","v_over","ddq_off"}——v_over 为最大超速幅 max(|dq|−v_max)
+        （≤BOUND_TOL 即合规），ddq_off 为 ddq 距 {0,−a,+a} 的最大偏差（0 = 巡航段）。
+    """
+    t_end, _, _, pieces, _ = p._plan                     # 发布包：白盒读末端时刻与区段表
+    t0 = float(pieces[0][0][0])                          # 首关节首区段起始时刻 = 规划时刻
+    ts = t0 + (float(t_end) - t0) * np.linspace(0.0, 1.0, TRAP_GRID_N + 1)
+    dqs = np.array([p.sample(float(t)).dq for t in ts])          # (k, n) 全程速度网格
+    ddqs = np.array([p.sample(float(t)).ddq for t in ts])        # (k, n) 全程加速度网格
+    return {"t0": t0, "t_end": float(t_end), "pieces": pieces,
+            "v_over": float(np.max(np.abs(dqs) - v_ref)),
+            "ddq_off": float(np.max(np.minimum(np.abs(ddqs),
+                                               np.minimum(np.abs(ddqs - a_ref), np.abs(ddqs + a_ref)))))}
+
+
+def check_multi_trapezoid(model: str, stub: StubArm, q0, dq0, q_goal, dq1, T: float, soft,
+                          counter: _WarnCounter) -> dict:
+    """multi_trapezoid 全部检查：主路非零起末速（起末 (q,dq) 精确 + 限速 + ddq 三值 + 巡航段 0 +
+    中间路点滑过偏差公式 θ+λ(V₂−V₁)/8 定向）、不可行停-走回退（路点精确、衔接 dq=0）、
+    v_max 逐关节 (n,) 一例、随机 20 组全套、time 缺失、未规划采样。
+
+    本节断言的是域内既有实现 multi_joint_trapezoid_traj_planner 的特性（限速语义、回退等），
+    非全体成员契约——新注册成员不进本节，其检查在 ② 的通用契约。
+
+    :param model: 型号名（默认实例经 yaml_traj_specs 读其 robotics.trajectory 条目 v_max/a）。
+    :param stub: 鸭子替身（起点由 set_state 设定）。
+    :param q0: 起点位形；:param dq0: 起点速度；:param q_goal: 终点位形；:param dq1: 终点速度。
+    :param T: 段时长基准（s，未直接使用——各段时长由用例自带）。
+    :param soft: 软限位（随机用例采样域）。
+    :param counter: 规划器告警计数器。
+    :return: {"cases": [(定向用例, 构造摘要, 关键结果, 判定)]，"checks": [断言记录]}。
+    """
+    cls = REGISTRY.get(MULTI_TRAPEZOID_NAME)
+    if cls is None:                                      # 既有成员被移出注册表：显性记未通过
+        return {"cases": [],
+                "checks": [record(f"{MULTI_TRAPEZOID_NAME}：仍在 REGISTRY（④ 专属节前提）", False,
+                                  "注册表中无此注册名")]}
+    n, home = len(stub.home_arm), stub.home_arm
+    ent = yaml_traj_specs(model).get(MULTI_TRAPEZOID_NAME, {})  # 型号条目（v_max/a；缺省 4.5/5.0）
+    v_ref = np.broadcast_to(np.asarray(ent.get("v_max", 4.5), dtype=float), (n,))
+    a_ref = np.broadcast_to(np.asarray(ent.get("a", 5.0), dtype=float), (n,))
+    checks, cases = [], []
+    # 主路定向一：非零起末速（dq0=+0.2、dq1=−0.1，home→+0.15→+0.30 各 1.5s）——起末 (q,dq) 精确
+    stub.set_state(home, np.full(n, 0.2))
+    p = cls(**ent)
+    t_pre = time.time()
+    p.plan(stub, [TrajFrame(time=t_pre + 1.5, q=home + 0.15),
+                  TrajFrame(time=t_pre + 3.0, q=home + 0.30, dq=np.full(n, -0.1))])
+    pr = multi_trapezoid_probe(p, v_ref, a_ref)
+    fs, fe = p.sample(t_pre), p.sample(pr["t_end"] + 5.0)
+    err_b = float(np.max([max_err(fs.q, home), max_err(fs.dq, np.full(n, 0.2)),
+                          max_err(fe.q, home + 0.30), max_err(fe.dq, np.full(n, -0.1))]))
+    ok_b = err_b <= BOUND_TOL
+    checks.append(record("multi_trapezoid：非零起末速下起点/终点 (q,dq) 精确（yaml 参数实例）",
+                         ok_b, f"四边界最大误差 {err_b:.1e}（阈 {BOUND_TOL:.0e}，实际末端 {pr['t_end'] - pr['t0']:.3f}s）"))
+    # 主路定向二：密网格 |dq| ≤ v_max + ddq ∈ {0,±a}（三值含 0 即巡航段）+ 巡航区段 ddq 恒 0（白盒）
+    cruise_pts = [(pc[0] + 0.5 * (pn[0] - pc[0])) for pcs in pr["pieces"] for pc, pn in zip(pcs, pcs[1:])
+                  if pc[2] == 0.0 and pn[0] > pc[0]]                            # 各巡航区段中点
+    worst_cz = float(np.max([np.max(np.abs(p.sample(t).ddq)) for t in cruise_pts])) if cruise_pts else 0.0
+    ok_grid = pr["v_over"] <= BOUND_TOL and pr["ddq_off"] <= BOUND_TOL and worst_cz <= BOUND_TOL
+    checks.append(record(f"multi_trapezoid：密网格（{TRAP_GRID_N + 1} 点）|dq| ≤ v_max 且 ddq ∈ {{0,±a}}，"
+                         "巡航区段 ddq 恒 0", ok_grid,
+                         f"超速幅 {pr['v_over']:.1e}，ddq 三值偏差 {pr['ddq_off']:.1e}，"
+                         f"巡航中点 ddq {worst_cz:.1e}（v_max={fmt_vec(v_ref, 1)}，a={fmt_vec(a_ref, 1)}）"))
+    # 主路定向三：中间路点位置 = θ+λ(V₂−V₁)/8（λ、V 白盒从 pieces 反推：巡航区段 v0 即 V、λ=|ΔV|/a）
+    wq1 = home + 0.15
+    slip_err, pieces5 = 0.0, all(len(pcs) == 5 for pcs in pr["pieces"])       # 主路 2 帧 = 5 区段/关节
+    for i, pcs in enumerate(pr["pieces"]):
+        v1, v2 = float(pcs[1][1]), float(pcs[3][1])                            # 两段巡航速度
+        lam = abs(v2 - v1) / float(a_ref[i])
+        expect = wq1[i] + lam * (v2 - v1) / 8.0
+        slip_err = max(slip_err, abs(float(p.sample(t_pre + 1.5).q[i]) - expect))
+    checks.append(record("multi_trapezoid：中间路点位置 = θ+λ(V₂−V₁)/8（λ/V 白盒反推，定向一例）",
+                         pieces5 and slip_err <= SLIP_TOL,
+                         f"最大偏差 {slip_err:.1e}（阈 {SLIP_TOL:.0e} 含时刻量化，主路 5 区段/关节={pieces5}）"))
+    cases.append(("主路·非零起末速 + 滑过偏差", "dq0=+0.2，dq1=−0.1，+0.15/+0.30 各 1.5s，yaml v_max/a",
+                  f"边界 {err_b:.1e}，滑过偏差 {slip_err:.1e}，超速 {pr['v_over']:.1e}",
+                  "✅" if (ok_b and ok_grid and pieces5 and slip_err <= SLIP_TOL) else "❌"))
+    # 定向四：不可行算例（V 需 5 rad/s ≫ v_max=0.5）→ 整体回退逐段 2.3 停-走（路点精确、衔接 dq=0）
+    stub.set_state(home, np.full(n, 0.3))
+    p_f = cls(v_max=0.5, a=1.0)
+    t_f = time.time()
+    counter.messages.clear()
+    p_f.plan(stub, [TrajFrame(time=t_f + 0.3, q=home + 1.5), TrajFrame(time=t_f + 0.6, q=home + 3.0)])
+    pr_f = multi_trapezoid_probe(p_f, np.full(n, 0.5), np.full(n, 1.0))
+    fs_f, n_fallback = p_f.sample(t_f), 0
+    for pcs in pr_f["pieces"]:
+        n_fallback += int(len(pcs) == 6)                # 回退 2 段 × 3 区段 = 6 区段/关节
+    junc_t = float(pr_f["pieces"][0][3][0])             # 段 2 首区段起始 = 中间路点实际到达时刻
+    fr_j = p_f.sample(junc_t)
+    fe_f = p_f.sample(pr_f["t_end"] + 1.0)
+    err_f = float(np.max([max_err(fs_f.q, home), max_err(fs_f.dq, np.full(n, 0.3)),
+                          max_err(fr_j.q, home + 1.5), max_err(fr_j.dq, np.zeros(n)),
+                          max_err(fe_f.q, home + 3.0), max_err(fe_f.dq, np.zeros(n))]))
+    ok_f = (n_fallback == n * 1 and all(len(pcs) == 6 for pcs in pr_f["pieces"]) and err_f <= BOUND_TOL
+            and pr_f["v_over"] <= BOUND_TOL and len(counter.messages) >= 1
+            and pr_f["t_end"] > t_f + 0.6)              # 宁迟到：末端晚于请求到达时刻
+    checks.append(record("multi_trapezoid：不可行算例整体回退停-走（路点精确、中间衔接 dq=0、告警一次）",
+                         ok_f, f"边界/衔接最大误差 {err_f:.1e}，回退形态 {n_fallback}/{n} 关节，"
+                         f"末端 {(pr_f['t_end'] - pr_f['t0']):.3f}s > 0.6s，告警 {len(counter.messages)} 次"))
+    cases.append(("停-走回退", "v_max=0.5，a=1.0，+1.5/+3.0 各 0.3s（V 需 5 ≫ 0.5）",
+                  f"路点/衔接误差 {err_f:.1e}，末端拓展至 {pr_f['t_end'] - pr_f['t0']:.3f}s",
+                  "✅" if ok_f else "❌"))
+    # 定向五：v_max 逐关节 (n,)（0.2~0.45 递增）+ a=2.0——逐关节限速与边界
+    v_arr = np.linspace(0.2, 0.45, n)
+    stub.set_state(home, np.zeros(n))
+    p_v = cls(v_max=v_arr, a=2.0)
+    t_v = time.time()
+    p_v.plan(stub, [TrajFrame(time=t_v + 1.0, q=home + 0.1), TrajFrame(time=t_v + 2.0, q=home + 0.2)])
+    pr_v = multi_trapezoid_probe(p_v, v_arr, np.full(n, 2.0))
+    fs_v, fe_v = p_v.sample(t_v), p_v.sample(pr_v["t_end"] + 1.0)
+    err_v = float(np.max([max_err(fs_v.q, home), max_err(fs_v.dq, np.zeros(n)),
+                          max_err(fe_v.q, home + 0.2), max_err(fe_v.dq, np.zeros(n))]))
+    ok_v = pr_v["v_over"] <= BOUND_TOL and err_v <= BOUND_TOL
+    checks.append(record("multi_trapezoid：v_max 逐关节 (n,) 参数一例（逐关节限速 + 边界精确）",
+                         ok_v, f"超速幅 {pr_v['v_over']:.1e}（v_max={fmt_vec(v_arr, 2)}），"
+                         f"边界误差 {err_v:.1e}"))
+    cases.append(("逐关节 v_max", f"v_max=linspace(0.2,0.45,{n})，a=2.0，+0.1/+0.2 各 1s",
+                  f"超速 {pr_v['v_over']:.1e}，边界 {err_v:.1e}", "✅" if ok_v else "❌"))
+    # 随机 N_RAND_CASE 组（种子 SEED_MULTI_TRAP_RAND）：随机位形/速度 + 1 中间路点——
+    #   起末 (q,dq) 精确（末端按实际 t_end 采样，含拓展）、密网格限速 + ddq 三值
+    rng = np.random.default_rng(SEED_MULTI_TRAP_RAND)
+    p_r = cls(**ent)
+    worst_b = worst_v = worst_d = 0.0
+    n_fb = 0
+    for _ in range(N_RAND_CASE):
+        a0, da0, a1, da1, _ = rand_case(rng, soft, n)
+        wps = rand_within_limits(soft, size=1, rng=rng)
+        stub.set_state(a0, da0)
+        t_r = time.time()
+        tks = t_r + np.cumsum(rng.uniform(0.5, 1.5, 2))
+        p_r.plan(stub, [TrajFrame(time=float(tks[0]), q=wps[0]),
+                        TrajFrame(time=float(tks[1]), q=a1, dq=da1)])
+        pr_r = multi_trapezoid_probe(p_r, v_ref, a_ref)
+        n_fb += int(all(len(pcs) == 6 for pcs in pr_r["pieces"]))   # 6 区段/关节 = 停-走回退
+        fs_r, fe_r = p_r.sample(t_r), p_r.sample(pr_r["t_end"] + 1.0)
+        worst_b = float(np.max([worst_b, max_err(fs_r.q, a0), max_err(fs_r.dq, da0),
+                                max_err(fe_r.q, a1), max_err(fe_r.dq, da1)]))
+        worst_v = max(worst_v, pr_r["v_over"])
+        worst_d = max(worst_d, pr_r["ddq_off"])
+    checks.append(record(f"multi_trapezoid：{N_RAND_CASE} 组随机多路点起末 (q,dq) 精确 + 限速 + ddq 三值"
+                         f"（种子 {SEED_MULTI_TRAP_RAND}，其中 {n_fb} 组停-走回退）",
+                         worst_b <= BOUND_TOL and worst_v <= BOUND_TOL and worst_d <= BOUND_TOL,
+                         f"边界 {worst_b:.1e}，超速 {worst_v:.1e}，ddq 偏差 {worst_d:.1e}"))
+    # q 有效但 time=None：显性 ValueError；未规划先采样：RuntimeError
+    p_t = cls()
+    checks.append(expect_raise("multi_trapezoid：q 有效但 time=None 抛 ValueError", ValueError,
+                               lambda: p_t.plan(stub, [TrajFrame(q=np.asarray(q_goal, dtype=float)),
+                                                       TrajFrame(time=time.time() + 1.0, q=q_goal)])))
+    checks.append(expect_raise("multi_trapezoid：未 plan 先 sample 抛 RuntimeError", RuntimeError,
+                               lambda: cls().sample(time.time())))
+    stub.set_state(q0, dq0)                              # 复原起点，供后续对比使用
+    return {"cases": cases, "checks": checks}
+
+
+# ============================================================
 # 检查 ⑤：同目标双规划器并排对比（域内既有 direct/cubic，按注册名点名）
 # ============================================================
 def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
@@ -1034,9 +1486,10 @@ def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
 def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCounter) -> dict:
     """按目标 q_goal 与时长 T 跑全部检查：起点 (home, DQ0_DEMO) → 终点 (q_goal, DQ1_DEMO)。
 
-    :param model: 型号名（② 与 trapezoid 据此读型号 yaml 的 robotics.trajectory 构造参数）。
+    :param model: 型号名（② 与 trapezoid/multi_trapezoid 据此读型号 yaml 的 robotics.trajectory 构造参数）。
     :return: {"setup": 起终点与 T,
-              "contract"/"direct"/"cubic"/"quintic"/"trapezoid"/"compare": 各节结构化结果}。
+              "contract"/"direct"/"cubic"/"quintic"/"trapezoid"/"cubic_heuristic"/"smooth_poly"/
+              "multi_trapezoid"/"compare": 各节结构化结果}。
     """
     home = np.asarray(home, dtype=float)
     q_goal = np.asarray(q_goal, dtype=float)
@@ -1050,6 +1503,9 @@ def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCount
                 "cubic": check_cubic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "quintic": check_quintic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "trapezoid": check_trapezoid(model, stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "cubic_heuristic": check_cubic_heuristic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "smooth_poly": check_smooth_poly(stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "multi_trapezoid": check_multi_trapezoid(model, stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "compare": compare_planners(stub, q0, dq0, q_goal, dq1, T)}
 
 
@@ -1057,7 +1513,8 @@ def flatten_checks(res: dict) -> list:
     """按节序展开全部断言：[(节号, 断言记录)]（条数只随 REGISTRY 成员数定、与输入无关，GUI 表行数据此定死）。"""
     out = []
     for sec, key in (("②", "contract"), ("③", "direct"), ("④", "cubic"), ("④", "quintic"),
-                     ("④", "trapezoid"), ("⑤", "compare")):
+                     ("④", "trapezoid"), ("④", "cubic_heuristic"), ("④", "smooth_poly"),
+                     ("④", "multi_trapezoid"), ("⑤", "compare")):
         out.extend((sec, rec) for rec in res[key]["checks"])
     return out
 
@@ -1112,6 +1569,7 @@ def run_headless(arm, model: str) -> bool:
     res = run_all_checks(model, home, soft, default_goal(home), T_DEMO, counter)
     st, d, c = res["setup"], res["direct"], res["cubic"]
     q5, tp = res["quintic"], res["trapezoid"]
+    ch, sp, mt = res["cubic_heuristic"], res["smooth_poly"], res["multi_trapezoid"]
 
     section(f"① 测试环境：trajectory 域（型号 {model}，离线，无需硬件）")
     print(f"   traj 域已加载规划器：{arm.get_traj_solvers()}")
@@ -1137,7 +1595,8 @@ def run_headless(arm, model: str) -> bool:
     print_table(["注册名", "规划器类", "继承", "构造来源 / 失败原因"],
                 [(m[0], m[1], "是" if m[2] else "否", m[3]) for m in res["contract"]["members"]])
     print("   通用契约对全体注册成员一致（构造口径同 robotics_check.build_instance）；")
-    print("   ③④⑤ 为域内既有 direct/cubic/quintic/trapezoid 实现的特性检查，按注册名点名（⑤ 对比限 direct×cubic），新成员不适用。")
+    print("   ③④⑤ 为域内既有 direct/cubic/quintic/trapezoid 与多路点三实现（cubic_heuristic/smooth_poly/multi_trapezoid）")
+    print("   的特性检查，按注册名点名（⑤ 对比限 direct×cubic），其余新成员不适用。")
     print_checks(res["contract"]["checks"])
 
     section("③ single_joint_direct_traj_planner（单帧关节域直传）")
@@ -1152,7 +1611,7 @@ def run_headless(arm, model: str) -> bool:
     print_checks(d["checks"])
     print(f"   告警消息样例：{brief(d['warn_sample'], 60)}")
 
-    section("④ cubic / quintic / trapezoid 专属检查（域内既有实现，按注册名点名）")
+    section("④ cubic / quintic / trapezoid / 多路点三实现专属检查（域内既有实现，按注册名点名）")
     sub(f"4.1 cubic [t0, t0+T] 均匀采样序列（T = {st['T']:.1f} s，{N_SAMPLE + 1} 点 + 1 行越末钳位行）")
     joints = [f"J{i + 1}" for i in range(n)]
     print("   位置 q（rad）：")
@@ -1177,6 +1636,18 @@ def run_headless(arm, model: str) -> bool:
     print_table(["定向用例", "构造", "关键结果", "判定"], tp["cases"])
     sub("4.9 trapezoid 断言")
     print_checks(tp["checks"])
+    sub("4.10 cubic_heuristic 定向拼接点速度（同向公式值 / 反号置 0 / 零位移置 0）")
+    print_table(["拼接点", "期望 dq(J1)", "实测 dq(J1)", "全关节最大误差", "判定"],
+                [(j[0], f"{j[1]:+.4f}", f"{j[2]:+.4f}", f"{j[3]:.2e}", "✅" if j[4] else "❌")
+                 for j in ch["junctions"]])
+    sub("4.11 cubic_heuristic 断言")
+    print_checks(ch["checks"])
+    sub("4.12 smooth_poly 断言")
+    print_checks(sp["checks"])
+    sub("4.13 multi_trapezoid 定向用例（主路非零起末速 + 滑过偏差 / 停-走回退 / 逐关节 v_max）")
+    print_table(["定向用例", "构造", "关键结果", "判定"], mt["cases"])
+    sub("4.14 multi_trapezoid 断言")
+    print_checks(mt["checks"])
 
     section("⑤ 同一目标双规划器并排对比：direct 忽略目标时刻 t")
     print("   同一目标帧、同一 τ 网格并排采样（以关节 J1 为代表，其余关节同理）：")
@@ -1193,9 +1664,11 @@ def run_headless(arm, model: str) -> bool:
     print_table(["注册名", *(h for h, _ in CONTRACT_ITEMS)], matrix_rows(res["contract"]["matrix"]))
     print("   各列判据（未通过项的完整原因见下方「❌ 未通过」行与 ② 断言明细）：")
     print_table(["契约项", "判据"], CONTRACT_ITEMS)
-    sub("6.2 域内既有 direct/cubic/quintic/trapezoid 行为对照（③④⑤ 专属节结论，新成员不适用）")
+    sub("6.2 域内既有七实现行为对照（direct/cubic/quintic/trapezoid + 多路点三实现，③④ 专属节结论）")
     print_table(["测试项", "direct（单帧关节域直传）", "cubic（三次多项式）",
-                 "quintic（五次多项式）", "trapezoid（梯形速度）"], CONCLUSION_ROWS)
+                 "quintic（五次多项式）", "trapezoid（梯形速度）",
+                 "cubic_heuristic（启发式三次拼接）", "smooth_poly（加速度平滑拼接）",
+                 "multi_trapezoid（抛物线过渡拼接）"], CONCLUSION_ROWS)
     flat = flatten_checks(res)
     ok_n = sum(1 for _, rec in flat if rec["ok"])
     for sec, rec in flat:
@@ -1659,7 +2132,13 @@ if not HEADLESS:
             planner.plan(self._stub, TrajFrame(time=t_now + T, q=q, dq=dq, ddq=ddq))  # 起点取替身当前状态（链式）
             seg = getattr(planner, "_seg", None)         # 同库白盒读实际段（同 trapezoid_probe）；direct 无 _seg
             if seg is not None:
-                t0, tend = float(seg[0]), float(seg[0]) + float(seg[1])  # 实际段（规划时刻 t0，时长 T）
+                # 单段实现 _seg=(t0, T, …)（seg[1] 为时长标量）；多路点拼接实现 _seg=(t0, times, …)
+                #（seg[1] 为路点绝对时刻数组，末元素即实际终点时刻）——按 seg[1] 维度分派取终点
+                t0 = float(seg[0])
+                tend = (t0 + float(seg[1]) if np.ndim(seg[1]) == 0
+                        else float(np.asarray(seg[1], dtype=float).reshape(-1)[-1]))
+            elif getattr(planner, "_plan", None) is not None:  # multi_joint_trapezoid 发布 _plan=(t_end, …)
+                t0, tend = t_now, float(planner._plan[0])
             else:
                 t0, tend = t_now, t_now + T              # direct 无段时间：按请求区间采样
             ts = np.linspace(t0, tend, N_PLOT_SAMPLE)    # 自当前 t 采样至段实际终点（含 T_min 拓展）

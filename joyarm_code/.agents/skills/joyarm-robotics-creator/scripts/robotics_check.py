@@ -105,6 +105,8 @@ CTRL_HZ = 50.0            # 控制闭环仿真节拍（与 test/ctrl_test.py 一
 N_CTRL_TICK = 50          # 控制闭环仿真拍数
 TOL_CTRL_ARRIVE = 0.01    # 控制闭环终点误差（rad）
 TRAJ_T_DEMO = 0.9         # 轨迹演示目标到达时长（s）
+TRAJ_MULTI_FRAME = {"multi_joint_smooth_poly_traj_planner",   # 多路点成员（单帧目标无效——回退恒定 home，
+                    "multi_joint_trapezoid_traj_planner"}     # 不足以驱动「到达后保持终点」），契约改发两帧路点链
 
 # 占位符残留扫描正则（模板拷贝后应全部替换）
 RE_PLACEHOLDER = re.compile(
@@ -548,18 +550,30 @@ def _contract_dynamics(inst, arm, ref, q, dq, ddq) -> list:
     return rows
 
 
-def _contract_trajectory(inst, arm, rng) -> list:
-    """trajectory 契约：plan 成功、采样帧有限、到达后保持终点。"""
+def _contract_trajectory(inst, arm, rng, name) -> list:
+    """trajectory 契约：plan 成功、采样帧有限、到达后保持终点。
+
+    多路点成员（TRAJ_MULTI_FRAME，单帧目标无效——回退恒定 home）改以两帧路点链驱动
+    （home+0.1 / home+0.2，同 test/traj_test.py multi_targets 口径），终点保持按末帧核对。
+    """
     rows = []                                                   # 结果行累积器
     probe = ProbeArm(arm)                                       # 探针 arm（记录+一阶仿真）
     goal = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)   # 软限位内随机终点
+    home = np.asarray(arm.home_arm, dtype=float)                # home 位形（两帧链基准）
     t_pre = time.time()                                         # 规划前时刻
-    try:                                                        # 规划单点目标
-        ok_plan = bool(inst.plan(probe, [TrajFrame(time=t_pre + TRAJ_T_DEMO, q=goal)]))
+    if name in TRAJ_MULTI_FRAME:                                # 多路点成员：两帧路点链
+        target = [TrajFrame(time=t_pre + 0.5 * TRAJ_T_DEMO, q=home + 0.1),
+                  TrajFrame(time=t_pre + TRAJ_T_DEMO, q=home + 0.2)]
+        final_q, label = home + 0.2, "plan 两帧路点链目标"
+    else:                                                       # 单点目标（常规成员）
+        target = [TrajFrame(time=t_pre + TRAJ_T_DEMO, q=goal)]
+        final_q, label = goal, "plan 单点目标"
+    try:                                                        # 规划目标
+        ok_plan = bool(inst.plan(probe, target))
     except Exception as exc:                                    # 规划异常记 FAIL
-        rows.append(("plan 单点目标", FAIL, repr(exc)))
+        rows.append((label, FAIL, repr(exc)))
         return rows                                             # 提前返回
-    rows.append(("plan 单点目标", PASS if ok_plan else FAIL, "返回 True" if ok_plan else "返回 False"))
+    rows.append((label, PASS if ok_plan else FAIL, "返回 True" if ok_plan else "返回 False"))
     if not ok_plan:                                             # 未成功规划则采样失去前提
         return rows                                             # 提前返回
     n = arm.n_arm                                               # 关节数
@@ -574,7 +588,7 @@ def _contract_trajectory(inst, arm, rng) -> list:
         return rows                                             # 提前返回
     try:                                                        # 超过到达时刻应保持终点
         f_end = inst.sample(t_pre + TRAJ_T_DEMO + 5.0)          # 终点后 5 s 采样
-        err_end = float(np.max(np.abs(np.asarray(f_end.q, float) - goal)))    # 终点保持误差
+        err_end = float(np.max(np.abs(np.asarray(f_end.q, float) - final_q)))  # 终点保持误差
         rows.append(("到达后保持终点", PASS if err_end <= TOL_TRAJ_END else FAIL,
                      f"误差 {err_end:.3g}（限 {TOL_TRAJ_END:g}）"))
     except Exception as exc:                                    # 终点采样异常记 FAIL
@@ -679,7 +693,7 @@ def check_contract(domain: str, name: str, arm, specs: dict) -> list:
         dq, ddq = rng.uniform(-1.0, 1.0, arm.n_arm), rng.uniform(-1.0, 1.0, arm.n_arm)   # 速度/加速度
         return _contract_dynamics(inst, arm, ref_inst, q, dq, ddq)
     if domain == "trajectory":                                  # 轨迹契约
-        return _contract_trajectory(inst, arm, rng)
+        return _contract_trajectory(inst, arm, rng, name)
     return _contract_control(inst, arm, rng)                    # 控制契约
 
 

@@ -292,11 +292,11 @@ $V^{*}\leq\min(\dot\theta_0,\dot\theta_1)$ 时的推导完全对称，最终求�
 
 三个求解器的注册名、实现与输入输出汇总如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
 
-| 规划方法 | 代码实现 | 类名 | 注册名 | 输入参数 | 采样结果 |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| 三次多项式 | `traj_planner_single_joint_cubic.py` | `SingleJointCubicTrajPlanner` | `single_joint_cubic_traj_planner` | 起点状态 $(\bm\theta_0,\dot{\bm\theta}_0)$；目标帧 q/dq（dq 缺省取 0）与到达时刻 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（代入三次多项式求值） |
-| 五次多项式 | `traj_planner_single_joint_quintic.py` | `SingleJointQuinticTrajPlanner` | `single_joint_quintic_traj_planner` | 起点状态；目标帧六约束（$\bm\theta_{0,1}$、$\dot{\bm\theta}_{0,1}$、$\ddot{\bm\theta}_{0,1}$）与时长 $T$ | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（代入五次多项式求值） |
-| 梯形速度 | `traj_planner_single_joint_trapezoid.py` | `SingleJointTrapezoidTrajPlanner` | `single_joint_trapezoid_traj_planner` | 位移 $\Delta\theta$、期望时长 $T$、起末速度 $\dot\theta_0$、$\dot\theta_1$（dq 缺省取 0）；$V_{\max}$ 与 $a$ 取自 config | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按三区段分段求值） |
+| 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
+|:---:|:---:|:---:|:---:|:---:|
+| 三次多项式 | `traj_planner_single_joint_cubic.py` | `SingleJointCubicTrajPlanner` | `single_joint_cubic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（代入三次多项式求值） |
+| 五次多项式 | `traj_planner_single_joint_quintic.py` | `SingleJointQuinticTrajPlanner` | `single_joint_quintic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（代入五次多项式求值） |
+| 梯形速度 | `traj_planner_single_joint_trapezoid.py` | `SingleJointTrapezoidTrajPlanner` | `single_joint_trapezoid_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按三区段分段求值） |
 
 **测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
 
@@ -372,14 +372,14 @@ $$\bm c=\left(\theta_0,\ \dot\theta_0,\ \ddot\theta_0,\ \theta_1,\ \theta_1,\ 0,
 
 $$\bm M=\begin{pmatrix}
 \bm S_1 & & & & \\
-\bm E_1 & -\bm B_2 & & & \\
-& \bm E_2 & -\bm B_3 & & \\
+\bm E_1 & \bm B_2 & & & \\
+& \bm E_2 & \bm B_3 & & \\
 & & \ddots & \ddots & \\
-& & & \bm E_{N-2} & -\bm B_{N-1} \\
+& & & \bm E_{N-2} & \bm B_{N-1} \\
 & & & & \bm L_{N-1}
 \end{pmatrix}$$
 
-$\bm S_1$、$\bm L_{N-1}$ 为首、末段在起点、终点处的位置、速度、加速度约束的取值；$\bm E_k$、$-\bm B_{k+1}$ 为中间点 $k$ 在其左侧、右侧段的部分：
+$\bm S_1$、$\bm L_{N-1}$ 为首、末段在起点、终点处的位置、速度、加速度约束的取值；$\bm E_k$、$\bm B_{k+1}$ 为中间点 $k$ 在其左侧、右侧段的部分（速度、加速度连续方程移项后右段项自带负号）：
 
 $$\bm S_1=\begin{pmatrix}1&0&0&0&0\\0&\frac{1}{T_1}&0&0&0\\0&0&\frac{2}{T_1^2}&0&0\end{pmatrix},
 \qquad
@@ -387,7 +387,7 @@ $$\bm S_1=\begin{pmatrix}1&0&0&0&0\\0&\frac{1}{T_1}&0&0&0\\0&0&\frac{2}{T_1^2}&0
 
 $$\bm E_k=\begin{pmatrix}1&1&1&\cdots&1\\0&0&0&\cdots&0\\0&\frac{1}{T_k}&\frac{2}{T_k}&\cdots&\frac{n_k}{T_k}\\0&0&\frac{2}{T_k^2}&\cdots&\frac{n_k(n_k-1)}{T_k^2}\end{pmatrix},
 \qquad
--\bm B_{k+1}=\begin{pmatrix}0&0&0&\cdots&0\\-1&0&0&\cdots&0\\0&-\frac{1}{T_{k+1}}&0&\cdots&0\\0&0&-\frac{2}{T_{k+1}^2}&\cdots&0\end{pmatrix}$$
+\bm B_{k+1}=\begin{pmatrix}0&0&0&\cdots&0\\1&0&0&\cdots&0\\0&-\frac{1}{T_{k+1}}&0&\cdots&0\\0&0&-\frac{2}{T_{k+1}^2}&\cdots&0\end{pmatrix}$$
 
 $\bm M$ 稀疏且非奇异，一次数值求解（如高斯消元）便可求得全部系数 $\bm a$。系数被确定后，各段多项式采样时独立计算，各段不再耦合。
 
@@ -438,11 +438,11 @@ $$V_1T_1-\frac{(V_1-\dot\theta_0)\,\lvert V_1-\dot\theta_0\rvert}{2a}=\Delta\the
 
 遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
 
-| 规划方法 | 代码实现 | 类名 | 注册名 | 输入参数 | 采样结果 |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| 速度启发式三次拼接 | `traj_planner_multi_joint_cubic_heuristic.py` | `MultiJointCubicHeuristicTrajPlanner` | `multi_joint_cubic_heuristic_traj_planner` | 目标帧序列（q 与到达时刻）；中间路点速度由启发式公式给出（左右位移反号或任一段为零置 0）；起点速度取实时状态 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（逐段代入三次多项式求值） |
-| 加速度平滑拼接 | `traj_planner_multi_joint_smooth_poly.py` | `MultiJointSmoothPolyTrajPlanner` | `multi_joint_smooth_poly_traj_planner` | 目标帧序列与当前状态（起点取实时状态），须 $N\geq 3$；规划时整体联立 $4N-2$ 阶线性方程组解出全部系数 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按绝对时间定位段、段内求值） |
-| 抛物线过渡线性拼接 | `traj_planner_multi_joint_trapezoid.py` | `MultiJointTrapezoidTrajPlanner` | `multi_joint_trapezoid_traj_planner` | 目标帧序列；中间段巡航速度取名义斜率、首末段由含端速度（$\dot\theta_0$、$\dot\theta_{N-1}$，缺省 0）的补偿方程解出，过渡时长按 $\lvert\Delta V\rvert/a$ 确定；$V_{\max}$ 与 $a$ 取自 config，过渡区重叠或判别式不满足时规划失败 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（直线 + 抛物线区段分段求值） |
+| 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
+|:---:|:---:|:---:|:---:|:---:|
+| 速度启发式三次拼接 | `traj_planner_multi_joint_cubic_heuristic.py` | `MultiJointCubicHeuristicTrajPlanner` | `multi_joint_cubic_heuristic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（逐段代入三次多项式求值） |
+| 加速度平滑拼接 | `traj_planner_multi_joint_smooth_poly.py` | `MultiJointSmoothPolyTrajPlanner` | `multi_joint_smooth_poly_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按绝对时间定位段、段内求值） |
+| 抛物线过渡线性拼接 | `traj_planner_multi_joint_trapezoid.py` | `MultiJointTrapezoidTrajPlanner` | `multi_joint_trapezoid_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（直线 + 抛物线区段分段求值） |
 
 **测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
 
@@ -565,12 +565,12 @@ $\Omega$ 是两个单位四元数在四维单位球面上的夹角（球心角�
 
 四个求解器的注册名、实现与输入输出汇总如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
 
-| 规划方法 | 代码实现 | 类名 | 注册名 | 输入参数 | 采样结果 |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| 位置 IK + 三次 | `traj_planner_single_cart_ik_cubic.py` | `SingleCartIkCubicTrajPlanner` | `single_cart_ik_cubic_traj_planner` | 起点状态；目标帧 pose 的位置经 `arm.solve_ikine` 求 IK（取最近解）得关节目标 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（不含末端参考） |
-| 位置直线 | `traj_planner_single_cart_line.py` | `SingleCartLineTrajPlanner` | `single_cart_line_traj_planner` | 当前末端位置与目标位置 $(\bm x_{e,0},\bm x_{e,1})$ | 位置 + 关节角的帧（直线 $\bm x_e(s)$ 配五次 $s(\tau)$，采样逐点 IK） |
-| 位置圆弧 | `traj_planner_single_cart_arc.py` | `SingleCartArcTrajPlanner` | `single_cart_arc_traj_planner` | 起点、终点位置与 config 圆心 $\bm c$（校验等距，否则抛 `ValueError`） | 位置 + 关节角的帧（叉积定 $\hat{\bm n}$ 与 $\gamma$，采样逐点 IK） |
-| 姿态球面插值 | `traj_planner_single_cart_slerp.py` | `SingleCartSlerpTrajPlanner` | `single_cart_slerp_traj_planner` | 当前末端姿态与目标姿态的四元数（先求 $\Omega$） | 姿态与角速度 + 关节角的帧（SLERP 配五次 $s(\tau)$，角速度 $2\Omega\dot s$） |
+| 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
+|:---:|:---:|:---:|:---:|:---:|
+| 位置 IK + 三次 | `traj_planner_single_cart_ik_cubic.py` | `SingleCartIkCubicTrajPlanner` | `single_cart_ik_cubic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（不含末端参考） |
+| 位置直线 | `traj_planner_single_cart_line.py` | `SingleCartLineTrajPlanner` | `single_cart_line_traj_planner` | 位置 + 关节角的帧（直线 $\bm x_e(s)$ 配五次 $s(\tau)$，采样逐点 IK） |
+| 位置圆弧 | `traj_planner_single_cart_arc.py` | `SingleCartArcTrajPlanner` | `single_cart_arc_traj_planner` | 位置 + 关节角的帧（叉积定 $\hat{\bm n}$ 与 $\gamma$，采样逐点 IK） |
+| 姿态球面插值 | `traj_planner_single_cart_slerp.py` | `SingleCartSlerpTrajPlanner` | `single_cart_slerp_traj_planner` | 姿态与角速度 + 关节角的帧（SLERP 配五次 $s(\tau)$，角速度 $2\Omega\dot s$） |
 
 **测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
 
@@ -634,11 +634,11 @@ $\Omega$ 是两个单位四元数在四维单位球面上的夹角（球心角�
 
 三个求解器的注册名、实现与输入输出汇总如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
 
-| 规划方法 | 代码实现 | 类名 | 注册名 | 输入参数 | 采样结果 |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| 位置 IK + 加速度平滑拼接 | `traj_planner_multi_cart_ik_smooth.py` | `MultiCartIkSmoothTrajPlanner` | `multi_cart_ik_smooth_traj_planner` | 末端位置路点序列（帧序列 pose 与到达时刻），逐路点 IK 取最近解 | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（3.2 节拼接整体求值，不含末端参考） |
-| 位置折线 | `traj_planner_multi_cart_polyline.py` | `MultiCartPolylineTrajPlanner` | `multi_cart_polyline_traj_planner` | 末端位置路点序列（帧序列 pose 与到达时刻；拼接点速度置 0） | 位置 + 关节角的帧（逐段直线 $\bm x_e(s)$ 配五次时间律，逐点 IK） |
-| 位置圆弧 | `traj_planner_multi_cart_arc.py` | `MultiCartArcTrajPlanner` | `multi_cart_arc_traj_planner` | 末端位置路点序列（三三成组；重合/共线组与末组不足三点走直线） | 位置 + 关节角的帧（组内三点定圆，不在组起点先直线到起点，逐点 IK） |
+| 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
+|:---:|:---:|:---:|:---:|:---:|
+| 位置 IK + 加速度平滑拼接 | `traj_planner_multi_cart_ik_smooth.py` | `MultiCartIkSmoothTrajPlanner` | `multi_cart_ik_smooth_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（3.2 节拼接整体求值，不含末端参考） |
+| 位置折线 | `traj_planner_multi_cart_polyline.py` | `MultiCartPolylineTrajPlanner` | `multi_cart_polyline_traj_planner` | 位置 + 关节角的帧（逐段直线 $\bm x_e(s)$ 配五次时间律，逐点 IK） |
+| 位置圆弧 | `traj_planner_multi_cart_arc.py` | `MultiCartArcTrajPlanner` | `multi_cart_arc_traj_planner` | 位置 + 关节角的帧（组内三点定圆，不在组起点先直线到起点，逐点 IK） |
 
 **测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
 
