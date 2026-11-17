@@ -107,6 +107,8 @@ TOL_CTRL_ARRIVE = 0.01    # 控制闭环终点误差（rad）
 TRAJ_T_DEMO = 0.9         # 轨迹演示目标到达时长（s）
 TRAJ_MULTI_FRAME = {"multi_joint_smooth_poly_traj_planner",   # 多路点成员（单帧目标无效——回退恒定 home，
                     "multi_joint_trapezoid_traj_planner"}     # 不足以驱动「到达后保持终点」），契约改发两帧路点链
+TRAJ_CART_POSE = {"single_cart_ik_cubic_traj_planner",       # 笛卡尔位姿目标成员：目标改发 pose（fkine(goal)）、
+                  "single_cart_line_slerp_traj_planner"}     # 终点保持比对 pose 位置（line_slerp 输出不含关节参考）
 
 # 占位符残留扫描正则（模板拷贝后应全部替换）
 RE_PLACEHOLDER = re.compile(
@@ -557,14 +559,18 @@ def _contract_trajectory(inst, arm, rng, name) -> list:
     （home+0.1 / home+0.2，同 test/traj_test.py multi_targets 口径），终点保持按末帧核对。
     """
     rows = []                                                   # 结果行累积器
-    probe = ProbeArm(arm)                                       # 探针 arm（记录+一阶仿真）
+    probe = ProbeArm(arm)                                       # 探针 arm（记录+一阶仿真；属性透传含运动学门面）
     goal = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)   # 软限位内随机终点
     home = np.asarray(arm.home_arm, dtype=float)                # home 位形（两帧链基准）
     t_pre = time.time()                                         # 规划前时刻
+    pose_goal = arm.solve_fkine(goal) if name in TRAJ_CART_POSE else None   # 笛卡尔成员的位姿目标
     if name in TRAJ_MULTI_FRAME:                                # 多路点成员：两帧路点链
         target = [TrajFrame(time=t_pre + 0.5 * TRAJ_T_DEMO, q=home + 0.1),
                   TrajFrame(time=t_pre + TRAJ_T_DEMO, q=home + 0.2)]
         final_q, label = home + 0.2, "plan 两帧路点链目标"
+    elif name in TRAJ_CART_POSE:                                # 笛卡尔位姿目标成员：pose 目标
+        target = [TrajFrame(time=t_pre + TRAJ_T_DEMO, pose=pose_goal)]
+        final_q, label = goal, "plan 单点位姿目标"
     else:                                                       # 单点目标（常规成员）
         target = [TrajFrame(time=t_pre + TRAJ_T_DEMO, q=goal)]
         final_q, label = goal, "plan 单点目标"
@@ -577,18 +583,34 @@ def _contract_trajectory(inst, arm, rng, name) -> list:
     if not ok_plan:                                             # 未成功规划则采样失去前提
         return rows                                             # 提前返回
     n = arm.n_arm                                               # 关节数
+
+    def _frame_ok(f) -> bool:                                   # 帧合规：q 有限（关节输出）或 pose 分量有限（纯末端输出）
+        if not isinstance(f, TrajFrame):
+            return False
+        if f.q is not None:
+            return np.asarray(f.q).shape == (n,) and bool(np.all(np.isfinite(np.asarray(f.q, float))))
+        if f.pose is None:
+            return False
+        return (np.asarray(f.pose.position).shape == (3,)
+                and np.asarray(f.pose.orientation).shape == (4,)
+                and bool(np.all(np.isfinite(np.asarray(f.pose.position, float))))
+                and bool(np.all(np.isfinite(np.asarray(f.pose.orientation, float)))))
+
     try:                                                        # 到达时刻前网格采样
         frames = [inst.sample(t_pre + tau) for tau in np.linspace(0.0, TRAJ_T_DEMO, 10)]   # 10 帧
-        ok_smpl = all(isinstance(f, TrajFrame) and np.asarray(f.q).shape == (n,)
-                      and bool(np.all(np.isfinite(np.asarray(f.q, float)))) for f in frames)
-        rows.append(("sample 输出 TrajFrame 且 q (n,) 有限", PASS if ok_smpl else FAIL,
+        ok_smpl = all(_frame_ok(f) for f in frames)
+        rows.append(("sample 输出 TrajFrame 且 q (n,) / pose 分量有限", PASS if ok_smpl else FAIL,
                      "10 帧全部有效" if ok_smpl else "存在无效帧（类型/形状/非有限值）"))
     except Exception as exc:                                    # 采样异常记 FAIL
-        rows.append(("sample 输出 TrajFrame 且 q (n,) 有限", FAIL, repr(exc)))
+        rows.append(("sample 输出 TrajFrame 且 q (n,) / pose 分量有限", FAIL, repr(exc)))
         return rows                                             # 提前返回
-    try:                                                        # 超过到达时刻应保持终点
+    try:                                                        # 超过到达时刻应保持终点（笛卡尔成员比 pose 位置）
         f_end = inst.sample(t_pre + TRAJ_T_DEMO + 5.0)          # 终点后 5 s 采样
-        err_end = float(np.max(np.abs(np.asarray(f_end.q, float) - final_q)))  # 终点保持误差
+        ref = np.asarray(pose_goal.position, float) if name in TRAJ_CART_POSE \
+            else np.asarray(final_q, float)                     # 终点保持比对基准
+        got = np.asarray(f_end.pose.position, float) if name in TRAJ_CART_POSE \
+            else np.asarray(f_end.q, float)
+        err_end = float(np.max(np.abs(got - ref)))              # 终点保持误差
         rows.append(("到达后保持终点", PASS if err_end <= TOL_TRAJ_END else FAIL,
                      f"误差 {err_end:.3g}（限 {TOL_TRAJ_END:g}）"))
     except Exception as exc:                                    # 终点采样异常记 FAIL
@@ -781,11 +803,24 @@ def _smoke_trajectory(name: str, arm, specs: dict, q) -> list:
             return [(label, FAIL, f"目标往返一致；{plan_ev}")]
         ok_act = arm.set_traj_solver(name) is True              # 激活规划器按已发布目标试规划（同规划线程调用形态）
         frame = planner.sample(time.time())                     # sample 链路：当前时刻一帧
-        ok_smpl = (isinstance(frame, TrajFrame) and np.asarray(frame.q).shape == (arm.n_arm,)
-                   and bool(np.all(np.isfinite(np.asarray(frame.q, float)))))    # 帧类型/形状/有限
+
+        def _frame_ok(f) -> bool:                               # 帧合规：q 有限（关节输出）或 pose 分量有限（纯末端输出）
+            if not isinstance(f, TrajFrame):
+                return False
+            if f.q is not None:
+                return np.asarray(f.q).shape == (arm.n_arm,) \
+                    and bool(np.all(np.isfinite(np.asarray(f.q, float))))
+            if f.pose is None:
+                return False
+            return (np.asarray(f.pose.position).shape == (3,)
+                    and np.asarray(f.pose.orientation).shape == (4,)
+                    and bool(np.all(np.isfinite(np.asarray(f.pose.position, float))))
+                    and bool(np.all(np.isfinite(np.asarray(f.pose.orientation, float)))))
+
+        ok_smpl = _frame_ok(frame)                              # 帧类型/形状/有限
         return [(label, PASS if (ok_act and ok_smpl) else FAIL,
                  f"目标往返一致 / 激活规划器试规划{'成功' if ok_act else '失败'} / "
-                 f"sample 帧{'有效（q (n,) 有限）' if ok_smpl else '无效'}")]
+                 f"sample 帧{'有效（q (n,) / pose 分量有限）' if ok_smpl else '无效'}")]
     except Exception as exc:                                    # 链路任一环异常记 FAIL
         return [(label, FAIL, repr(exc))]
     finally:

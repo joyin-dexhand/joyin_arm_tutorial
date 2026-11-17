@@ -65,7 +65,7 @@ import yaml                                              # 解析型号 yaml 的
 HEADLESS = "--headless" in sys.argv                      # 顶层预解析：True 时本脚本零 Qt 导入（meshcat 系 joyarm_core 传递依赖）
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # 未安装 joyarm_core 时也可直接运行
-from joyarm_core import JointState, TrajFrame, joyArm, listArm  # 数据类 + 离线创建入口 + 型号清单
+from joyarm_core import JointState, Pose, TrajFrame, joyArm, listArm  # 数据类 + 离线创建入口 + 型号清单
 from joyarm_core.robotics.trajectory import REGISTRY, TrajPlanner  # 轨迹域：注册表（被测成员来源）+ 基类
 from joyarm_core.utils.limits import rand_within_limits  # 软限位内随机采样（显式传 rng 可复现）
 
@@ -118,6 +118,11 @@ SMOOTH_POLY_NAME = "multi_joint_smooth_poly_traj_planner"           # 域内既�
 MULTI_TRAPEZOID_NAME = "multi_joint_trapezoid_traj_planner"         # 域内既有实现·多路点抛物线过渡拼接的注册名（④ 专属节点名）
 MULTI_WAYPOINT_NAMES = {SMOOTH_POLY_NAME, MULTI_TRAPEZOID_NAME}     # 多路点成员（≥2 帧目标才有效，单帧回退恒定）：
                                                                       # ② 通用契约对其以两帧路点链驱动（cubic_heuristic 单帧亦有效）
+IK_CUBIC_NAME = "single_cart_ik_cubic_traj_planner"     # 域内既有实现·位姿 IK + 关节三次的注册名（④ 专属节点名）
+LINE_SLERP_NAME = "single_cart_line_slerp_traj_planner" # 域内既有实现·位置直线 + 姿态球面插值的注册名（④ 专属节点名）
+CART_GOAL_NAMES = {IK_CUBIC_NAME, LINE_SLERP_NAME}      # 笛卡尔位姿目标成员：② 通用契约以 pose 目标驱动、终点保持
+                                                        # 比对 pose 位置（ik_cubic 的 q 终点是 IK 解、非输入 q）
+CART_POSE_NAMES = {LINE_SLERP_NAME}                     # 纯末端输出成员：q 恒 None，采样合规走 pose/twist 口径
 
 TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字段表（utils/types.py）
     ("time", "float", "绝对时间戳（Unix 秒）"), ("pose", "Pose", "末端位姿参考（笛卡尔任务）"),
@@ -126,34 +131,43 @@ TRAJFRAME_FIELDS = (                                     # ① TrajFrame 九字�
     ("dq", "ndarray (n,)", "关节速度参考（rad/s）"), ("ddq", "ndarray (n,)", "关节加速度参考（rad/s²）"),
     ("tau", "ndarray (n,)", "前馈力矩参考（N·m）"),
 )
-CONCLUSION_ROWS = (                                      # ⑥ 七实现行为逐项对照（与检查项一一对应）
+CONCLUSION_ROWS = (                                      # ⑥ 九实现行为逐项对照（与检查项一一对应）
     ("单帧目标", "任意时刻逐域透传 q/dq/ddq/tau（缺失 None）", "[t0,t0+T] 三次多项式平滑过渡，τ=1 精确到达",
      "[t0,t0+T] 五次多项式平滑过渡，τ=1 精确到达（加速度连续）", "匀变速-巡航-匀变速三区段过渡，τ=1 精确到达",
      "单帧即 N=2 退化：单段三次精确到达（多帧为路点链拼接）",
-     "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）", "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）"),
+     "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）", "单帧 <2 无效：回退恒定 home（≥2 帧路点链拼接）",
+     "位姿先 IK 成关节目标，再关节三次平滑过渡，τ=1 精确到达",
+     "位置直线 + SLERP 姿态各配三次时间律，τ=1 精确到达（起点投影衔接）"),
     ("目标时刻 t", "忽略（不参与 plan 计算）", "决定 T = t − 规划时刻 与过渡节奏", "同 cubic（六约束定节奏）",
      "决定 T；过短无可行解则拓展为 T_min（宁迟到不超限）",
      "各帧绝对到达时刻定各段时长（非严格递增/首帧过期即无效）", "同 cubic_heuristic（首帧须晚于当前时刻）",
-     "同 cubic_heuristic；回退段过短拓展至 T_min（宁迟到不超限）"),
+     "同 cubic_heuristic；回退段过短拓展至 T_min（宁迟到不超限）",
+     "决定 T = t − 规划时刻（关节三次节奏）", "决定 T（直线与 SLERP 各配三次时间律）"),
     ("无效目标", "回退恒定 home 且三域置 None，plan 仍返回 True", "零系数退化段恒保持 home，plan 仍返回 True",
      "零系数退化段恒保持 home，plan 仍返回 True", "零速度退化段恒保持 home，plan 仍返回 True",
      "零系数退化段恒保持 home，plan 仍返回 True", "零阶退化段恒保持 home，plan 仍返回 True",
-     "零速退化段恒保持 home，plan 仍返回 True"),
+     "零速退化段恒保持 home，plan 仍返回 True",
+     "回退恒定 q_home（pose 定值同步），plan 仍返回 True",
+     "回退恒定当前末端位姿（零速度），plan 仍返回 True"),
     ("过期目标", "无时间概念，行为与单帧相同", "不规划多项式，恒定发布目标 q1（dq=0）",
      "不规划多项式，恒定发布目标 q1（dq=ddq=0）", "不规划梯形段，恒定发布目标 q1（dq=0）",
-     "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home"),
+     "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home", "首帧过期视为无效：回退恒定 home",
+     "不规划多项式，恒定发布 IK 解 q1（dq=0）", "不规划插值，恒定发布目标位姿（零速度）"),
     ("超末采样", "恒为目标帧（四域不变）", "τ 钳位到 1，保持末端状态 (q1, dq1)", "钳位保持末端状态 (q1, dq1, ddq1)",
      "钳位保持末端状态 (q1, dq1)", "钳位保持末段末端 (q1, dq1)", "钳位保持末端 (q1, dq1, ddq1)",
-     "t≥t_end 保持末端 (q1, 末速)"),
+     "t≥t_end 保持末端 (q1, 末速)", "钳位保持末端状态 (q1, dq1) + pose 定值",
+     "钳位保持末端位姿与零速度"),
     ("多帧目标", "告警一次 + 回退 home，单帧规划后复位", "同左（同一语义）", "同左（同一语义）", "同左（同一语义）",
      "多帧即正常语义：路点链速度启发式拼接（C¹）", "多帧即正常语义：整体联立 C² 拼接",
-     "多帧即正常语义：抛物线过渡线性拼接（不可行回退停-走）"),
+     "多帧即正常语义：抛物线过渡线性拼接（不可行回退停-走）",
+     "告警一次 + 回退 home，单帧规划后复位", "告警一次 + 回退当前位姿，单帧规划后复位"),
     ("未规划先采样", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError",
-     "RuntimeError", "RuntimeError"),
+     "RuntimeError", "RuntimeError", "RuntimeError", "RuntimeError"),
     ("适用场景", "高频目标帧直传流（限速交电机与 backend）", "带到达时刻的单段平滑运动",
      "端加速度受控/需衔接的平滑运动", "显式限速 v_max、限加速度 a 的运动",
      "多路点关节空间过渡（速度连续即可）", "多路点需加速度连续的平稳拼接",
-     "多路点显式限速 v_max、限加速度 a 的拼接运动"),
+     "多路点显式限速 v_max、限加速度 a 的拼接运动",
+     "只管到达目标位姿、不要求末端路径形状", "末端走直线且姿态平滑转动（插入、擦拭、工具换向等）"),
 )
 CONTRACT_ITEMS = (                                       # ②⑥ 通用契约 7 项（列名, 判据）：顺序即每成员断言顺序
     ("构造", "型号 yaml 已配置则用其条目参数（剥离起搏键），否则缺省无参；构造成功且为 TrajPlanner 实例"),
@@ -221,14 +235,37 @@ class StubArm:
     故以本替身向全部被测成员提供确定起点。
     """
 
-    def __init__(self, home_arm) -> None:
-        """以真实 home 位形构造替身：当前状态置于 home、零速度。"""
+    def __init__(self, home_arm, kin=None) -> None:
+        """以真实 home 位形构造替身：当前状态置于 home、零速度。
+
+        :param kin: 离线 JoyArm 对象（提供 solve_fkine/solve_ikine/get_jac 运动学门面转发；
+                    笛卡尔成员的 plan 起点/IK 依赖它，两构造处均传入）。
+        """
         self.home_arm = np.asarray(home_arm, dtype=float).copy()  # home 位形（无效目标回退基准）
         self._st = JointState(q=self.home_arm.copy(), dq=np.zeros_like(self.home_arm))  # 状态快照
+        self._kin = kin                                   # 运动学门面来源（None 时转发方法不可用）
 
     def get_state_arm(self) -> JointState:
         """返回内部关节状态快照（读起点型规划器的 plan 以其 q/dq[/ddq] 为起点）。"""
         return self._st
+
+    def solve_fkine(self, q=None):
+        """正运动学转发（q 缺省取替身当前位形——与 JoyArm 同名门面的缺省语义一致）。"""
+        if self._kin is None:
+            raise RuntimeError("traj_test.py - StubArm.solve_fkine：未注入运动学门面（kin=None）")
+        return self._kin.solve_fkine(self._st.q if q is None else q)
+
+    def solve_ikine(self, pose, q0=None):
+        """逆运动学转发（q0 缺省取替身当前位形，规避离线真机无快照）。"""
+        if self._kin is None:
+            raise RuntimeError("traj_test.py - StubArm.solve_ikine：未注入运动学门面（kin=None）")
+        return self._kin.solve_ikine(pose, q0=self._st.q if q0 is None else q0)
+
+    def get_jac(self, q=None):
+        """雅可比转发（q 缺省取替身当前位形）。"""
+        if self._kin is None:
+            raise RuntimeError("traj_test.py - StubArm.get_jac：未注入运动学门面（kin=None）")
+        return self._kin.get_jac(self._st.q if q is None else q)
 
     def set_state(self, q, dq, ddq=None) -> None:
         """设定替身当前状态：位形 q、关节速度 dq，可选关节加速度 ddq（quintic 起点）。
@@ -337,12 +374,30 @@ def yaml_traj_specs(model: str) -> dict:
 def frame_fault(fr, n: int) -> str:
     """采样帧合规性：合规返回空串，否则返回首个不合规原因。
 
-    合规 = TrajFrame、time 有限、q 为 (n,) 有限数组；dq/ddq/tau 允许 None，非 None 者同 q 口径。
+    合规 = TrajFrame、time 有限；关节侧 q 为 (n,) 有限数组（dq/ddq/tau 允许 None，非 None 者同 q 口径），
+    或笛卡尔侧 q 为 None 且 pose/twist 各分量（position(3,)/orientation(4,)/linear(3,)/angular(3,)）有限。
     """
     if not isinstance(fr, TrajFrame):
         return f"返回 {type(fr).__name__}（非 TrajFrame）"
     if fr.time is None or not np.isfinite(float(fr.time)):
         return "time 缺失或非有限"
+    if fr.q is None:
+        # 笛卡尔帧（纯末端输出成员，如 line_slerp）：位姿与速度参考须形状正确且有限
+        if fr.pose is None:
+            return "q 与 pose 均为 None"
+        cart_fields = (("pose.position", fr.pose.position, (3,)),
+                       ("pose.orientation", fr.pose.orientation, (4,)),
+                       ("twist.linear", None if fr.twist is None else fr.twist.linear, (3,)),
+                       ("twist.angular", None if fr.twist is None else fr.twist.angular, (3,)))
+        for name, val, shape in cart_fields:
+            if val is None:
+                return f"{name} 为 None"
+            arr = np.asarray(val, dtype=float)
+            if arr.shape != shape:
+                return f"{name} 形状 {arr.shape} ≠ {shape}"
+            if not bool(np.all(np.isfinite(arr))):
+                return f"{name} 含非有限值"
+        return ""
     for field in ("q", "dq", "ddq", "tau"):
         val = getattr(fr, field)
         if val is None:
@@ -389,19 +444,23 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
     """
     home, n = stub.home_arm, len(stub.home_arm)
     multi = name in MULTI_WAYPOINT_NAMES                 # 多路点成员：单帧为无效目标（回退恒定），改用两帧链
+    cart = name in CART_GOAL_NAMES                       # 笛卡尔位姿目标成员：目标与终点保持均走 pose 口径
     checks = [expect_raise(f"{name}：未 plan 先 sample 抛 RuntimeError", RuntimeError,
                            lambda: inst.sample(time.time()))]
     # 有效目标：起点置 (home, 0)，目标 (q_goal, dq1) 于 T 秒后到达；多路点成员（smooth_poly/
-    # multi_trapezoid 单帧无效）改发两帧链（中途 (home+q_goal)/2 于 T/2、终点 (q_goal, dq1) 于 T）。
+    # multi_trapezoid 单帧无效）改发两帧链（中途 (home+q_goal)/2 于 T/2、终点 (q_goal, dq1) 于 T）；
+    # 笛卡尔位姿目标成员改发 pose 目标（pose_goal = fkine(q_goal)，终点保持比对 pose 位置）。
     # 对梯形成员核过：demo 目标（偏移 ≤0.30 rad）在 T_DEMO=2.0s 下逐关节 T_min ≈0.20~0.49s、
     # 软限位内最坏 |Δθ| 也就 T_min≈2.02s——均 ≪ T+10s 保持窗，不触发 T_min 拓展，
     # 「终点保持 +10s」不会被「宁迟到」语义误红，故此输入无需对成员放宽目标时刻。
     stub.set_state(home, np.zeros(n))
     t_pre = time.time()                                  # 锚定时刻（plan 之前捕获）
+    pose_goal = stub.solve_fkine(np.asarray(q_goal, float)) if cart else None   # 笛卡尔目标位姿
     item = f"{name}：{'两帧' if multi else '单帧'}有效目标 plan 返回 True"
     try:
         goal_tgt = ([TrajFrame(time=t_pre + 0.5 * T, q=(np.asarray(home, float) + q_goal) / 2.0),
                      TrajFrame(time=t_pre + T, q=q_goal, dq=dq1)] if multi
+                    else TrajFrame(time=t_pre + T, pose=pose_goal) if cart
                     else TrajFrame(time=t_pre + T, q=q_goal, dq=dq1))
         ret = inst.plan(stub, goal_tgt)
         checks.append(record(item, ret is True, f"plan={ret!r}", f"返 {ret!r}"))
@@ -418,11 +477,17 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
     detail = f"首个不合规 {faults[0]}" if faults else f"T={T:g}s，q 与非 None 的 dq/ddq/tau 均为 (n,) 有限"
     checks.append(record(f"{name}：有效目标采样序列全有限（{N_SAMPLE + 1} 点网格 + 越末 1 点）",
                          not faults, detail, f"{len(grid) - len(faults)}/{len(grid)} 帧"))
-    # 终点保持：到达时刻 t_pre+T 之后按 HOLD_OFFSETS 采样，q 与目标 q 的最大偏差 ≤ HOLD_TOL
+    # 终点保持：到达时刻 t_pre+T 之后按 HOLD_OFFSETS 采样，与目标的偏差 ≤ HOLD_TOL
+    # （关节成员比 q；笛卡尔位姿目标成员比 pose 位置——ik_cubic 的 q 终点是 IK 解、非输入 q）
     offs = "/".join(f"+{off:.0f}s" for off in HOLD_OFFSETS)
-    item = f"{name}：到达时刻后保持终点（q 与目标 q 偏差 ≤ {HOLD_TOL:.0e}）"
+    if cart:
+        item = f"{name}：到达时刻后保持终点（pose 位置与目标偏差 ≤ {HOLD_TOL:.0e}）"
+        ref, pick = pose_goal.position, lambda fr: fr.pose.position
+    else:
+        item = f"{name}：到达时刻后保持终点（q 与目标 q 偏差 ≤ {HOLD_TOL:.0e}）"
+        ref, pick = q_goal, lambda fr: fr.q
     try:
-        err = float(np.max([max_err(inst.sample(t_pre + T + off).q, q_goal)   # np.max：NaN 不被 max 吞掉
+        err = float(np.max([max_err(pick(inst.sample(t_pre + T + off)), ref)   # np.max：NaN 不被 max 吞掉
                             for off in HOLD_OFFSETS]))
         checks.append(record(item, err <= HOLD_TOL, f"{offs} 采样 q 最大偏差 {err:.1e}（阈 {HOLD_TOL:.0e}）",
                              f"{err:.1e}"))
@@ -1481,20 +1546,134 @@ def compare_planners(stub: StubArm, q0, dq0, q_goal, dq1, T: float) -> dict:
 
 
 # ============================================================
+# ============================================================
+# 检查 ④ 之笛卡尔两实现：位姿 IK + 关节三次 / 位置直线 + 姿态球面插值
+# ============================================================
+def check_cart_ik_cubic(stub: StubArm, q_goal, T: float) -> dict:
+    """ik_cubic 全部检查：IK 闭环到达、末端参考定值、起点实时、无效/不可达口径。
+
+    目标位姿取 fkine(q_goal)（IK 闭环即 q(T) 的正运动学位姿回到该目标）；不可达探针 = 目标位置
+    沿 x 平移 5 m（远超臂展，逆解必失败）。
+    """
+    checks = []
+    home = np.asarray(stub.home_arm, dtype=float)
+    n = home.size
+    inst = REGISTRY[IK_CUBIC_NAME]()
+    pose_goal = stub.solve_fkine(np.asarray(q_goal, dtype=float))
+    stub.set_state(home, np.zeros(n))
+    ok_plan = inst.plan(stub, TrajFrame(time=time.time() + T, pose=pose_goal))
+    checks.append(record(f"{IK_CUBIC_NAME}：单帧位姿目标 plan 返回 True", ok_plan is True, f"plan={ok_plan!r}"))
+    t0 = inst._seg[0] if inst._seg is not None else time.time()   # 白盒取规划时刻（采样基准；GUI 回放同此先例）
+    fr = inst.sample(t0 + T)
+    p_end = stub.solve_fkine(fr.q)
+    err_p = float(np.linalg.norm(p_end.position - pose_goal.position))
+    checks.append(record(f"{IK_CUBIC_NAME}：终点 IK 闭环（fkine(q(T)) 位置偏差 ≤ 1e-3）",
+                         err_p <= 1e-3, f"位置偏差 {err_p:.2e}（阈 1e-3，同 IK tol 口径）", f"{err_p:.1e}"))
+    R_rel = p_end.T[:3, :3] @ pose_goal.T[:3, :3].T
+    err_a = float(np.arccos(np.clip((np.trace(R_rel) - 1.0) / 2.0, -1.0, 1.0)))
+    checks.append(record(f"{IK_CUBIC_NAME}：终点 IK 闭环姿态（等效转角 ≤ 1e-2）",
+                         err_a <= 1e-2, f"姿态角 {err_a:.2e}（阈 1e-2）", f"{err_a:.1e}"))
+    grid = np.linspace(0.0, T, N_SAMPLE + 1)
+    pose_const = all(np.allclose(inst.sample(t0 + tt).pose.position, pose_goal.position, atol=1e-12)
+                     and np.allclose(inst.sample(t0 + tt).pose.orientation, pose_goal.orientation, atol=1e-12)
+                     for tt in grid)
+    checks.append(record(f"{IK_CUBIC_NAME}：末端参考恒为目标位姿定值（{N_SAMPLE + 1} 点）", pose_const,
+                         "position/orientation 全程逐点恒等" if pose_const else "存在偏离点"))
+    f0 = inst.sample(t0)
+    checks.append(record(f"{IK_CUBIC_NAME}：起点取实时状态（q(0)=home、dq(0)=0）",
+                         bool(np.allclose(f0.q, home, atol=1e-12))
+                         and bool(np.allclose(f0.dq, np.zeros(n), atol=1e-12)),
+                         "q(0)=home、dq(0)=0"))
+    ret = inst.plan(stub, TrajFrame(time=time.time() + 1.0))      # 仅 q 无 pose：无效目标（关节目标对位姿成员无效）
+    checks.append(record(f"{IK_CUBIC_NAME}：仅 q 无 pose 的目标回退恒定 home 且 plan True",
+                         ret is True and bool(np.allclose(inst.sample(time.time()).q, home, atol=1e-9)),
+                         f"plan={ret!r}，回退恒 home"))
+    far = Pose(position=pose_goal.position + np.array([5.0, 0.0, 0.0]),
+               orientation=np.asarray(pose_goal.orientation, dtype=float).copy())
+    stub.set_state(home, np.zeros(n))
+    ret = inst.plan(stub, TrajFrame(time=time.time() + T, pose=far))
+    checks.append(record(f"{IK_CUBIC_NAME}：不可达位姿规划失败（plan False，不发布新段）",
+                         ret is False, f"plan={ret!r}"))
+    return {"checks": checks}
+
+
+def check_cart_line_slerp(stub: StubArm, q_goal, T: float) -> dict:
+    """line_slerp 全部检查：位置共线、SLERP 端点、速度解析式、起点投影衔接、纯末端输出。
+
+    目标位姿 = fkine(home) 的位置平移 [0.10, −0.05, 0.06] + fkine(q_other) 的姿态（FK 保证有效四元数）；
+    起点速度取全关节 0.05 rad/s（验证实时速度的直线投影 / 转轴投影衔接）。
+    """
+    checks = []
+    home = np.asarray(stub.home_arm, dtype=float)
+    n = home.size
+    inst = REGISTRY[LINE_SLERP_NAME]()
+    p0 = stub.solve_fkine(home)
+    q_other = home + np.round(np.linspace(-0.2, 0.25, n), 2)      # 另一位形：其姿态作目标姿态
+    quat_goal = np.asarray(stub.solve_fkine(q_other).orientation, dtype=float)
+    x1 = p0.position + np.array([0.10, -0.05, 0.06])
+    pose_goal = Pose(position=x1, orientation=quat_goal)
+    dq0 = np.full(n, DQ0_DEMO)
+    stub.set_state(home, dq0)
+    ok_plan = inst.plan(stub, TrajFrame(time=time.time() + T, pose=pose_goal))
+    checks.append(record(f"{LINE_SLERP_NAME}：单帧位姿目标 plan 返回 True", ok_plan is True, f"plan={ok_plan!r}"))
+    t0 = inst._seg[0] if inst._seg is not None else time.time()
+    ts = np.linspace(0.0, T, 2 * N_SAMPLE + 1)
+    frames = [inst.sample(t0 + tt) for tt in ts]
+    dx = x1 - p0.position
+    area = max(float(np.linalg.norm(np.cross(f.pose.position - p0.position, dx))) for f in frames)
+    checks.append(record(f"{LINE_SLERP_NAME}：全程位置共线（叉积面积 ≤ 1e-12）",
+                         area <= 1e-12, f"最大面积 {area:.1e}（阈 1e-12）", f"{area:.1e}"))
+    ep = max(float(np.linalg.norm(frames[0].pose.position - p0.position)),
+             float(np.linalg.norm(frames[-1].pose.position - x1)))
+    checks.append(record(f"{LINE_SLERP_NAME}：端点位置精确（≤ 1e-9）", ep <= 1e-9,
+                         f"端点偏差 {ep:.1e}", f"{ep:.1e}"))
+    h = ts[1] - ts[0]
+    v_err = max(float(np.linalg.norm((frames[i + 1].pose.position - frames[i - 1].pose.position) / (2 * h)
+                                     - frames[i].twist.linear)) for i in range(1, len(ts) - 1))
+    checks.append(record(f"{LINE_SLERP_NAME}：线速度 = (x1−x0)·ṡ（中心差分对拍 ≤ 5e-3）",
+                         v_err <= 5e-3, f"最大偏差 {v_err:.1e}（阈 5e-3，差分 O(h²)）", f"{v_err:.1e}"))
+    c0 = abs(float(frames[0].pose.orientation @ np.asarray(p0.orientation, dtype=float)))
+    c1 = abs(float(frames[-1].pose.orientation @ quat_goal))
+    checks.append(record(f"{LINE_SLERP_NAME}：SLERP 端点姿态精确（|内积| ≥ 1−1e-9）",
+                         c0 >= 1.0 - 1e-9 and c1 >= 1.0 - 1e-9,
+                         f"|q(0)·Q0|={c0:.12f}，|q(1)·Q1|={c1:.12f}"))
+    axes = [f.twist.angular / np.linalg.norm(f.twist.angular)
+            for f in frames if np.linalg.norm(f.twist.angular) > 1e-12]
+    ax_dev = max(float(np.linalg.norm(a - axes[0])) for a in axes) if len(axes) > 1 else 0.0
+    checks.append(record(f"{LINE_SLERP_NAME}：角速度轴向恒定（沿等效转轴 ê）", ax_dev <= 1e-9,
+                         f"轴向最大偏差 {ax_dev:.1e}" if axes else "全程零角速度（目标姿态与起点相同）"))
+    v_all = np.asarray(stub.get_jac(home), dtype=float) @ dq0     # 起点实时末端速度（前 3 线 / 后 3 角）
+    proj_l = (v_all[:3] @ dx) / (dx @ dx) * dx                    # 线速度的直线方向投影
+    proj_w = (v_all[3:] @ axes[0]) * axes[0] if axes else np.zeros(3)   # 角速度的转轴投影
+    e0 = float(np.linalg.norm(frames[0].twist.linear - proj_l)) \
+        + float(np.linalg.norm(frames[0].twist.angular - proj_w))
+    checks.append(record(f"{LINE_SLERP_NAME}：起点速度 = 实时速度的投影（直线方向 / 转轴，≤ 1e-12）",
+                         e0 <= 1e-12, f"线+角投影偏差 {e0:.1e}", f"{e0:.1e}"))
+    checks.append(record(f"{LINE_SLERP_NAME}：终点速度为 0（缺省口径）",
+                         float(np.linalg.norm(frames[-1].twist.linear)) <= 1e-12
+                         and float(np.linalg.norm(frames[-1].twist.angular)) <= 1e-12,
+                         "线 / 角速度均 ≈ 0"))
+    no_joint = all(f.q is None and f.dq is None and f.ddq is None for f in frames)
+    checks.append(record(f"{LINE_SLERP_NAME}：纯末端输出（q/dq/ddq 恒 None，不含关节三要素）",
+                         no_joint, "不含关节三要素"))
+    return {"checks": checks}
+
+
 # 全量检查入口（GUI 与 headless 共用）
 # ============================================================
-def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCounter) -> dict:
+def run_all_checks(model: str, kin, home, soft, q_goal, T: float, counter: _WarnCounter) -> dict:
     """按目标 q_goal 与时长 T 跑全部检查：起点 (home, DQ0_DEMO) → 终点 (q_goal, DQ1_DEMO)。
 
     :param model: 型号名（② 与 trapezoid/multi_trapezoid 据此读型号 yaml 的 robotics.trajectory 构造参数）。
+    :param kin: 离线 JoyArm 对象（StubArm 的运动学门面来源：笛卡尔两实现的起点位姿/速度与 IK）。
     :return: {"setup": 起终点与 T,
               "contract"/"direct"/"cubic"/"quintic"/"trapezoid"/"cubic_heuristic"/"smooth_poly"/
-              "multi_trapezoid"/"compare": 各节结构化结果}。
+              "multi_trapezoid"/"cart_ik_cubic"/"cart_line_slerp"/"compare": 各节结构化结果}。
     """
     home = np.asarray(home, dtype=float)
     q_goal = np.asarray(q_goal, dtype=float)
     n = home.size
-    stub = StubArm(home)
+    stub = StubArm(home, kin)
     q0, dq0, dq1 = home.copy(), np.full(n, DQ0_DEMO), np.full(n, DQ1_DEMO)
     with counter:                                        # 仅检查期间挂载告警计数器（块外不截留包内告警）
         return {"setup": {"q0": q0, "dq0": dq0, "q_goal": q_goal, "dq1": dq1, "T": float(T)},
@@ -1506,6 +1685,8 @@ def run_all_checks(model: str, home, soft, q_goal, T: float, counter: _WarnCount
                 "cubic_heuristic": check_cubic_heuristic(stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "smooth_poly": check_smooth_poly(stub, q0, dq0, q_goal, dq1, T, soft, counter),
                 "multi_trapezoid": check_multi_trapezoid(model, stub, q0, dq0, q_goal, dq1, T, soft, counter),
+                "cart_ik_cubic": check_cart_ik_cubic(stub, q_goal, float(T)),
+                "cart_line_slerp": check_cart_line_slerp(stub, q_goal, float(T)),
                 "compare": compare_planners(stub, q0, dq0, q_goal, dq1, T)}
 
 
@@ -1514,7 +1695,8 @@ def flatten_checks(res: dict) -> list:
     out = []
     for sec, key in (("②", "contract"), ("③", "direct"), ("④", "cubic"), ("④", "quintic"),
                      ("④", "trapezoid"), ("④", "cubic_heuristic"), ("④", "smooth_poly"),
-                     ("④", "multi_trapezoid"), ("⑤", "compare")):
+                     ("④", "multi_trapezoid"), ("④", "cart_ik_cubic"), ("④", "cart_line_slerp"),
+                     ("⑤", "compare")):
         out.extend((sec, rec) for rec in res[key]["checks"])
     return out
 
@@ -1566,7 +1748,7 @@ def run_headless(arm, model: str) -> bool:
     """headless 主流程：跑全部检查并按 ①~⑥ 打印；返回是否全部通过。"""
     counter = _WarnCounter()                             # 告警计数器（由 run_all_checks 在检查期间挂载）
     home, soft, n = np.asarray(arm.home_arm, dtype=float), arm.joint_limits_soft_arm, arm.n_arm
-    res = run_all_checks(model, home, soft, default_goal(home), T_DEMO, counter)
+    res = run_all_checks(model, arm, home, soft, default_goal(home), T_DEMO, counter)
     st, d, c = res["setup"], res["direct"], res["cubic"]
     q5, tp = res["quintic"], res["trapezoid"]
     ch, sp, mt = res["cubic_heuristic"], res["smooth_poly"], res["multi_trapezoid"]
@@ -1594,9 +1776,11 @@ def run_headless(arm, model: str) -> bool:
     section("② 契约：REGISTRY 全成员构造（yaml 参数优先）+ 每成员通用契约")
     print_table(["注册名", "规划器类", "继承", "构造来源 / 失败原因"],
                 [(m[0], m[1], "是" if m[2] else "否", m[3]) for m in res["contract"]["members"]])
-    print("   通用契约对全体注册成员一致（构造口径同 robotics_check.build_instance）；")
-    print("   ③④⑤ 为域内既有 direct/cubic/quintic/trapezoid 与多路点三实现（cubic_heuristic/smooth_poly/multi_trapezoid）")
-    print("   的特性检查，按注册名点名（⑤ 对比限 direct×cubic），其余新成员不适用。")
+    print("   通用契约对全体注册成员一致（构造口径同 robotics_check.build_instance；")
+    print("   笛卡尔位姿目标成员以 pose 目标驱动、终点保持比对 pose 位置）；")
+    print("   ③④⑤ 为域内既有 direct/cubic/quintic/trapezoid、多路点三实现（cubic_heuristic/smooth_poly/")
+    print("   multi_trapezoid）与笛卡尔两实现（cart_ik_cubic/cart_line_slerp）的特性检查，按注册名点名")
+    print("   （⑤ 对比限 direct×cubic），其余新成员不适用。")
     print_checks(res["contract"]["checks"])
 
     section("③ single_joint_direct_traj_planner（单帧关节域直传）")
@@ -1648,6 +1832,11 @@ def run_headless(arm, model: str) -> bool:
     print_table(["定向用例", "构造", "关键结果", "判定"], mt["cases"])
     sub("4.14 multi_trapezoid 断言")
     print_checks(mt["checks"])
+    ci, cl = res["cart_ik_cubic"], res["cart_line_slerp"]
+    sub("4.15 cart_ik_cubic 断言（位姿 IK + 关节三次：IK 闭环 / pose 定值 / 无效与不可达口径）")
+    print_checks(ci["checks"])
+    sub("4.16 cart_line_slerp 断言（位置直线 + SLERP：共线 / 端点 / 速度解析式 / 起点投影 / 纯末端输出）")
+    print_checks(cl["checks"])
 
     section("⑤ 同一目标双规划器并排对比：direct 忽略目标时刻 t")
     print("   同一目标帧、同一 τ 网格并排采样（以关节 J1 为代表，其余关节同理）：")
@@ -1664,11 +1853,13 @@ def run_headless(arm, model: str) -> bool:
     print_table(["注册名", *(h for h, _ in CONTRACT_ITEMS)], matrix_rows(res["contract"]["matrix"]))
     print("   各列判据（未通过项的完整原因见下方「❌ 未通过」行与 ② 断言明细）：")
     print_table(["契约项", "判据"], CONTRACT_ITEMS)
-    sub("6.2 域内既有七实现行为对照（direct/cubic/quintic/trapezoid + 多路点三实现，③④ 专属节结论）")
+    sub("6.2 域内既有九实现行为对照（direct/cubic/quintic/trapezoid + 多路点三实现 + 笛卡尔两实现，③④ 专属节结论）")
     print_table(["测试项", "direct（单帧关节域直传）", "cubic（三次多项式）",
                  "quintic（五次多项式）", "trapezoid（梯形速度）",
                  "cubic_heuristic（启发式三次拼接）", "smooth_poly（加速度平滑拼接）",
-                 "multi_trapezoid（抛物线过渡拼接）"], CONCLUSION_ROWS)
+                 "multi_trapezoid（抛物线过渡拼接）",
+                 "cart_ik_cubic（位姿 IK + 关节三次）", "cart_line_slerp（直线 + 姿态球面插值）"],
+                CONCLUSION_ROWS)
     flat = flatten_checks(res)
     ok_n = sum(1 for _, rec in flat if rec["ok"])
     for sec, rec in flat:
@@ -1952,7 +2143,7 @@ if not HEADLESS:
             self._soft = arm.joint_limits_soft_arm       # 随机用例采样域（启动检查用）
             self._counter = _WarnCounter()               # 规划器告警计数器（检查期间由 run_all_checks 挂载）
             self._specs = yaml_traj_specs(model)         # 注册名 → yaml 构造参数（下拉框成员构造用）
-            self._stub = StubArm(self._home)             # 链式状态替身：初始 home+零速，每段回放结束推进到终点
+            self._stub = StubArm(self._home, arm)        # 链式状态替身：初始 home+零速，每段回放结束推进到终点
             self._replay_planner = None                  # 回放用规划器实例（每次「计算」新建）
             self._replay_t0 = 0.0                        # 本段规划时刻 t0（Unix 秒）
             self._replay_tend = 0.0                      # 本段实际终点时刻（含 T_min 拓展；Unix 秒）
@@ -1966,7 +2157,7 @@ if not HEADLESS:
             print(f"   traj 域已加载：{arm.get_traj_solvers()}，默认激活：{arm.get_activated_traj_solver()}")
             print(f"   n_arm={arm.n_arm}，home_arm={fmt_vec(self._home)}；REGISTRY 全成员直接实例化 + StubArm")
             t0 = time.perf_counter()
-            self._res = run_all_checks(model, self._home, self._soft,
+            self._res = run_all_checks(model, self._arm, self._home, self._soft,
                                        default_goal(self._home), T_DEMO, self._counter)
             flat = flatten_checks(self._res)             # 检查只此一次：条数与输入无关，结论表行数据此定死
             self._n_checks = len(flat)
