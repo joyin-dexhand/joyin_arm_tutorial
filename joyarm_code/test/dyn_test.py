@@ -3,27 +3,37 @@
 dynamics 动力学测试分析（双形态：GUI 给人看 / --headless 给 agent 看）
 ==============================================================================
 【功能概要】
-    离线测试 dynamics 域求解器（基类 DynamicsSolver 的 cfg 已加载成员，如 pin_dynamics_solver），不连硬件。
-    被测成员取 arm.get_dyn_solvers() 全部遍历：逐个 set_dyn_solver 切激活后经 joyArm 数学门面调用，
-    每个成员按序四类（性质自检 → 边界鲁棒 → 异常路径 → 交叉对比）执行六项检查：
-      ① 【性质自检】质量矩阵 M(q)：6 组固定种子随机位形上验证对称性（max|M−Mᵀ|）与正定性（λ_min > 0）；
-      ② 【边界鲁棒】逐关节软下/上限（其余 0）+ 全上/全下限 + 2000 组硬限位内随机状态下，
+    dynamics 域面向基类 DynamicsSolver 契约的离线通用测试，不连硬件；被测成员取
+    REGISTRY 全量注册名（按注册名排序），未来新注册成员自动纳入，无需编辑本文件。
+    成员先过「构造 + 适用性」二分：按 yaml robotics.dynamics 条目参数优先 / 缺省无参
+    构造，并在 home 位形处探测 mass_matrix(arm, q) 返回 (n,n) 有限——已配置进 yaml 的
+    成员失败记断言失败；未配置的记观察行（本型号不适用 + 原因，不计断言分母），
+    两种失败均不跑其余检查。适用成员逐个直连基类接口（第一参 arm）执行检查：
+      ① 【成员枚举】REGISTRY 全量 + 构造来源与适用性结论（报告首节）；
+      ② 【性质自检】质量矩阵 M(q)：6 组固定种子随机位形上验证对称性（max|M−Mᵀ|）
+         与正定性（λ_min > 0）；
+      ③ 【边界鲁棒】逐关节软下/上限（其余 0）+ 全上/全下限 + 2000 组硬限位内随机状态下，
          M / C·dq / G / idyn 四项输出须全部为有限值；
-      ③ 【异常路径】q/dq/ddq 维度为 n−1 时门面须抛 ValueError，并核对消息片段；
-      ④ 【交叉对比】RNEA 分解一致性：solve_idyn(q,dq,ddq) 对比 M·ddq + C·dq + G 分项和；
-      ⑤ 【交叉对比】静力特例：dq = ddq = 0 时 idyn(q,0,0) 应等于重力项 G(q)；
-      ⑥ 【交叉对比】位形对比（观察项）：home / zero / rand 三位形的重力向量 G(q) 与 max|G|。
+      ④ 【异常路径】q/dq/ddq 维度为 n−1 时门面须抛 ValueError，并核对消息片段
+         （门面先校验再分发、与成员无关，域级执行一次）；
+      ⑤ 【交叉对比】RNEA 分解一致性：idyn(q,dq,ddq) 对比 M·ddq + C·dq + G 分项和；
+      ⑥ 【交叉对比】静力特例：dq = ddq = 0 时 idyn(q,0,0) 应等于重力项 G(q)；
+      ⑦ 【交叉对比】位形对比（观察项）：home / zero / rand 三位形的重力向量 G(q) 与 max|G|；
+      ⑧ 【门面冒烟】cfg 已加载成员逐个 set_dyn_solver → True 且门面一次求解有限。
     两种形态共用同一批检查函数，结论一致，结果表均按成员分行：
       - GUI（默认）：右栏输入 q（dq/ddq 可选）+「计算」+ 四张表（M 特征表 / 鲁棒性与异常路径表 /
         RNEA 分解表 / G 对比表），M / RNEA / G 三表另附「输入」行；无 3D 视图，表格占满全宽；
-      - --headless：纯命令行，打印 ①~⑧ 八节表格、分析结论表与断言统计，按结论给退出码。
+      - --headless：纯命令行，打印 ①~⑨ 九节表格、分析结论表与断言统计，按结论给退出码。
 
 【原理简介】
     刚体动力学运动方程：τ = M(q)·ddq + C(q,dq)·dq + G(q)。M(q) 是质量（惯量）矩阵，
     理论上恒对称正定；C·dq 是科氏/向心力矩向量；G(q) 是重力力矩项，口径 G = +∂U/∂q
     （U 为重力势能），即静态悬停时电机须输出的补偿力矩。RNEA（递推牛顿-欧拉法）由
     (q,dq,ddq) 直接递推总力矩 τ——"分项求和"与"RNEA 直算"一致即互相印证实现正确；
-    dq = ddq = 0 时方程退化为 τ = G。
+    dq = ddq = 0 时方程退化为 τ = G。被测成员直连基类接口 idyn / mass_matrix /
+    coriolis / gravity 取数（第一参 arm，不切门面激活态）；JoyArm 数学门面
+    （solve_idyn / get_mass_matrix / get_coriolis / get_gravity）的维度校验与转发
+    链路属门面行为，分别由 ④ 异常路径与 ⑧ 切换冒烟覆盖。
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
@@ -40,7 +50,8 @@ dynamics 动力学测试分析（双形态：GUI 给人看 / --headless 给 agen
 
 【预期输出】
     GUI：控制台打印检查小结后弹出窗口，四张表启动即填好，改输入点「计算」全部重算刷新。
-    --headless：打印 ①~⑧ 八节表格与「断言统计：k/n 项通过」，全过退出码 0、任一未过 1。
+    --headless：打印 ①~⑨ 九节表格与「断言统计：k/n 项通过」（观察项不计分母），
+    全过退出码 0、任一未过 1。
 ==============================================================================
 """
 
@@ -51,31 +62,35 @@ import unicodedata                                       # 终端显示宽度（
 from pathlib import Path                                 # 定位 joyarm_code/ 目录
 
 import numpy as np                                       # 数值计算：向量/矩阵/特征值
+import yaml                                              # 解析型号 yaml 的 robotics.dynamics 段（构造参数）
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # 未安装 joyarm_core 时也可直接运行
 from joyarm_core import joyArm, listArm                  # JoyArm 创建入口 + 型号清单
+from joyarm_core.robotics.dynamics import REGISTRY       # dynamics 域注册表（被测成员来源）
 from joyarm_core.utils.limits import rand_within_limits  # 限位内随机采样（显式 rng，固定种子可复现）
+
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "joyarm_core" / "config"  # 型号 yaml 目录
 
 HEADLESS = "--headless" in sys.argv                      # 顶层预解析：True 时不导入任何 Qt 模块
 
 # ============================================================
 # 全局常量（检查规模、种子与阈值；改动后须同步注释与表头口径）
 # ============================================================
-N_RAND = 6                                               # 检查 ①④：软限位内随机位形组数（旧版要求 ≥5）
-SEED_RAND_Q = 2080                                       # 检查 ①④ 随机位形种子（dynamics 域号段）
-SEED_RAND_DQ = 2081                                      # 检查 ④ 随机 dq/ddq 种子（与位形种子区分）
-SEED_RAND_POSE = 2082                                    # 检查 ⑤⑥ rand 位形种子（单组软限位内随机）
-N_EDGE_RAND = 2000                                       # 检查 ②：硬限位内随机状态组数（另有 2n+2 组限位边界位形）
-SEED_EDGE = 2083                                         # 检查 ② 随机种子（先抽全部 q，再逐组抽 dq/ddq）
-N_BAD_SHOW = 3                                           # 检查 ② 未通过时展示的非有限状态标签上限
-DQ_RANGE = 2.0                                           # 检查 ②④：dq ~ U(−2, 2) rad/s（常见中速）
-DDQ_RANGE = 5.0                                          # 检查 ②④：ddq ~ U(−5, 5) rad/s²
-EDGE_OUTPUTS = ("M", "C·dq", "G", "idyn")                # 检查 ② 判有限性的四项门面输出（顺序 = 表头列序）
-EXC_FRAGMENTS = ("{caller}：{key} 维度 {got}", "期望 {want}")  # 检查 ③ 门面 ValueError 消息须含的片段模板
-SYM_TOL = 1e-12                                          # 检查 ① 对称阈值：max|M−Mᵀ|（实现显式对称化）
-PD_TOL = 0.0                                             # 检查 ① 正定阈值：λ_min 须严格大于 0
-RNEA_TOL = 1e-8                                          # 检查 ④ 分解一致阈值（N·m，机器精度量级）
-STATIC_TOL = 1e-12                                       # 检查 ⑤ 静力特例阈值（N·m，同一路 RNEA 应精确相等）
+N_RAND = 6                                               # 检查 ②⑤：软限位内随机位形组数（旧版要求 ≥5）
+SEED_RAND_Q = 2080                                       # 检查 ②⑤ 随机位形种子（dynamics 域号段）
+SEED_RAND_DQ = 2081                                      # 检查 ⑤ 随机 dq/ddq 种子（与位形种子区分）
+SEED_RAND_POSE = 2082                                    # 检查 ⑥⑦ rand 位形种子（单组软限位内随机）
+N_EDGE_RAND = 2000                                       # 检查 ③：硬限位内随机状态组数（另有 2n+2 组限位边界位形）
+SEED_EDGE = 2083                                         # 检查 ③ 随机种子（先抽全部 q，再逐组抽 dq/ddq）
+N_BAD_SHOW = 3                                           # 检查 ③ 未通过时展示的非有限状态标签上限
+DQ_RANGE = 2.0                                           # 检查 ③⑤：dq ~ U(−2, 2) rad/s（常见中速）
+DDQ_RANGE = 5.0                                          # 检查 ③⑤：ddq ~ U(−5, 5) rad/s²（常见中速）
+EDGE_OUTPUTS = ("M", "C·dq", "G", "idyn")                # 检查 ③ 判有限性的四项门面输出（顺序 = 表头列序）
+EXC_FRAGMENTS = ("{caller}：{key} 维度 {got}", "期望 {want}")  # 检查 ④ 门面 ValueError 消息须含的片段模板
+SYM_TOL = 1e-12                                          # 检查 ② 对称阈值：max|M−Mᵀ|（实现显式对称化）
+PD_TOL = 0.0                                             # 检查 ② 正定阈值：λ_min 须严格大于 0
+RNEA_TOL = 1e-8                                          # 检查 ⑤ 分解一致阈值（N·m，机器精度量级）
+STATIC_TOL = 1e-12                                       # 检查 ⑥ 静力特例阈值（N·m，同一路 RNEA 应精确相等）
 REL_FLOOR = 1e-12                                        # 相对误差分母下限（防 τ≈0 时零除）
 BRIEF_W = 96                                             # 异常消息单行摘要宽度（超宽只留尾段）
 ROW_H = 26                                               # GUI 表格固定行高（px）：表高 = 表头 + 行数 × 行高
@@ -116,17 +131,94 @@ def catch(call):
     return None
 
 
-def activate_solver(arm, name: str) -> None:
-    """门面助手：切 dynamics 域激活求解器为 name；失败抛 RuntimeError（后续检查均经门面）。"""
-    if not arm.set_dyn_solver(name):
-        raise RuntimeError(f"dyn_test.py - activate_solver：激活 {name!r} 失败（不在 cfg 已加载成员中）")
+def yaml_dyn_specs(model: str) -> dict:
+    """解析型号 yaml 的 robotics.dynamics 段 → {注册名: 构造参数}（已剥离选型名）。
+
+    规格形态同 JoyArm._parse_domain_specs 与 robotics_check.yaml_specs：注册名字符串、
+    {name:..., **参数} 字典或二者的列表；构造只消费条目参数，选型名不传构造器。
+
+    :param model: 型号名（定位 config/<型号>.yaml）。
+    :return: {注册名: 构造参数 dict}。
+    """
+    with open(CONFIG_DIR / f"{model}.yaml", encoding="utf-8") as f:
+        robotics = (yaml.safe_load(f) or {}).get("robotics") or {}  # robotics 段（缺段按空处理）
+    spec = robotics.get("dynamics")
+    items = spec if isinstance(spec, (list, tuple)) else ([spec] if spec else [])  # 单规格归一为列表
+    out = {}
+    for s in items:
+        if isinstance(s, str):                             # 纯注册名字符串：无构造参数
+            out[s] = {}
+        elif isinstance(s, dict):                          # {name:..., **参数}：剥离选型名
+            out[s.get("name", "")] = {k: v for k, v in s.items() if k != "name"}
+    return out
+
+
+def enumerate_members(arm, model: str) -> dict:
+    """REGISTRY 全量成员枚举 + 二分：构造（yaml 参数优先）→ home 位形适用性探测。
+
+    二分口径：已配置进 yaml 的成员构造抛错或探测不符记断言失败（配置即承诺适用于
+    本型号）；未配置的记观察行（本型号不适用 + 原因，不计断言分母），两种失败均
+    不跑其余检查。探测 = home 位形处直连 mass_matrix(arm, q) 返回 (n,n) 且全有限。
+
+    :param arm: 离线 JoyArm 对象。
+    :param model: 型号名（定位型号 yaml）。
+    :return: {注册名: {"cls": 注册类, "configured": 是否配置进 yaml, "applies": 是否适用,
+             "inst": 实例（不适用时为 None）, "src": 构造来源, "reason": 失败原因}}。
+    """
+    specs = yaml_dyn_specs(model)                          # yaml 构造参数表
+    q0 = np.asarray(arm.home_arm, dtype=float)             # 种子位形（cfg home，确定可复现）
+    n = arm.n_arm                                          # 关节数（探测形状判据用）
+    out = {}
+    for name, cls in sorted(REGISTRY.items()):             # 全量成员，注册名排序稳定
+        configured = name in specs                         # 是否配置进型号 yaml
+        how = "yaml robotics.dynamics 条目参数" if configured else "缺省无参（未配置于 yaml）"
+        entry = {"cls": cls, "configured": configured, "applies": False,
+                 "inst": None, "src": how, "reason": ""}
+        try:
+            inst = cls(**specs.get(name, {}))              # 已配置传其参数，未配置等价无参构造
+            M = inst.mass_matrix(arm, q0)                  # 适用性探测（直连基类接口）
+            if np.asarray(M).shape != (n, n) or not bool(np.all(np.isfinite(np.asarray(M)))):
+                raise ValueError(f"探测返回 {np.asarray(M).shape} 非 ({n},{n}) 或含非有限值")
+            entry.update(applies=True, inst=inst)          # 适用：记录实例供 ②③⑤⑥⑦ 直连取数
+        except Exception as e:                             # 构造或探测失败：按二分口径记原因
+            entry["reason"] = f"{type(e).__name__}：{brief(e)}"
+        out[name] = entry
+    return out
+
+
+def check_facade_smoke(arm, verbose: bool = True) -> dict:
+    """门面切换冒烟：cfg 已加载成员逐个 set_dyn_solver → True，门面 solve_idyn 一次求解有限。
+
+    成员名动态来自 arm.get_dyn_solvers()（cfg 已加载成员，无注册名字面量）；结束后
+    恢复进入时的激活项，测试不改变 arm 的激活状态。
+
+    :param arm: 离线 JoyArm 对象。
+    :param verbose: True 时逐成员打印。
+    :return: {名称: {"ok_set": 切换返回 True, "ok_finite": 求解 (n,) 全有限, "ok": 两者均过}}。
+    """
+    q0 = np.asarray(arm.home_arm, dtype=float)             # 冒烟位形（home，确定可复现）
+    zeros = np.zeros(arm.n_arm)                            # 零速度/零加速度
+    origin = arm.get_activated_dyn_solver()                # 进入时的激活项（结束恢复）
+    out = {}
+    try:
+        for name in arm.get_dyn_solvers():                 # cfg 已加载成员（动态枚举）
+            ok_set = arm.set_dyn_solver(name) is True      # 热切换激活须返回 True
+            tau = arm.solve_idyn(q0, zeros, zeros)         # 门面一次求解（转发到该激活成员）
+            ok_finite = tau.shape == (arm.n_arm,) and bool(np.all(np.isfinite(tau)))
+            out[name] = {"ok_set": ok_set, "ok_finite": ok_finite, "ok": ok_set and ok_finite}
+            if verbose:
+                print(f"   [{name}] set_dyn_solver → True：{ok_set}；门面 solve_idyn 一次求解 "
+                      f"({tau.shape[0]},) 全有限：{ok_finite} → {verdict(out[name]['ok'])}")
+    finally:
+        arm.set_dyn_solver(origin)                         # 恢复激活项：测试不改变 arm 状态
+    return out
 
 
 # ============================================================
 # 位形组构造（固定种子，可复现）
 # ============================================================
 def random_states(arm) -> list:
-    """检查 ①④ 的状态组：N_RAND 组软限位内随机 q（种子 SEED_RAND_Q）+ 逐组随机 dq/ddq（种子 SEED_RAND_DQ）。
+    """检查 ②⑤ 的状态组：N_RAND 组软限位内随机 q（种子 SEED_RAND_Q）+ 逐组随机 dq/ddq（种子 SEED_RAND_DQ）。
 
     :return: [(标签, q, dq, ddq), ...]。
     """
@@ -142,7 +234,7 @@ def random_states(arm) -> list:
 
 
 def edge_states(arm) -> tuple:
-    """检查 ② 的状态组：限位边界位形 + N_EDGE_RAND 组硬限位内随机位形，逐组配随机 dq/ddq（种子 SEED_EDGE）。
+    """检查 ③ 的状态组：限位边界位形 + N_EDGE_RAND 组硬限位内随机位形，逐组配随机 dq/ddq（种子 SEED_EDGE）。
 
     边界位形 = 每个关节分别取软下限/软上限（其余关节 0）+ 全上限 + 全下限，共 2n + 2 组。
 
@@ -172,7 +264,7 @@ def edge_states(arm) -> tuple:
 
 
 def fixed_poses(arm) -> list:
-    """检查 ⑤⑥ 的位形组：home / zero / rand（rand 为软限位内单组随机，种子 SEED_RAND_POSE）。
+    """检查 ⑥⑦ 的位形组：home / zero / rand（rand 为软限位内单组随机，种子 SEED_RAND_POSE）。
 
     :return: [(标签, q, 说明), ...]。
     """
@@ -185,18 +277,21 @@ def fixed_poses(arm) -> list:
 
 # ============================================================
 # 检查函数层：纯计算，返回结构化结果（GUI 填表与 headless 打表共用）
-# 各函数只经门面调用，被测成员由调用方先行 activate_solver 切换
+# 被测成员逐个直连基类接口（第一参 arm）求解，不触碰门面激活态；
+# 门面维度校验（check_exceptions）与切换冒烟（check_facade_smoke）为域级门面行为
 # ============================================================
-def check_mass_matrix(arm, states: list) -> dict:
-    """检查 ①：逐组 q 求 M(q)，验证对称（max|M−Mᵀ| ≤ SYM_TOL）与正定（λ_min > PD_TOL）。
+def check_mass_matrix(arm, inst, states: list) -> dict:
+    """检查 ②：逐组 q 直连 mass_matrix 求 M(q)，验证对称（≤ SYM_TOL）与正定（λ_min > PD_TOL）。
 
+    :param arm: 离线 JoyArm 对象。
+    :param inst: 被测成员实例（直连基类接口求解）。
     :param states: [(标签, q, dq, ddq), ...]（只用 q）。
     :return: {"rows": [{label, asym, lam_min, lam_max, sym_ok, pd_ok}], "max_asym", "min_eig",
               "n_sym", "n_pd", "n", "pass_sym", "pass_pd"}。
     """
     rows = []                                            # 逐组结果
     for label, q, _dq, _ddq in states:
-        M = arm.get_mass_matrix(q)                       # 门面 → mass_matrix（CRBA）
+        M = inst.mass_matrix(arm, q)                     # 直连基类接口：质量矩阵
         asym = float(np.max(np.abs(M - M.T)))            # 对称偏差
         eigs = np.linalg.eigvalsh(M)                     # 对称阵特征值（升序）
         rows.append({"label": label, "asym": asym, "lam_min": float(eigs[0]), "lam_max": float(eigs[-1]),
@@ -208,9 +303,11 @@ def check_mass_matrix(arm, states: list) -> dict:
             "pass_sym": n_sym == len(rows), "pass_pd": n_pd == len(rows)}
 
 
-def check_edge(arm, states: list, n_edge: int) -> dict:
-    """检查 ②：逐组状态求 M / C·dq / G / idyn，四项门面输出须全部为有限值（无 NaN/inf）。
+def check_edge(arm, inst, states: list, n_edge: int) -> dict:
+    """检查 ③：逐组状态直连求 M / C·dq / G / idyn，四项输出须全部为有限值（无 NaN/inf）。
 
+    :param arm: 离线 JoyArm 对象。
+    :param inst: 被测成员实例（直连基类接口求解）。
     :param states: [(标签, q, dq, ddq), ...]（前 n_edge 组为限位边界位形，其余为硬限位内随机）。
     :param n_edge: 限位边界位形组数。
     :return: {"n", "n_edge", "n_rand", "n_ok", "finite": {输出名: 全有限组数}, "bad": [非有限状态标签], "pass"}。
@@ -218,8 +315,8 @@ def check_edge(arm, states: list, n_edge: int) -> dict:
     finite = dict.fromkeys(EDGE_OUTPUTS, 0)              # 各输出全有限的组数
     bad = []                                             # 存在非有限输出的状态标签
     for label, q, dq, ddq in states:
-        outs = (arm.get_mass_matrix(q), arm.get_coriolis(q, dq), arm.get_gravity(q),
-                arm.solve_idyn(q, dq, ddq))              # 顺序同 EDGE_OUTPUTS
+        outs = (inst.mass_matrix(arm, q), inst.coriolis(arm, q, dq), inst.gravity(arm, q),
+                inst.idyn(arm, q, dq, ddq))              # 顺序同 EDGE_OUTPUTS（全部直连）
         flags = [bool(np.all(np.isfinite(out))) for out in outs]  # 逐输出有限性
         for tag, ok in zip(EDGE_OUTPUTS, flags):
             finite[tag] += ok
@@ -231,11 +328,12 @@ def check_edge(arm, states: list, n_edge: int) -> dict:
 
 
 def check_exceptions(arm) -> dict:
-    """检查 ③：维度错误（n−1 维向量）经门面须抛 ValueError，且消息含 EXC_FRAGMENTS 各片段。
+    """检查 ④：维度错误（n−1 维向量）经门面须抛 ValueError，且消息含 EXC_FRAGMENTS 各片段。
 
     断言用例取门面先校验再分发的两个方法——get_mass_matrix 的 q、solve_idyn 的 q/dq/ddq，
-    异常与所切求解器无关；get_coriolis / get_gravity 门面不校验维度，异常类型与消息由求解器
-    实现决定，只如实记录为观察用例（ok=None，不计断言）。本域门面无 frame 参数，无「未知 frame」用例。
+    校验先于求解器分发、与被测成员无关，域级执行一次；get_coriolis / get_gravity 门面
+    不校验维度，异常类型与消息由当前 cfg 激活成员的求解器实现决定，只如实记录为观察
+    用例（ok=None，不计断言）。本域门面无 frame 参数，无「未知 frame」用例。
 
     :return: {"rows": [{label, ok, mark, detail}], "n_ok", "n", "pass"}（n_ok / n 只计断言用例）。
     """
@@ -269,18 +367,21 @@ def check_exceptions(arm) -> dict:
     return {"rows": rows, "n_ok": sum(flags), "n": len(flags), "pass": all(flags)}
 
 
-def check_rnea(arm, states: list) -> dict:
-    """检查 ④：idyn(q,dq,ddq) 对比分项和 M·ddq + coriolis(q,dq) + gravity(q)。
+def check_rnea(arm, inst, states: list) -> dict:
+    """检查 ⑤：idyn(q,dq,ddq) 对比分项和 mass_matrix(q)·ddq + coriolis(q,dq) + gravity(q)。
 
-    get_coriolis 返回向量 C(q,q̇)q̇（基类契约），故三项直接相加。
+    coriolis 返回向量 C(q,q̇)q̇（基类契约），故三项直接相加。
 
+    :param arm: 离线 JoyArm 对象。
+    :param inst: 被测成员实例（直连基类接口求解）。
     :param states: [(标签, q, dq, ddq), ...]。
     :return: {"rows": [{label, tau_max, sum_max, err, rel, ok}], "max_err", "max_rel", "n_ok", "n", "pass"}。
     """
     rows = []                                            # 逐组结果
     for label, q, dq, ddq in states:
-        tau = arm.solve_idyn(q, dq, ddq)                 # RNEA 直算总力矩
-        tau_sum = arm.get_mass_matrix(q) @ ddq + arm.get_coriolis(q, dq) + arm.get_gravity(q)  # 分项和
+        tau = inst.idyn(arm, q, dq, ddq)                 # RNEA 直算总力矩（直连）
+        tau_sum = inst.mass_matrix(arm, q) @ ddq + inst.coriolis(arm, q, dq) \
+            + inst.gravity(arm, q)                       # 分项和（三项均直连）
         err = float(np.max(np.abs(tau - tau_sum)))       # 最大绝对误差
         tau_max = float(np.max(np.abs(tau)))             # 力矩幅值（相对误差分母）
         rows.append({"label": label, "tau_max": tau_max, "sum_max": float(np.max(np.abs(tau_sum))),
@@ -290,54 +391,59 @@ def check_rnea(arm, states: list) -> dict:
             "n_ok": n_ok, "n": len(rows), "pass": n_ok == len(rows)}
 
 
-def check_static(arm, poses: list) -> dict:
-    """检查 ⑤：dq = ddq = 0 时 idyn(q,0,0) 与 gravity(q) 之差 ≤ STATIC_TOL。
+def check_static(arm, inst, poses: list) -> dict:
+    """检查 ⑥：dq = ddq = 0 时 idyn(q,0,0) 与 gravity(q) 之差 ≤ STATIC_TOL。
 
+    :param arm: 离线 JoyArm 对象。
+    :param inst: 被测成员实例（直连基类接口求解）。
     :param poses: [(标签, q, 说明), ...]。
     :return: {"rows": [{label, err, ok}], "max_err", "n_ok", "n", "pass"}。
     """
     zeros = np.zeros(arm.n_arm)                          # 零速度/零加速度
     rows = []                                            # 逐位形结果
     for label, q, _note in poses:
-        err = float(np.max(np.abs(arm.solve_idyn(q, zeros, zeros) - arm.get_gravity(q))))
+        err = float(np.max(np.abs(inst.idyn(arm, q, zeros, zeros) - inst.gravity(arm, q))))
         rows.append({"label": label, "err": err, "ok": err <= STATIC_TOL})
     n_ok = sum(r["ok"] for r in rows)                    # 通过位形数
     return {"rows": rows, "max_err": max(r["err"] for r in rows), "n_ok": n_ok, "n": len(rows),
             "pass": n_ok == len(rows)}
 
 
-def gravity_compare(arm, poses: list) -> dict:
-    """检查 ⑥（观察项）：逐位形求 G(q) 与 max|G|。
+def gravity_compare(arm, inst, poses: list) -> dict:
+    """检查 ⑦（观察项）：逐位形直连 gravity 求 G(q) 与 max|G|。
 
+    :param arm: 离线 JoyArm 对象。
+    :param inst: 被测成员实例（直连基类接口求解）。
     :param poses: [(标签, q, 说明), ...]。
     :return: {"rows": [{label, note, q, g, peak}]}。
     """
     rows = []                                            # 逐位形结果
     for label, q, note in poses:
-        g = np.asarray(arm.get_gravity(q), dtype=float)  # 重力力矩向量
+        g = np.asarray(inst.gravity(arm, q), dtype=float)  # 重力力矩向量（直连）
         rows.append({"label": label, "note": note, "q": q, "g": g, "peak": float(np.max(np.abs(g)))})
     return {"rows": rows}
 
 
-def run_all_checks(arm, names: list, states: list, poses: list) -> dict:
-    """逐成员切激活后跑全部六项检查（两形态唯一入口），结束后恢复进入时的激活项。
+def run_all_checks(arm, insts: dict, states: list, poses: list) -> dict:
+    """逐适用成员直连基类接口跑五项检查（两形态唯一入口；不触碰门面激活态）。
 
-    :param names: 被测 dynamics 求解器注册名列表（arm.get_dyn_solvers()，cfg 已加载成员）。
-    :param states: 检查 ①④ 状态组 [(标签, q, dq, ddq), ...]。
-    :param poses: 检查 ⑤⑥ 位形组 [(标签, q, 说明), ...]。
-    :return: {注册名: {"mass", "edge", "exc", "rnea", "static", "gravity"}}（键序 = names 顺序）。
+    求解全部直连 inst.idyn / mass_matrix / coriolis / gravity（基类签名第一参 arm），
+    不切门面激活；异常路径（门面维度校验，与成员无关）与切换冒烟由调用方另行执行。
+
+    :param arm: 离线 JoyArm 对象。
+    :param insts: {注册名: 实例}（适用成员，enumerate_members 产物）。
+    :param states: 检查 ②⑤ 状态组 [(标签, q, dq, ddq), ...]。
+    :param poses: 检查 ⑥⑦ 位形组 [(标签, q, 说明), ...]。
+    :return: {注册名: {"mass", "edge", "rnea", "static", "gravity"}}（键序 = insts 顺序）。
     """
-    edges, n_edge = edge_states(arm)                     # 检查 ② 状态组（与成员无关，构造一次）
-    origin = arm.get_activated_dyn_solver()              # 进入时的激活项（cfg 激活项），检查后恢复
-    results = {}                                         # {注册名: 六项结果}
-    try:
-        for name in names:
-            activate_solver(arm, name)                   # 切激活：其后门面调用全部分发到 name
-            results[name] = {"mass": check_mass_matrix(arm, states), "edge": check_edge(arm, edges, n_edge),
-                             "exc": check_exceptions(arm), "rnea": check_rnea(arm, states),
-                             "static": check_static(arm, poses), "gravity": gravity_compare(arm, poses)}
-    finally:
-        arm.set_dyn_solver(origin)                       # 恢复激活项：测试不改变 arm 的激活状态
+    edges, n_edge = edge_states(arm)                     # 检查 ③ 状态组（与成员无关，构造一次）
+    results = {}                                         # {注册名: 五项结果}
+    for name, inst in insts.items():
+        results[name] = {"mass": check_mass_matrix(arm, inst, states),
+                         "edge": check_edge(arm, inst, edges, n_edge),
+                         "rnea": check_rnea(arm, inst, states),
+                         "static": check_static(arm, inst, poses),
+                         "gravity": gravity_compare(arm, inst, poses)}
     return results
 
 
@@ -347,12 +453,29 @@ def edge_cells(e: dict) -> list:
             *(f"{e['finite'][tag]}/{e['n']}" for tag in EDGE_OUTPUTS)]
 
 
-def conclusion_rows(results: dict) -> list:
-    """汇总分析结论（逐成员七行）：[(求解器, 检查项, 关键数值, 结论文字, 是否通过 | None=观察项), ...]。"""
+def conclusion_rows(results: dict, info: dict, exc: dict, smoke: dict) -> list:
+    """汇总分析结论：二分行 + 逐适用成员六行 + 门面域级行。
+
+    行序：不适用成员二分行（已配置 = 断言失败 / 未配置 = 观察项）→ 逐适用成员
+    （质量对称 / 质量正定 / 边界鲁棒 / RNEA 分解 / 静力特例 / 重力位形观察项）→
+    门面维度校验（与成员无关，域级一行）→ 门面切换冒烟（逐 cfg 成员一行）。
+
+    :param results: run_all_checks 结果（键 = 适用成员名）。
+    :param info: enumerate_members 的成员信息（二分行来源）。
+    :param exc: check_exceptions 结果（门面维度校验，域级）。
+    :param smoke: check_facade_smoke 结果（键 = cfg 已加载成员名）。
+    :return: [(求解器, 检查项, 关键数值, 结论文字, 是否通过 | None=观察项), ...]。
+    """
     rows = []                                            # 结论行收集器
+    for name, m in info.items():
+        if not m["applies"]:                             # 二分行：不适用成员（其余检查未跑）
+            if m["configured"]:                          # 已配置即承诺适用：断言失败
+                rows.append((name, "构造与适用性探测", m["reason"], "未通过（已配置进 yaml）", False))
+            else:                                        # 未配置：本型号不适用，观察不计断言
+                rows.append((name, "构造与适用性探测", m["reason"], "观察项（本型号不适用）", None))
     for name, res in results.items():
-        m, e, x = res["mass"], res["edge"], res["exc"]   # 局部别名：检查 ①②③
-        r, s, g = res["rnea"], res["static"], res["gravity"]  # 局部别名：检查 ④⑤⑥
+        m, e = res["mass"], res["edge"]                  # 局部别名：检查 ②③
+        r, s, g = res["rnea"], res["static"], res["gravity"]  # 局部别名：检查 ⑤⑥⑦
         peaks = " / ".join(f"{row['label']}: {row['peak']:.2f}" for row in g["rows"]) + " (N·m)"
         rows += [
             (name, "质量矩阵对称性", f"{m['n_sym']}/{m['n']} 组，最差 max|M−Mᵀ| = {m['max_asym']:.2e}",
@@ -361,14 +484,19 @@ def conclusion_rows(results: dict) -> list:
              verdict(m["pass_pd"]), m["pass_pd"]),
             (name, "边界+随机鲁棒性", f"{e['n_ok']}/{e['n']} 组四项输出全有限"
              f"（边界 {e['n_edge']} + 随机 {e['n_rand']}）", verdict(e["pass"]), e["pass"]),
-            (name, "异常路径（维度错误）", f"{x['n_ok']}/{x['n']} 例抛 ValueError 且消息片段齐全",
-             verdict(x["pass"]), x["pass"]),
             (name, "RNEA 分解一致性", f"{r['n_ok']}/{r['n']} 组，max|Δτ| = {r['max_err']:.2e} N·m"
              f"（相对 {r['max_rel']:.2e}）", verdict(r["pass"]), r["pass"]),
             (name, "静力特例 idyn==G", f"{s['n_ok']}/{s['n']} 位形，max|idyn(q,0,0) − G| = "
              f"{s['max_err']:.2e} N·m", verdict(s["pass"]), s["pass"]),
             (name, "重力位形对比", peaks, "观察项", None),
         ]
+    rows.append(("门面", "异常路径（维度错误）",
+                 f"{exc['n_ok']}/{exc['n']} 例抛 ValueError 且消息片段齐全",
+                 verdict(exc["pass"]), exc["pass"]))
+    for name, sm in smoke.items():                       # 门面切换冒烟（cfg 已加载成员）
+        rows.append((name, "门面切换冒烟",
+                     f"set_dyn_solver → True：{sm['ok_set']}；门面 solve_idyn 一次求解 (n,) "
+                     f"全有限：{sm['ok_finite']}", verdict(sm["ok"]), sm["ok"]))
     return rows
 
 
@@ -406,22 +534,31 @@ def member_rows(results: dict, key: str, cells) -> list:
 
 
 def run_headless(arm, model: str) -> bool:
-    """headless 主流程：①~⑧ 八节打表 + 断言统计；返回是否全部断言通过。"""
-    names = arm.get_dyn_solvers()                        # 被测成员 = cfg 已加载的全部求解器（已排序）
-    active = arm.get_activated_dyn_solver()              # cfg 激活项（域信息展示用，检查后保持不变）
+    """headless 主流程：①~⑨ 九节打表 + 断言统计；返回是否全部断言通过。"""
+    info = enumerate_members(arm, model)                 # REGISTRY 全量枚举 + 构造/探测二分
+    insts = {n: m["inst"] for n, m in info.items() if m["applies"]}  # 适用成员实例表
+    active = arm.get_activated_dyn_solver()              # cfg 激活项（域信息展示用，全程不变）
     n = arm.n_arm                                        # 关节数
     t0 = time.perf_counter()                             # 计时起点
-    states = random_states(arm)                          # 检查 ①④ 状态组
-    results = run_all_checks(arm, names, states, fixed_poses(arm))
-    e0 = results[names[0]]["edge"]                       # 检查 ② 规模信息与成员无关，取首成员
+    states = random_states(arm)                          # 检查 ②⑤ 状态组
+    results = run_all_checks(arm, insts, states, fixed_poses(arm))  # 逐适用成员五项（直连）
+    exc = check_exceptions(arm)                          # 检查 ④：门面维度校验（域级一次）
+    smoke = check_facade_smoke(arm, verbose=False)       # 检查 ⑧：门面切换冒烟（⑧ 节打印）
+    e0 = next(iter(results.values()), {}).get("edge")    # 检查 ③ 规模信息（无适用成员时 None）
 
     print(SEP)
-    print(f"① 模型与 dynamics 域求解器（型号 {model}，离线创建，不连接硬件）")
+    print(f"① 模型与 dynamics 域成员（型号 {model}，离线创建，不连接硬件）")
     print(f"   关节数 n_arm = {n}；关节名（顺序 = q 向量顺序）：{arm.get_joint_names_arm('all')}")
-    print(f"   被测成员（arm.get_dyn_solvers()，cfg 已加载，共 {len(names)} 个）：{names}；cfg 激活项：{active}")
-    print("   取法：逐个 set_dyn_solver 切激活后经数学门面调用，每个成员执行全部检查，结果表按成员分行。")
-    print("   数学门面 → DynamicsSolver 基类接口：solve_idyn→idyn、get_mass_matrix→mass_matrix、")
-    print("   get_coriolis→coriolis、get_gravity→gravity（门面把调用转发给激活的求解器）")
+    print(f"   被测成员 = REGISTRY 全量（共 {len(info)} 个，新注册成员自动纳入）：{list(info)}；"
+          f"cfg 激活项：{active}")
+    for name, m in info.items():                         # 逐成员构造来源与适用性结论
+        tag = "适用" if m["applies"] else (
+            "断言失败（已配置）" if m["configured"] else "本型号不适用（观察项）")
+        extra = "" if m["applies"] else f"；{m['reason']}"
+        print(f"   [{name}] {m['src']} → {tag}{extra}")
+    print(f"   适用成员（②③⑤⑥⑦ 直连基类接口求解）：{list(insts) or '（无——五项检查无对象）'}")
+    print("   取法：逐个直连 DynamicsSolver 基类接口 idyn / mass_matrix / coriolis / gravity")
+    print("   （第一参 arm，不切门面激活态）；门面维度校验与转发链路属门面行为，由 ④⑧ 覆盖。")
     print(f"   随机种子：位形 {SEED_RAND_Q} / dq·ddq {SEED_RAND_DQ} / rand 位形 {SEED_RAND_POSE} / "
           f"边界鲁棒 {SEED_EDGE}（结果可复现）")
 
@@ -433,60 +570,59 @@ def run_headless(arm, model: str) -> bool:
                 member_rows(results, "mass", lambda x: [x["label"], f"{x['asym']:.2e}", f"{x['lam_min']:.3e}",
                                                         f"{x['lam_max']:.3e}", mark(x["sym_ok"]), mark(x["pd_ok"])]))
     print(SUB)
-    for name in names:
-        m = results[name]["mass"]                        # 本成员检查 ① 结果
+    for name in results:
+        m = results[name]["mass"]                        # 本成员检查 ② 结果
         print(f"小结 [{name}]：{m['n_sym']}/{m['n']} 组对称（最差 {m['max_asym']:.2e}）；"
               f"{m['n_pd']}/{m['n']} 组正定（最小 λ_min = {m['min_eig']:.3e}）")
 
     print(SEP)
-    print("③ 【边界鲁棒】限位边界 + 随机状态下，M / C·dq / G / idyn 四项门面输出须全部为有限值（无 NaN/inf）")
+    print("③ 【边界鲁棒】限位边界 + 随机状态下，M / C·dq / G / idyn 四项直连输出须全部为有限值（无 NaN/inf）")
     print(SUB)
-    print(f"   边界位形 {e0['n_edge']} 组：每个关节分别取软下限/软上限（其余关节 0）+ 全上限 + 全下限；")
-    print(f"   随机位形 {e0['n_rand']} 组：硬限位内均匀采样（种子 {SEED_EDGE}）；各组另配 "
-          f"dq ~ U(−{DQ_RANGE:g}, {DQ_RANGE:g}) rad/s、ddq ~ U(−{DDQ_RANGE:g}, {DDQ_RANGE:g}) rad/s²。")
+    if e0 is not None:
+        print(f"   边界位形 {e0['n_edge']} 组：每个关节分别取软下限/软上限（其余关节 0）+ 全上限 + 全下限；")
+        print(f"   随机位形 {e0['n_rand']} 组：硬限位内均匀采样（种子 {SEED_EDGE}）；各组另配 "
+              f"dq ~ U(−{DQ_RANGE:g}, {DQ_RANGE:g}) rad/s、ddq ~ U(−{DDQ_RANGE:g}, {DDQ_RANGE:g}) rad/s²。")
     print(SUB)
     print_table(["求解器", "状态组数", *(f"{tag} 全有限" for tag in EDGE_OUTPUTS), "判定"],
-                [[name, *edge_cells(results[name]["edge"]), mark(results[name]["edge"]["pass"])] for name in names])
+                [[name, *edge_cells(res["edge"]), mark(res["edge"]["pass"])] for name, res in results.items()])
     print(SUB)
-    for name in names:
-        e = results[name]["edge"]                        # 本成员检查 ② 结果
+    for name, res in results.items():
+        e = res["edge"]                                  # 本成员检查 ③ 结果
         tail = "" if e["pass"] else f"；首批非有限状态：{e['bad'][:N_BAD_SHOW]}"
         print(f"小结 [{name}]：{e['n_ok']}/{e['n']} 组四项输出全有限{tail}")
 
     print(SEP)
-    print("④ 【异常路径】维度错误（n−1 维向量）经门面须抛 ValueError，并核对消息片段")
+    print("④ 【异常路径】维度错误（n−1 维向量）经门面须抛 ValueError，并核对消息片段（与成员无关，域级一次）")
     print(SUB)
-    print("   断言用例：get_mass_matrix 的 q、solve_idyn 的 q/dq/ddq（门面先校验再分发，与所切求解器无关），")
+    print("   断言用例：get_mass_matrix 的 q、solve_idyn 的 q/dq/ddq（门面先校验再分发，不触达求解器），")
     print(f"   消息须含「<方法名>：<向量名> 维度 {n - 1}」与「期望 {n}」两个片段；")
-    print("   观察用例：get_coriolis / get_gravity 门面不校验维度，异常由求解器实现决定，如实记录、不计断言。")
-    print("   本域门面无 frame 参数，「未知 frame」用例不适用。")
+    print("   观察用例：get_coriolis / get_gravity 门面不校验维度，异常由当前 cfg 激活成员的实现决定，")
+    print("   如实记录、不计断言。本域门面无 frame 参数，「未知 frame」用例不适用。")
     print(SUB)
-    print_table(["求解器", "用例", "判定", "实测"],
-                member_rows(results, "exc", lambda x: [x["label"], x["mark"], x["detail"]]))
+    print_table(["用例", "判定", "实测"],
+                [[x["label"], x["mark"], x["detail"]] for x in exc["rows"]])
     print(SUB)
-    for name in names:
-        x = results[name]["exc"]                         # 本成员检查 ③ 结果
-        print(f"小结 [{name}]：{x['n_ok']}/{x['n']} 例断言用例抛 ValueError 且消息片段齐全")
+    print(f"小结：{exc['n_ok']}/{exc['n']} 例断言用例抛 ValueError 且消息片段齐全")
 
     print(SEP)
-    print("⑤ 【交叉对比】RNEA 分解一致性：solve_idyn(q,dq,ddq) 对比 M(q)·ddq + C(q,dq)·dq + G(q)")
+    print("⑤ 【交叉对比】RNEA 分解一致性：idyn(q,dq,ddq) 对比 M(q)·ddq + C(q,dq)·dq + G(q)")
     print(SUB)
-    print(f"   采样：同 ② 位形，dq ~ U(−{DQ_RANGE:g}, {DQ_RANGE:g}) rad/s、ddq ~ U(−{DDQ_RANGE:g}, "
+    print(f"   采样：同 ③ 位形，dq ~ U(−{DQ_RANGE:g}, {DQ_RANGE:g}) rad/s、ddq ~ U(−{DDQ_RANGE:g}, "
           f"{DDQ_RANGE:g}) rad/s²")
-    print("   口径：get_coriolis 返回科氏/向心力矩向量 C(q,dq)·dq（形状 (n,)），而非 C 矩阵本身，")
+    print("   口径：coriolis 返回科氏/向心力矩向量 C(q,dq)·dq（形状 (n,)），而非 C 矩阵本身，")
     print("   故分项和直接三项相加。")
     print(SUB)
     print_table(["求解器", "位形", "max|τ_RNEA| (N·m)", "max|τ_分项和| (N·m)", "max|Δτ| (N·m)", "相对误差", "判定"],
                 member_rows(results, "rnea", lambda x: [x["label"], f"{x['tau_max']:.3f}", f"{x['sum_max']:.3f}",
                                                         f"{x['err']:.2e}", f"{x['rel']:.2e}", mark(x["ok"])]))
     print(SUB)
-    for name in names:
-        r = results[name]["rnea"]                        # 本成员检查 ④ 结果
+    for name, res in results.items():
+        r = res["rnea"]                                  # 本成员检查 ⑤ 结果
         print(f"小结 [{name}]：{r['n_ok']}/{r['n']} 组在容差 {RNEA_TOL:.0e} N·m 内一致"
               f"（最大绝对误差 {r['max_err']:.2e} N·m，最大相对误差 {r['max_rel']:.2e}）")
 
     print(SEP)
-    print("⑥ 【交叉对比】静力特例：dq = ddq = 0 时，solve_idyn(q, 0, 0) 应等于 get_gravity(q)")
+    print("⑥ 【交叉对比】静力特例：dq = ddq = 0 时，idyn(q, 0, 0) 应等于 gravity(q)")
     print(SUB)
     print("   重力符号口径：G = +∂U/∂q（U 为重力势能）——运动方程 τ = M·ddq + C·dq + G 中，")
     print("   G 是静态悬停时电机为抵消重力必须输出的补偿力矩（dq=ddq=0 ⇒ τ = G）。")
@@ -494,8 +630,8 @@ def run_headless(arm, model: str) -> bool:
     print_table(["求解器", "位形", "max|idyn(q,0,0) − G(q)| (N·m)", "判定"],
                 member_rows(results, "static", lambda x: [x["label"], f"{x['err']:.2e}", mark(x["ok"])]))
     print(SUB)
-    for name in names:
-        s = results[name]["static"]                      # 本成员检查 ⑤ 结果
+    for name, res in results.items():
+        s = res["static"]                                # 本成员检查 ⑥ 结果
         print(f"小结 [{name}]：{s['n_ok']}/{s['n']} 个位形在容差 {STATIC_TOL:.0e} N·m 内 idyn == G"
               f"（最大误差 {s['max_err']:.2e} N·m）")
 
@@ -509,15 +645,24 @@ def run_headless(arm, model: str) -> bool:
     print("观察：不同位形连杆伸展方向不同，重力对各关节的负载差异显著——重力补偿前馈")
     print("      是真机控制中力矩的主要来源之一（对应本表 G(q)）。")
 
-    rows = conclusion_rows(results)                      # 结论表数据（逐成员）
-    k, total = assertion_stats(rows)                     # 断言统计
     print(SEP)
-    print("⑧ 分析结论")
+    print("⑧ 门面切换冒烟：cfg 已加载成员逐个 set_dyn_solver → True，门面 solve_idyn 一次求解 (n,) 全有限")
+    print(SUB)
+    for name, sm in smoke.items():
+        print(f"   [{name}] set_dyn_solver → True：{sm['ok_set']}；门面 solve_idyn 一次求解全有限："
+              f"{sm['ok_finite']} → {verdict(sm['ok'])}")
+
+    rows = conclusion_rows(results, info, exc, smoke)    # 结论表数据（含观察项）
+    k, total = assertion_stats(rows)                     # 断言统计（观察项不计）
+    n_obs = len(rows) - total                            # 观察项数
+    print(SEP)
+    print("⑨ 分析结论")
     print(SUB)
     print_table(["求解器", "检查项", "关键数值", "结论"],
                 [[name, item, value, text] for name, item, value, text, _ok in rows])
     print(SUB)
-    print(f"断言统计：{k}/{total} 项通过（{len(names)} 个成员 × 每成员 {total // len(names)} 项，"
+    obs_note = f"，另有观察项 {n_obs} 项不计断言" if n_obs else ""
+    print(f"断言统计：{k}/{total} 项通过（适用成员 {len(results)} 个{obs_note}，"
           f"用时 {time.perf_counter() - t0:.2f} s）")
     print(SEP)
     return k == total
@@ -569,9 +714,11 @@ if not HEADLESS:
             :param model: 型号名。
             """
             super().__init__()
-            self._arm = arm                              # 离线 JoyArm 对象（全部求解经其门面）
+            self._arm = arm                              # 离线 JoyArm 对象（模型属性 + 冒烟经其门面）
             self._model = model                          # 型号名（窗口标题）
-            self._names = arm.get_dyn_solvers()          # 被测成员 = cfg 已加载的全部求解器（已排序）
+            self._info = enumerate_members(arm, model)   # REGISTRY 全量枚举 + 构造/探测二分
+            self._insts = {n: m["inst"] for n, m in self._info.items() if m["applies"]}  # 适用实例
+            self._names = list(self._insts)              # 适用成员名（表格分块用）
             n = arm.n_arm                                # 关节数
             self._q_in, self._dq_in, self._ddq_in = np.zeros(n), np.zeros(n), np.zeros(n)  # 当前生效输入
             self._n_state = N_RAND + 1                   # 表 1/3 每成员数据行：随机组 + 输入行
@@ -580,7 +727,7 @@ if not HEADLESS:
             self.resize(1500, 920)
             print(SEP)
             print(f"dynamics 动力学交互测试：型号 {model}（离线，无需硬件）")
-            print(f"   n_arm={n}，被测成员（arm.get_dyn_solvers()，逐个切激活经门面调用）：{self._names}，"
+            print(f"   n_arm={n}，REGISTRY 全量：{list(self._info)}；适用成员（直连基类接口）：{self._names}，"
                   f"cfg 激活项：{arm.get_activated_dyn_solver()}")
             self._build_ui()
             self._recompute_all(verbose=True)
@@ -595,15 +742,15 @@ if not HEADLESS:
             rv = QVBoxLayout(right)                      # 自上而下：输入 / 表 1 / 表 2 / 表 3 / 表 4
             n_mem = len(self._names)                     # 成员数（表 1/3/4 按成员分块，表 2 每成员一行）
             rv.addWidget(self._build_input_group())
-            self.mass_table = self._make_table(rv, "M 特征表（检查 ①：对称 + 正定）", self.MASS_HEADERS,
+            self.mass_table = self._make_table(rv, "M 特征表（检查 ②：对称 + 正定）", self.MASS_HEADERS,
                                                n_mem * (self._n_state + 1), block=self._n_state + 1, n_fit=2)
-            self.edge_table = self._make_table(rv, "鲁棒性与异常路径表（检查 ②：边界+随机状态输出全有限；"
-                                               "检查 ③：维度错误抛 ValueError，详情见悬浮提示）",
+            self.edge_table = self._make_table(rv, "鲁棒性与异常路径表（检查 ③：边界+随机状态输出全有限；"
+                                               "检查 ④：维度错误抛 ValueError，详情见悬浮提示）",
                                                self.EDGE_HEADERS, n_mem)
-            self.rnea_table = self._make_table(rv, "RNEA 分解表（检查 ④：idyn vs M·ddq + C·dq + G）",
+            self.rnea_table = self._make_table(rv, "RNEA 分解表（检查 ⑤：idyn vs M·ddq + C·dq + G）",
                                                self.RNEA_HEADERS, n_mem * (self._n_state + 1),
                                                block=self._n_state + 1, n_fit=2)
-            self.grav_table = self._make_table(rv, "G 对比表（检查 ⑤ 静力特例 + ⑥ 位形对比）", self.GRAV_HEADERS,
+            self.grav_table = self._make_table(rv, "G 对比表（检查 ⑥ 静力特例 + ⑦ 位形对比）", self.GRAV_HEADERS,
                                                n_mem * (self._n_pose + 1), block=self._n_pose + 1, n_fit=2)
             rv.addStretch(1)                             # 表高贴合内容，余量留底部
             scroll = QScrollArea()                       # 总高超窗时整栏滚动
@@ -682,19 +829,28 @@ if not HEADLESS:
             t0 = time.perf_counter()                     # 计时起点
             states = random_states(self._arm) + [("输入", self._q_in, self._dq_in, self._ddq_in)]
             poses = fixed_poses(self._arm) + [("输入", self._q_in, "界面输入 q")]
-            results = run_all_checks(self._arm, self._names, states, poses)
+            results = run_all_checks(self._arm, self._insts, states, poses)  # 逐适用成员（直连）
+            exc = check_exceptions(self._arm)            # 门面维度校验（与成员无关，域级一次）
+            smoke = check_facade_smoke(self._arm, verbose=False)  # 门面切换冒烟
             self._fill_mass(results)
-            self._fill_edge(results)
+            self._fill_edge(results, exc)
             self._fill_rnea(results)
             self._fill_grav(results)
-            rows = conclusion_rows(results)              # 与 headless ⑧ 同源
+            rows = conclusion_rows(results, self._info, exc, smoke)  # 与 headless ⑨ 同源
             k, n = assertion_stats(rows)
-            briefs = {name: [] for name in self._names}  # {求解器: [「检查项 结论」, ...]}（仅断言项）
+            briefs = {name: [] for name in self._info}   # {求解器: [「检查项 结论」, ...]}（仅断言项）
+            facade_items = []                            # 域级行（门面维度校验 / 切换冒烟）
             for name, item, _value, text, ok in rows:
-                if ok is not None:
+                if ok is None:
+                    continue                             # 观察项不进断言摘要
+                if name in briefs:
                     briefs[name].append(f"{item} {text}")
-            self.stat_label.setText(f"断言统计：{k}/{n} 项通过（"
-                                    + "；".join(f"{name}：{'、'.join(v)}" for name, v in briefs.items()) + "）")
+                else:
+                    facade_items.append(f"{item} {text}")
+            parts = [*(f"{name}：{'、'.join(v)}" for name, v in briefs.items() if v)]
+            if facade_items:
+                parts.append("门面：" + "、".join(facade_items))
+            self.stat_label.setText(f"断言统计：{k}/{n} 项通过（" + "；".join(parts) + "）")
             self.stat_label.setStyleSheet("" if k == n else "color: #dc2626;")
             if verbose:
                 for name, item, value, text, _ok in rows:
@@ -705,7 +861,7 @@ if not HEADLESS:
         def _fill_mass(self, results: dict) -> None:
             """填 M 特征表：按成员分块，块内逐组数据行 + 汇总行。"""
             for b, (name, res) in enumerate(results.items()):
-                m = res["mass"]                          # 本成员检查 ① 结果
+                m = res["mass"]                          # 本成员检查 ② 结果
                 base = b * (m["n"] + 1)                  # 本成员块首行号
                 for r, x in enumerate(m["rows"]):
                     self._set_row(self.mass_table, base + r,
@@ -716,23 +872,27 @@ if not HEADLESS:
                                f"最小 {m['min_eig']:.3e}", "—", f"{m['n_sym']}/{m['n']} {verdict(m['pass_sym'])}",
                                f"{m['n_pd']}/{m['n']} {verdict(m['pass_pd'])}"])
 
-        def _fill_edge(self, results: dict) -> None:
-            """填鲁棒性与异常路径表：每成员一行；非有限状态标签与异常路径逐用例实测进悬浮提示。"""
+        def _fill_edge(self, results: dict, exc: dict) -> None:
+            """填鲁棒性与异常路径表：每成员一行；异常路径列为门面域级结果（与成员无关）。
+
+            非有限状态标签与异常路径逐用例实测进悬浮提示。
+            """
             c_exc = len(self.EDGE_HEADERS) - 1           # 异常路径列号（末列；其前一列为鲁棒性判定）
+            exc_cell = f"{exc['n_ok']}/{exc['n']} {verdict(exc['pass'])}"  # 门面维度校验（域级）
+            exc_tip = "\n".join(f"{case['mark']} {case['label']} → {case['detail']}" for case in exc["rows"])
             for r, (name, res) in enumerate(results.items()):
-                e, x = res["edge"], res["exc"]           # 本成员检查 ②③ 结果
+                e = res["edge"]                          # 本成员检查 ③ 结果
                 self._set_row(self.edge_table, r, [name, *edge_cells(e), f"{e['n_ok']}/{e['n']} {verdict(e['pass'])}",
-                                                   f"{x['n_ok']}/{x['n']} {verdict(x['pass'])}"])
+                                                   exc_cell])
                 if e["bad"]:                             # 未通过时提示首批非有限状态
                     self.edge_table.item(r, c_exc - 1).setToolTip(
                         "首批非有限状态：" + "、".join(e["bad"][:N_BAD_SHOW]))
-                self.edge_table.item(r, c_exc).setToolTip(
-                    "\n".join(f"{case['mark']} {case['label']} → {case['detail']}" for case in x["rows"]))
+                self.edge_table.item(r, c_exc).setToolTip(exc_tip)  # 逐用例实测进悬浮提示
 
         def _fill_rnea(self, results: dict) -> None:
             """填 RNEA 分解表：按成员分块，块内逐组数据行 + 汇总行。"""
             for b, (name, res) in enumerate(results.items()):
-                rr = res["rnea"]                         # 本成员检查 ④ 结果
+                rr = res["rnea"]                         # 本成员检查 ⑤ 结果
                 base = b * (rr["n"] + 1)                 # 本成员块首行号
                 for r, x in enumerate(rr["rows"]):
                     self._set_row(self.rnea_table, base + r,
@@ -745,7 +905,7 @@ if not HEADLESS:
         def _fill_grav(self, results: dict) -> None:
             """填 G 对比表：按成员分块，块内逐位形 G 向量 + 静力差，块末行汇总静力特例结论。"""
             for b, (name, res) in enumerate(results.items()):
-                g, s = res["gravity"], res["static"]     # 本成员检查 ⑥⑤ 结果
+                g, s = res["gravity"], res["static"]     # 本成员检查 ⑦⑥ 结果
                 base = b * (s["n"] + 1)                  # 本成员块首行号
                 for r, (x, st) in enumerate(zip(g["rows"], s["rows"])):
                     self._set_row(self.grav_table, base + r,

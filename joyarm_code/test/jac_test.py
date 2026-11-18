@@ -3,29 +3,43 @@
 雅可比交互测试分析（GUI / --headless 双形态）
 ==============================================================================
 【功能概要】
-    雅可比求解器域（基类 JacobianSolver → pin_jacobian_solver）的离线测试工具，
-    不连硬件即可运行，两种形态共用同一批纯计算检查函数、结论完全一致：
+    雅可比域面向基类 JacobianSolver 契约的离线通用测试，不连硬件即可运行；被测成员
+    取 REGISTRY 全量注册名（按注册名排序），未来新注册成员自动纳入，无需编辑本文件。
+    成员先过「构造 + 适用性」二分：按 yaml robotics.jacobian 条目参数优先 / 缺省无参
+    构造，并在 home 位形处探测 jac(arm, q, frame) 返回 (6,n) 有限——已配置进 yaml 的
+    成员失败记断言失败；未配置的记观察行（本型号不适用 + 原因，不计断言分母），
+    两种失败均不跑其余检查。适用成员逐个直连基类接口（第一参 arm）执行检查：
+      ① 形状契约：jac (6,n) / jac_pinv_damped (n,6)，被测实例为基类实例；
+      ② 边界+随机鲁棒性：限位边界与硬限位内随机位形上 J / J* 恒为有限值且形状不变；
+      ③ 异常路径：未知帧名（直连求解器拦截）与 q 维度错误（门面先校验）均抛 ValueError；
+      ④ 解析 vs 数值差分：中心差分参考（pin.log3 作数学库）逐组比对解析雅可比；
+      ⑤ 奇异性分析：home / zero / neutral + 2 个种子随机位形的 SVD 指标与分档；
+      ⑥ 阻尼伪逆：三档 λ 下 max|J·J*−I| 的还原 / 单调 / 理论上界三性质；
+    另设门面切换冒烟小节：cfg 已加载成员逐个 set_jac_solver → True 且门面一次求解有限。
+    两种形态共用同一批纯计算检查函数、结论完全一致：
       - GUI 形态（默认，给人看）：窗口内输入关节角 q 点「计算」，四张表联动刷新——
           J 数值表——当前 q 的 6×n 雅可比逐元素值；
-          边界与异常表——边界+随机位形的 J/J* 有限性（②）与异常路径 ValueError（③）；
-          奇异值指标表——home 与 4 个典型位形的 σ_min/σ_max/条件数/可操作度/判读；
+          边界与异常表——逐成员边界+随机有限性（②）与异常路径 ValueError（③）；
+          奇异值指标表——五个特征位形的 σ_min/σ_max/条件数/可操作度/判读；
           阻尼伪逆表——三档 λ 下 max|J·J*-I| 与理论上界对比，含汇总行。
       - --headless 形态（给 agent 看）：纯 CLI 输出 78 字符分节报告
-          （①~⑧ 大节编号 + 末节「分析结论」表 + 断言统计行），按退出码判定：
+          （①~⑨ 大节编号 + 末节「分析结论」表 + 断言统计行），按退出码判定：
           全部通过 sys.exit(0)、任一未过 sys.exit(1)。
 
 【原理简介】
     雅可比 J(q) 是基座系下的 6×n 微分映射矩阵：上 3 行把关节速度映射为末端线速度、
-    下 3 行映射为角速度，即 v_末端 = J·dq。get_jac 走 pinocchio 解析式；数值差分则对
+    下 3 行映射为角速度，即 v_末端 = J·dq。被测成员各自给出解析式；数值差分则对
     每个关节做 ±h 扰动各算一次正运动学：位置列用中心差分 (p⁺-p⁻)/(2h)，角速度列用
-    相对旋转的对数映射 log₃(R⁺R⁻ᵀ)/(2h)，两者一致即互为印证。J 的奇异值 σ 是各方向
-    的伸缩率：σ_min→0 即奇异（某方向近乎失控），条件数 σ_max/σ_min 与可操作度
-    √det(JJᵀ) 度量离奇异多远。奇异附近伪逆会放大指令，阻尼伪逆 J* = Jᵀ(JJᵀ+λ²I)⁻¹
-    用 λ 压制小 σ 方向的增益，代价是 J·J* 偏离 I，逐方向偏差恰为 λ²/(σ²+λ²)。
-    代码架构：arm.get_jac / get_jac_pinv_damped 门面转发给激活求解器；基类
-    JacobianSolver 定义抽象方法 jac、并内置通用的 jac_pinv_damped（SVD 实现）。
+    相对旋转的对数映射 log₃(R⁺R⁻ᵀ)/(2h)（pinocchio 仅作数学库，非被测求解器），
+    两者一致即互为印证。J 的奇异值 σ 是各方向的伸缩率：σ_min→0 即奇异（某方向近乎
+    失控），条件数 σ_max/σ_min 与可操作度 √det(JJᵀ) 度量离奇异多远。奇异附近伪逆会
+    放大指令，阻尼伪逆 J* = Jᵀ(JJᵀ+λ²I)⁻¹ 用 λ 压制小 σ 方向的增益，代价是 J·J*
+    偏离 I，逐方向偏差恰为 λ²/(σ²+λ²)。
+    代码架构：基类 JacobianSolver 定义抽象方法 jac、并内置通用的 jac_pinv_damped
+    （SVD 实现）；本测试对 REGISTRY 全量适用成员直连这两个接口取数（不碰激活态），
+    JoyArm 的 get_jac / get_jac_pinv_damped 门面转发链路由门面切换冒烟小节覆盖。
     鲁棒与异常口径：限位边界与硬限位内随机位形上 J/J* 须恒为有限值且形状不变（②）；
-    未知帧名由求解器拦截、q 维度错误由门面先校验，两者均须抛 ValueError（③）。
+    未知帧名由求解器拦截（直连验证）、q 维度错误由门面先校验，两者均须抛 ValueError（③）。
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
@@ -42,9 +56,10 @@
     如：uv run python test/jac_test.py rebot_arm_b601_dm --headless
 
 【预期输出】
-    GUI 形态：控制台先打印启动检查摘要与结论表，随后弹出窗口；输入关节角点「计算」，
-    四张表随之刷新。--headless 形态：控制台输出 ①~⑧ 八节报告与「分析结论」表，
-    末行打印「断言统计：k/n 项通过」；全部通过退出码 0，任一未过退出码 1。
+    GUI 形态：控制台先打印成员枚举、启动检查摘要与结论表，随后弹出窗口；输入关节角
+    点「计算」，四张表随之刷新。--headless 形态：控制台输出 ①~⑨ 九节报告与「分析
+    结论」表，末行打印「断言统计：k/n 项通过」（观察项不计分母）；全部通过退出码 0，
+    任一未过退出码 1。
 ==============================================================================
 """
 
@@ -54,14 +69,17 @@ import sys                                     # 解析命令行参数与注入�
 import time                                    # 重算耗时统计（perf_counter 计时）
 
 import numpy as np                             # 数值计算（矩阵 / SVD / 行列式）
-import pinocchio as pin                        # joyarm_core 底层运动学库：log₃ 旋转对数映射
+import pinocchio as pin                        # 数学库：数值差分参考的 log₃ 旋转对数映射
+import yaml                                    # 解析型号 yaml 的 robotics.jacobian 段（构造参数）
 
 HEADLESS = "--headless" in sys.argv            # 模块顶层预解析：headless 路径零 Qt 依赖
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # 未安装时也可直接运行
 from joyarm_core import joyArm, listArm        # JoyArm 创建入口 + 型号清单（上方 sys.path 生效）
-from joyarm_core.robotics.jacobian import REGISTRY, JacobianSolver, PinJacobianSolver  # 基类/注册表/默认实现
+from joyarm_core.robotics.jacobian import REGISTRY, JacobianSolver  # 域注册表（被测成员来源）+ 基类
 from joyarm_core.utils.limits import rand_within_limits  # 限位内随机采样（固定种子可复现）
+
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "joyarm_core" / "config"  # 型号 yaml 目录
 
 if not HEADLESS:                               # GUI 分支才导入 Qt（headless 零 Qt 依赖）
     from PySide6.QtCore import QEvent, Qt      # Qt 事件类型/常量（对齐/滚动条/延迟删除）
@@ -165,17 +183,23 @@ def singularity_metrics(J: np.ndarray) -> tuple:
 
 
 def typical_configs(arm) -> list:
-    """五个特征位形 [(名称, 说明, q), ...]：软限位内可达、含 cfg 三构型与两个极端位形。
+    """五个特征位形 [(名称, 说明, q), ...]：cfg 三构型 + 2 个种子随机位形（全型号派生）。
+
+    home / zero / neutral 均由型号派生（cfg 归位 / 全零 / 软限位中点），不硬编码任何
+    特定型号的关节角；另取软限位内 2 组随机位形（种子 SEED_DIFF_RAND，本域号段
+    2050~2052 内，与检查 ④ 共用 2050）补足奇异裕度扫描覆盖。
 
     :param arm: 离线 JoyArm 对象。
     :return: [(名称, 说明, q)]，检查 ⑤⑥ 与 GUI 奇异值/阻尼表共用同一组位形。
     """
+    rng = np.random.default_rng(SEED_DIFF_RAND)  # 固定种子：两形态与重算间位形组完全一致
+    rands = rand_within_limits(arm.joint_limits_soft_arm, size=2, rng=rng)  # 2 组随机位形
     return [
         ("home", "归位位形（cfg home_arm）", np.asarray(arm.home_arm, dtype=float)),  # cfg 归位构型
         ("zero", "全零位形（伸直边界）", np.asarray(arm.zero_arm, dtype=float)),  # 全零伸直构型
         ("neutral", "软限位中点（数值法初值）", np.asarray(arm.neutral_arm, dtype=float)),  # 数值求解默认初值
-        ("folded", "折叠位形（肘部大幅弯折）", np.array([0.0, -2.9, -2.9, 0.0, 1.3, 0.0])),  # 人为折叠
-        ("side", "侧伸位形（肩转 90°）", np.array([1.57, -1.2, -0.5, 0.0, 0.8, 0.0])),  # 人为侧伸
+        ("rand-1", "软限位内随机（种子 2050）", np.asarray(rands[0], dtype=float)),  # 种子随机位形 1
+        ("rand-2", "软限位内随机（种子 2050）", np.asarray(rands[1], dtype=float)),  # 种子随机位形 2
     ]
 
 
@@ -184,46 +208,123 @@ def singularity_class(s_min: float) -> str:
     return "良态" if s_min >= SING_GOOD else ("条件较差" if s_min >= SING_BAD else "接近奇异")  # 阈值见常量
 
 
-def facade_activate(arm, name: str) -> None:
-    """门面激活助手：set_jac_solver(name) 返回 False 时抛 RuntimeError。
+def yaml_jac_specs(model: str) -> dict:
+    """解析型号 yaml 的 robotics.jacobian 段 → {注册名: 构造参数}（已剥离选型名）。
 
-    与 fkine_test.py 的 facade_solve 同口径：注册名来自 arm.get_jac_solvers()
-    （cfg 已加载成员），切激活失败属配置错误，直接崩溃优于静默测错对象。
+    规格形态同 JoyArm._parse_domain_specs 与 robotics_check.yaml_specs：注册名字符串、
+    {name:..., **参数} 字典或二者的列表；构造只消费条目参数，选型名不传构造器。
+
+    :param model: 型号名（定位 config/<型号>.yaml）。
+    :return: {注册名: 构造参数 dict}。
     """
-    if not arm.set_jac_solver(name):
-        raise RuntimeError(f"jac_test.py - facade_activate：激活 {name!r} 失败（不在 cfg 已加载成员中）")
+    with open(CONFIG_DIR / f"{model}.yaml", encoding="utf-8") as f:
+        robotics = (yaml.safe_load(f) or {}).get("robotics") or {}  # robotics 段（缺段按空处理）
+    spec = robotics.get("jacobian")
+    items = spec if isinstance(spec, (list, tuple)) else ([spec] if spec else [])  # 单规格归一为列表
+    out = {}
+    for s in items:
+        if isinstance(s, str):                   # 纯注册名字符串：无构造参数
+            out[s] = {}
+        elif isinstance(s, dict):                # {name:..., **参数}：剥离选型名
+            out[s.get("name", "")] = {k: v for k, v in s.items() if k != "name"}
+    return out
 
 
-# ============================================================
-# 检查 ① 形状契约与基类链（纯计算，两形态共用）
-# ============================================================
-def check_shape(arm, names: list, frame: str, verbose: bool = True) -> dict:
-    """形状契约：jac (6,n) / jac_pinv_damped (n,6)；注册类为 JacobianSolver 子类。
+def enumerate_members(arm, model: str, frame: str, verbose: bool = True) -> dict:
+    """REGISTRY 全量成员枚举 + 二分：构造（yaml 参数优先）→ home 位形适用性探测。
+
+    二分口径：已配置进 yaml 的成员构造抛错或探测不符记断言失败（配置即承诺适用于
+    本型号）；未配置的记观察行（本型号不适用 + 原因，不计断言分母），两种失败均
+    不跑其余检查。探测 = home 位形处直连 jac(arm, q, frame) 返回 (6,n) 且全有限。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表（逐个切激活后经门面求解）。
+    :param model: 型号名（定位型号 yaml）。
+    :param frame: 末端帧名（探测用）。
+    :param verbose: True 时逐成员打印构造来源与探测结论。
+    :return: {注册名: {"cls": 注册类, "configured": 是否配置进 yaml, "applies": 是否适用,
+             "inst": 实例（不适用时为 None）, "src": 构造来源, "reason": 失败原因}}。
+    """
+    specs = yaml_jac_specs(model)                # yaml 构造参数表
+    q0 = np.asarray(arm.home_arm, dtype=float)   # 种子位形（cfg home，确定可复现）
+    n = arm.n_arm                                # 关节数（探测形状判据用）
+    out = {}
+    for name, cls in sorted(REGISTRY.items()):   # 全量成员，注册名排序稳定
+        configured = name in specs               # 是否配置进型号 yaml
+        how = "yaml robotics.jacobian 条目参数" if configured else "缺省无参（未配置于 yaml）"
+        entry = {"cls": cls, "configured": configured, "applies": False,
+                 "inst": None, "src": how, "reason": ""}
+        try:
+            inst = cls(**specs.get(name, {}))    # 已配置传其参数，未配置等价无参构造
+            J = inst.jac(arm, q0, frame)         # 适用性探测（直连基类接口）
+            if np.asarray(J).shape != (6, n) or not bool(np.all(np.isfinite(np.asarray(J)))):
+                raise ValueError(f"探测返回 {np.asarray(J).shape} 非 (6,{n}) 或含非有限值")
+            entry.update(applies=True, inst=inst)  # 适用：记录实例供 ①~⑥ 直连取数
+        except Exception as e:                   # 构造或探测失败：按二分口径记原因
+            entry["reason"] = f"{type(e).__name__}：{brief(e)}"
+        out[name] = entry
+        if verbose:
+            tag = "适用" if entry["applies"] else (
+                "断言失败（已配置）" if configured else "本型号不适用（观察项）")
+            extra = "" if entry["applies"] else f"：{entry['reason']}"
+            print(f"      [{name}] {how} → {tag}{extra}")
+    return out
+
+
+def check_facade_smoke(arm, frame: str, verbose: bool = True) -> dict:
+    """门面切换冒烟：cfg 已加载成员逐个 set_jac_solver → True，门面 get_jac 一次求解有限。
+
+    成员名动态来自 arm.get_jac_solvers()（cfg 已加载成员，无注册名字面量）；结束后
+    恢复进入时的激活项，测试不改变 arm 的激活状态。
+
+    :param arm: 离线 JoyArm 对象。
     :param frame: 末端帧名。
-    :param verbose: True 时打印门面与实现类信息（启动一次），False 静默（重算）。
+    :param verbose: True 时逐成员打印（启动一次），False 静默（重算）。
+    :return: {名称: {"ok_set": 切换返回 True, "ok_finite": 求解 (6,n) 全有限, "ok": 两者均过}}。
+    """
+    q0 = np.asarray(arm.home_arm, dtype=float)   # 冒烟位形（home，确定可复现）
+    origin = arm.get_activated_jac_solver()      # 进入时的激活项（cfg 激活项，结束恢复）
+    out = {}
+    try:
+        for name in arm.get_jac_solvers():       # cfg 已加载成员（动态枚举）
+            ok_set = arm.set_jac_solver(name) is True  # 热切换激活须返回 True
+            J = arm.get_jac(q0, frame)           # 门面一次求解（转发到该激活成员）
+            ok_finite = J.shape == (6, arm.n_arm) and bool(np.all(np.isfinite(J)))
+            out[name] = {"ok_set": ok_set, "ok_finite": ok_finite, "ok": ok_set and ok_finite}
+            if verbose:
+                print(f"      [{name}] set_jac_solver → True：{ok_set}；门面 get_jac {J.shape} "
+                      f"全有限：{ok_finite} → {'通过' if out[name]['ok'] else '未通过'}")
+    finally:
+        arm.set_jac_solver(origin)               # 恢复激活项：测试不改变 arm 状态
+    return out
+
+
+# ============================================================
+# 检查 ① 形状契约与基类链（纯计算，两形态共用；直连基类接口）
+# ============================================================
+def check_shape(arm, insts: dict, frame: str, verbose: bool = True) -> dict:
+    """形状契约：jac (6,n) / jac_pinv_damped (n,6)；被测实例为 JacobianSolver 实例。
+
+    :param arm: 离线 JoyArm 对象。
+    :param insts: {注册名: 实例}（适用成员，逐个直连基类接口求解）。
+    :param frame: 末端帧名。
+    :param verbose: True 时逐成员打印（启动一次），False 静默（重算）。
     :return: {名称: {"ok": 是否通过, "J_shape": J 形状, "Js_shape": J* 形状,
-             "is_sub": 基类子类布尔, "multi": 是否多实现}}。
+             "is_base": 实例为基类实例布尔}}。
     """
     q0 = np.asarray(arm.home_arm, dtype=float)  # home 位形（形状与位形无关，取稳定参考）
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩，见 facade_activate）
-        J0 = arm.get_jac(q0, frame)             # 门面 get_jac → 激活求解器 .jac(解析式)
-        J0s = arm.get_jac_pinv_damped(q0, frame)  # 门面 → 基类通用 SVD 阻尼伪逆（λ 缺省 1e-3）
+    for name, inst in insts.items():
+        J0 = inst.jac(arm, q0, frame)           # 直连基类接口：解析雅可比
+        J0s = inst.jac_pinv_damped(arm, q0, frame)  # 直连基类通用 SVD 阻尼伪逆（λ 缺省 1e-3）
         ok = J0.shape == (6, arm.n_arm) and J0s.shape == (arm.n_arm, 6)  # 契约：J (6,n)、J* (n,6)
-        is_sub = issubclass(REGISTRY[name], JacobianSolver)  # 注册类为基类子类（门面激活即其实例）
+        is_base = isinstance(inst, JacobianSolver)  # 被测成员实例自身做基类链核验
         out[name] = {"ok": ok, "J_shape": tuple(J0.shape), "Js_shape": tuple(J0s.shape),
-                     "is_sub": is_sub, "multi": len(names) > 1}
+                     "is_base": is_base}
         if verbose:
-            print(f"      [{name}] J {J0.shape}、J* {J0s.shape}、注册类为 JacobianSolver "
-                  f"子类：{is_sub} → {'满足' if ok else '不满足'}")
+            print(f"      [{name}] J {J0.shape}、J* {J0s.shape}、实例为 JacobianSolver "
+                  f"实例：{is_base} → {'满足' if ok else '不满足'}")
     if verbose:
-        print(f"      基类链：PinJacobianSolver 是 JacobianSolver 子类："
-              f"{isinstance(PinJacobianSolver(), JacobianSolver)}"
-              f"（基类定义抽象方法 jac、内置通用 jac_pinv_damped，门面 get_jac* 转发到激活实例）")
+        print("      基类 JacobianSolver：定义抽象方法 jac、内置通用 jac_pinv_damped（SVD 实现）")
     return out
 
 
@@ -251,31 +352,30 @@ def edge_configs(arm) -> list:
     return qs
 
 
-def check_edge_robust(arm, names: list, frame: str, verbose: bool = True) -> dict:
+def check_edge_robust(arm, insts: dict, frame: str, verbose: bool = True) -> dict:
     """边界+随机鲁棒性：限位边界与硬限位内随机位形上，J 与 J* 恒为有限值且形状不变。
 
-    判据（逐位形经门面求解，两项各自计数）：
-      - get_jac 输出形状 (6,n) 且元素全部有限；
-      - get_jac_pinv_damped（λ 缺省 1e-3）输出形状 (n,6) 且元素全部有限。
+    判据（逐位形直连求解，两项各自计数）：
+      - jac(arm, q, frame) 输出形状 (6,n) 且元素全部有限；
+      - jac_pinv_damped(arm, q, frame)（λ 缺省 1e-3）输出形状 (n,6) 且元素全部有限。
     位形组含奇异邻域（如全零伸直），J 降秩属正常现象，但数值必须有限——
     任一位形出现 NaN/inf 或形状不符即未通过。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表（逐个切激活后经门面求解）。
+    :param insts: {注册名: 实例}（适用成员，逐个直连基类接口求解）。
     :param frame: 末端帧名。
-    :param verbose: True 时打印逐求解器统计（启动一次），False 静默（重算）。
+    :param verbose: True 时打印逐成员统计（启动一次），False 静默（重算）。
     :return: {名称: {"n_case": 位形总组数, "n_edge": 限位边界位形组数,
              "jac_bad": J 未过组数, "pinv_bad": J* 未过组数, "ok": 两项未过组数均为 0}}。
     """
-    qs = edge_configs(arm)                     # 位形组（各求解器共用同一组）
+    qs = edge_configs(arm)                     # 位形组（各成员共用同一组）
     n = arm.n_arm                              # 关节数（形状判据用）
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩）
+    for name, inst in insts.items():
         jac_bad = pinv_bad = 0                 # J / J* 未过判据的位形计数
         for q in qs:
-            J = arm.get_jac(q, frame)           # 门面 get_jac → 激活求解器解析雅可比
-            Js = arm.get_jac_pinv_damped(q, frame)  # 门面阻尼伪逆（λ 缺省 1e-3）
+            J = inst.jac(arm, q, frame)        # 直连基类接口：解析雅可比
+            Js = inst.jac_pinv_damped(arm, q, frame)  # 直连基类阻尼伪逆（λ 缺省 1e-3）
             if not (J.shape == (6, n) and bool(np.all(np.isfinite(J)))):
                 jac_bad += 1                    # J 形状不符或含 NaN/inf
             if not (Js.shape == (n, 6) and bool(np.all(np.isfinite(Js)))):
@@ -285,13 +385,13 @@ def check_edge_robust(arm, names: list, frame: str, verbose: bool = True) -> dic
         if verbose:
             print(f"      [{name}] {len(qs)} 组位形 = {len(qs) - N_EDGE_RAND} 组限位边界 + "
                   f"{N_EDGE_RAND} 组硬限位内随机")
-            print(f"        get_jac → (6,n) 且全有限：未过 {jac_bad} 组；get_jac_pinv_damped → (n,6) "
+            print(f"        jac → (6,n) 且全有限：未过 {jac_bad} 组；jac_pinv_damped → (n,6) "
                   f"且全有限：未过 {pinv_bad} 组 → {'通过' if out[name]['ok'] else '未通过'}")
     return out
 
 
 # ============================================================
-# 检查 ③ 异常路径（未知帧名 / q 维度错误 → 门面 get_jac 须抛 ValueError）
+# 检查 ③ 异常路径（未知帧名直连求解器 / q 维度错误经门面 → 须抛 ValueError）
 # ============================================================
 def expect_value_error(label: str, frag: str, call) -> tuple:
     """执行 call 并核对异常路径：须抛 ValueError，且消息含关键片段 frag。
@@ -302,7 +402,7 @@ def expect_value_error(label: str, frag: str, call) -> tuple:
 
     :param label: 用例名。
     :param frag: 异常消息须包含的关键片段。
-    :param call: 无参可调用（内部触发被测门面调用）。
+    :param call: 无参可调用（内部触发被测调用）。
     :return: (用例名, 是否通过, 短标记, 实测摘要, 消息摘要)。
     """
     try:
@@ -316,17 +416,16 @@ def expect_value_error(label: str, frag: str, call) -> tuple:
     return label, False, "✗", "未抛异常（非预期）", "—"
 
 
-def check_exceptions(arm, names: list, frame: str, verbose: bool = True) -> dict:
-    """异常路径：逐求解器经门面 get_jac 触发两类非法输入，核对 ValueError 与消息片段。
+def check_exceptions(arm, insts: dict, frame: str, verbose: bool = True) -> dict:
+    """异常路径：逐成员触发两类非法输入，核对 ValueError 与消息片段。
 
     用例口径（离线；合法位形取零位形，异常与位形取值无关）：
-      - 未知帧名 FRAME_BAD：门面不校验帧名、透传激活求解器，由求解器的帧名查找拦截，
-        消息须含该帧名；
-      - q 维度错误（len = n−1）：门面的 q 校验先于求解器分发、与激活求解器无关，
-        消息须含 FRAG_DIM。
+      - 未知帧名 FRAME_BAD：直连 inst.jac，由求解器的帧名查找拦截，消息须含该帧名；
+      - q 维度错误（len = n−1）：经门面 get_jac，门面的 q 校验先于求解器分发、与被测
+        成员无关（逐成员重复执行，结果应恒一致），消息须含 FRAG_DIM。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表（逐个切激活后经门面触发）。
+    :param insts: {注册名: 实例}（适用成员，未知帧名用例逐个直连触发）。
     :param frame: 末端帧名（维度错误用例取合法帧，隔离出 q 校验这一条路径）。
     :param verbose: True 时逐用例打印实测类型与消息（启动一次），False 静默（重算）。
     :return: {名称: {"cases": [(用例名, 是否通过, 短标记, 实测摘要, 消息摘要), ...],
@@ -335,13 +434,12 @@ def check_exceptions(arm, names: list, frame: str, verbose: bool = True) -> dict
     q0 = np.zeros(arm.n_arm)                   # 合法零位形（仅作触发输入）
     q_bad = np.zeros(arm.n_arm - 1)            # 维度错误向量（len = n−1）
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩）
+    for name, inst in insts.items():
         cases = [
             expect_value_error(f"未知帧名 {FRAME_BAD}", FRAME_BAD,
-                               lambda: arm.get_jac(q0, FRAME_BAD)),  # 用例 1：帧名不存在
+                               lambda inst=inst: inst.jac(arm, q0, FRAME_BAD)),  # 用例 1：帧名不存在
             expect_value_error("q 维度错误（len = n−1）", FRAG_DIM,
-                               lambda: arm.get_jac(q_bad, frame)),   # 用例 2：q 少一维
+                               lambda: arm.get_jac(q_bad, frame)),   # 用例 2：q 少一维（门面校验）
         ]
         out[name] = {"cases": cases, "ok": all(case[1] for case in cases)}
         if verbose:
@@ -354,11 +452,11 @@ def check_exceptions(arm, names: list, frame: str, verbose: bool = True) -> dict
 # ============================================================
 # 检查 ④ 解析 vs 数值差分（N_DIFF_RAND 组固定种子随机位形）
 # ============================================================
-def check_numeric(arm, names: list, frame: str, verbose: bool = True) -> dict:
+def check_numeric(arm, insts: dict, frame: str, verbose: bool = True) -> dict:
     """解析雅可比 vs 中心差分：固定种子随机位形逐组求线速度行/角速度行/整体最大误差。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表。
+    :param insts: {注册名: 实例}（适用成员，逐个直连基类接口求解）。
     :param frame: 末端帧名。
     :param verbose: True 时打印逐组误差（启动一次），False 静默（重算）。
     :return: {名称: {"rows": [(线, 角, 整体), ...], "worst": 整体最大, "ok": ≤NUM_TOL}}。
@@ -366,11 +464,10 @@ def check_numeric(arm, names: list, frame: str, verbose: bool = True) -> dict:
     rng = np.random.default_rng(SEED_DIFF_RAND)  # 固定种子：两组形态位形组完全一致
     qs = rand_within_limits(arm.joint_limits_soft_arm, size=N_DIFF_RAND, rng=rng)  # 软限位内均匀随机
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩）
+    for name, inst in insts.items():
         rows, worst = [], 0.0                   # 逐组误差行 / 整体最大误差
         for q in qs:
-            J_ana = arm.get_jac(q, frame)       # 解析雅可比（被测对象）
+            J_ana = inst.jac(arm, q, frame)     # 解析雅可比（直连被测成员）
             J_num = jac_numeric(arm, q, frame)  # 数值差分雅可比（独立参照）
             d = np.abs(J_ana - J_num)           # 逐元素误差
             lin = float(d[:3, :].max())         # 上 3 行（线速度行）最大误差
@@ -391,11 +488,11 @@ def check_numeric(arm, names: list, frame: str, verbose: bool = True) -> dict:
 # ============================================================
 # 检查 ⑤ 奇异性分析（五个特征位形的 SVD 指标与分档）
 # ============================================================
-def check_singularity(arm, names: list, frame: str, verbose: bool = True) -> dict:
-    """五个特征位形上逐求解器算 σ_min/σ_max/条件数/可操作度并按阈值分档。
+def check_singularity(arm, insts: dict, frame: str, verbose: bool = True) -> dict:
+    """五个特征位形上逐成员算 σ_min/σ_max/条件数/可操作度并按阈值分档。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表。
+    :param insts: {注册名: 实例}（适用成员，逐个直连基类接口求解）。
     :param frame: 末端帧名。
     :param verbose: True 时打印逐位形关节角与指标（启动一次），False 静默（重算）。
     :return: {名称: {"rows": [(位形, σ_min, σ_max, cond, mani, 判读), ...],
@@ -407,11 +504,10 @@ def check_singularity(arm, names: list, frame: str, verbose: bool = True) -> dic
         for cname, desc, q in configs:         # 先逐行交代位形含义与关节角取值
             print(f"      {cname:<8s} {desc}：q = {np.round(q, 2).tolist()}")
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩）
+    for name, inst in insts.items():
         rows, metrics, ok = [], {}, True       # 指标行 / 缓存（检查 ⑥ 复用）/ 有限性结论
         for cname, _, q in configs:
-            s_min, s_max, cond, mani = singularity_metrics(arm.get_jac(q, frame))  # J(q) → 四指标
+            s_min, s_max, cond, mani = singularity_metrics(inst.jac(arm, q, frame))  # J(q) → 四指标
             metrics[cname] = (s_min, s_max, cond, mani)  # 缓存备用（供检查 ⑥ 上界）
             ok = ok and bool(np.all(np.isfinite([s_min, s_max, mani])))  # NaN/inf 即未过（cond=∞ 允许）
             rows.append((cname, s_min, s_max, cond, mani, singularity_class(s_min)))
@@ -432,11 +528,11 @@ def check_singularity(arm, names: list, frame: str, verbose: bool = True) -> dic
 # ============================================================
 # 检查 ⑥ 阻尼伪逆（三档 λ 的还原偏差与理论上界）
 # ============================================================
-def check_damped_pinv(arm, names: list, frame: str, sing: dict, verbose: bool = True) -> dict:
-    """逐求解器 × 5 位形 × 三档 λ：实测 max|J·J*-I| 对比理论上界 λ²/(σ_min²+λ²)。
+def check_damped_pinv(arm, insts: dict, frame: str, sing: dict, verbose: bool = True) -> dict:
+    """逐成员 × 5 位形 × 三档 λ：实测 max|J·J*-I| 对比理论上界 λ²/(σ_min²+λ²)。
 
     :param arm: 离线 JoyArm 对象。
-    :param names: 求解器注册名列表。
+    :param insts: {注册名: 实例}（适用成员，逐个直连基类接口求解）。
     :param frame: 末端帧名。
     :param sing: 检查 ⑤ 结果（复用其 σ_min 作上界输入，不重算 SVD）。
     :param verbose: True 时打印逐行偏差（启动一次），False 静默（重算）。
@@ -445,15 +541,14 @@ def check_damped_pinv(arm, names: list, frame: str, sing: dict, verbose: bool = 
     """
     configs = typical_configs(arm)             # 与检查 ⑤ 相同的 5 个位形
     out = {}
-    for name in names:
-        facade_activate(arm, name)              # 门面激活（失败即崩）
+    for name, inst in insts.items():
         rows, by_cfg = [], {}                  # 逐行记录 / 位形 → {λ: 实测偏差}
         for cname, _, q in configs:
-            J = arm.get_jac(q, frame)           # 该位形的解析雅可比
+            J = inst.jac(arm, q, frame)        # 该位形的解析雅可比（直连被测成员）
             s_min = sing[name]["metrics"][cname][0]  # 检查 ⑤ 缓存的 σ_min（上界要用）
             by_cfg[cname] = {}
             for lam, label in zip(DAMPING_LAMBDAS, LAMBDA_LABELS):  # 三档阻尼逐一求 J* 并核对
-                Js = arm.get_jac_pinv_damped(q, frame, damping=lam)  # 阻尼伪逆 J*
+                Js = inst.jac_pinv_damped(arm, q, frame, damping=lam)  # 直连基类阻尼伪逆 J*
                 dev = float(np.abs(J @ Js - np.eye(6)).max())  # 偏离单位阵的最大元素
                 bound = lam ** 2 / (s_min ** 2 + lam ** 2) if lam > 0.0 else 0.0  # 最劣方向理论偏差
                 by_cfg[cname][lam] = dev       # 记录实测偏差
@@ -475,57 +570,74 @@ def check_damped_pinv(arm, names: list, frame: str, sing: dict, verbose: bool = 
 
 
 # ============================================================
-# 结论汇总（①~⑥ 六项断言；两形态同一断言集，GUI 直接复用做统计）
+# 结论汇总（二分行 + 逐成员 ①~⑥ 断言 + 门面冒烟；两形态同一断言集）
 # ============================================================
-def build_conclusions(arm, names: list, shape: dict, edge: dict, exc: dict,
-                      numeric: dict, sing: dict, damped: dict) -> list:
-    """汇总 ①~⑥ 检查结果为结论行列表（headless 末节表与 GUI 结论共用）。
+def build_conclusions(info: dict, shape: dict, edge: dict, exc: dict,
+                      numeric: dict, sing: dict, damped: dict, smoke: dict) -> list:
+    """汇总检查结果为结论行列表（headless 末节表与 GUI 结论共用）。
 
-    jacobian 域当前单实现（pin_jacobian_solver）：批量对比类指标无第二列可填，
-    结论行按首个注册名取值（多实现时逐行展开的口径与 fkine 批量表一致，此处不冗余展开）。
-    :param arm: 离线 JoyArm 对象（读激活求解器名做行文）。
-    :param names: 求解器注册名列表。
-    :param shape/edge/exc/numeric/sing/damped: 检查 ①~⑥ 的返回字典（按节号顺序）。
-    :return: [(测试项, 是否通过, 结论文本), ...]（单求解器域固定 6 行，行序 = 节号 ①~⑥）。
+    行序：不适用的二分行（已配置 = 断言失败 / 未配置 = 观察项）→ 逐适用成员 ①~⑥
+    六行 → 门面切换冒烟逐 cfg 成员一行；结论行覆盖全部成员，单成员时自然只有一组。
+
+    :param info: enumerate_members 的成员信息（二分行来源）。
+    :param shape/edge/exc/numeric/sing/damped: 检查 ①~⑥ 的返回字典（键 = 适用成员名）。
+    :param smoke: 门面切换冒烟结果（键 = cfg 已加载成员名）。
+    :return: [(测试项, 是否通过 | None=观察项, 结论文本), ...]。
     """
-    name = names[0]                            # 结论行取首个注册名的检查结果
-    s, eg, ex = shape[name], edge[name], exc[name]  # 检查 ①②③ 结果
-    nc, sg, dp = numeric[name], sing[name], damped[name]  # 检查 ④⑤⑥ 结果
-    w_cfg = sg["worst"]                        # 条件数最大（最接近奇异）的位形名
-    marks = "".join(case[2] for case in ex["cases"])  # 异常路径逐用例短标记（✓/✗）
-    return [
-        ("形状契约", s["ok"],
-         f"J 为 (6,n)、J* 为 (n,6)：{'满足' if s['ok'] else '不满足'}；注册类为基类子类："
-         f"{s['is_sub']}（激活求解器 {arm.get_activated_jac_solver()}）"),
-        ("边界+随机鲁棒性", eg["ok"],
-         f"{eg['n_case']} 组位形（{eg['n_edge']} 组限位边界 + {N_EDGE_RAND} 组硬限位内随机，种子 "
-         f"{SEED_EDGE_RAND}）J (6,n)、J* (n,6) 全有限：{'满足' if eg['ok'] else '不满足'}"
-         f"（未过 J {eg['jac_bad']} 组 / J* {eg['pinv_bad']} 组）"),
-        ("异常路径", ex["ok"],
-         f"未知帧名 {FRAME_BAD}、q 维度错误（len = n−1）经门面 get_jac 均抛 ValueError "
-         f"且消息含片段：{'满足' if ex['ok'] else '不满足'}（逐用例 {marks}）"),
-        ("解析 vs 数值差分", nc["ok"],
-         f"{N_DIFF_RAND} 组随机位形（种子 {SEED_DIFF_RAND}）整体最大误差 {nc['worst']:.2e}"
-         f"（≤ {NUM_TOL:.0e}）→ {'一致' if nc['ok'] else '不一致'}"),
-        ("奇异性分析", sg["ok"],
-         f"{sg['best']} 条件数最小（{sg['metrics'][sg['best']][2]:.1f}）、{w_cfg} 最大"
-         f"（{sg['metrics'][w_cfg][2]:.1f}）；可操作度最低为 {sg['worst_mani']}"
-         f"（{sg['metrics'][sg['worst_mani']][3]:.4f}，奇异裕度最小）"),
-        ("阻尼伪逆", dp["ok"],
-         f"λ↑ ⇒ 偏差↑ {'✓' if dp['mono_ok'] else '✗'}、λ=0 精确 {'✓' if dp['exact_ok'] else '✗'}、"
-         f"实测 ≤ 理论上界 {'✓' if dp['bound_ok'] else '✗'}（上界 λ²/(σ_min²+λ²)）"),
-    ]
+    rows = []                                  # 结论行收集器
+    for name, m in info.items():
+        if not m["applies"]:                   # 二分行：不适用成员（其余检查未跑）
+            if m["configured"]:                # 已配置即承诺适用：断言失败
+                rows.append(("构造与适用性探测", False,
+                             f"[{name}] 已配置进 yaml 但失败：{m['reason']}"))
+            else:                              # 未配置：本型号不适用，观察不计断言
+                rows.append(("构造与适用性探测", None,
+                             f"[{name}] 本型号不适用：{m['reason']}（未配置于 yaml，观察项）"))
+    for name in shape:                         # 逐适用成员 ①~⑥（行序 = 节号）
+        s, eg, ex = shape[name], edge[name], exc[name]  # 检查 ①②③ 结果
+        nc, sg, dp = numeric[name], sing[name], damped[name]  # 检查 ④⑤⑥ 结果
+        w_cfg = sg["worst"]                    # 条件数最大（最接近奇异）的位形名
+        marks = "".join(case[2] for case in ex["cases"])  # 异常路径逐用例短标记（✓/✗）
+        rows += [
+            ("形状契约", s["ok"],
+             f"[{name}] J 为 (6,n)、J* 为 (n,6)：{'满足' if s['ok'] else '不满足'}；"
+             f"实例为基类实例：{s['is_base']}"),
+            ("边界+随机鲁棒性", eg["ok"],
+             f"[{name}] {eg['n_case']} 组位形（{eg['n_edge']} 组限位边界 + {N_EDGE_RAND} 组硬限位内随机，"
+             f"种子 {SEED_EDGE_RAND}）J (6,n)、J* (n,6) 全有限：{'满足' if eg['ok'] else '不满足'}"
+             f"（未过 J {eg['jac_bad']} 组 / J* {eg['pinv_bad']} 组）"),
+            ("异常路径", ex["ok"],
+             f"[{name}] 未知帧名 {FRAME_BAD}（直连 jac）、q 维度错误（门面 get_jac）均抛 ValueError "
+             f"且消息含片段：{'满足' if ex['ok'] else '不满足'}（逐用例 {marks}）"),
+            ("解析 vs 数值差分", nc["ok"],
+             f"[{name}] {N_DIFF_RAND} 组随机位形（种子 {SEED_DIFF_RAND}）整体最大误差 {nc['worst']:.2e}"
+             f"（≤ {NUM_TOL:.0e}）→ {'一致' if nc['ok'] else '不一致'}"),
+            ("奇异性分析", sg["ok"],
+             f"[{name}] {sg['best']} 条件数最小（{sg['metrics'][sg['best']][2]:.1f}）、{w_cfg} 最大"
+             f"（{sg['metrics'][w_cfg][2]:.1f}）；可操作度最低为 {sg['worst_mani']}"
+             f"（{sg['metrics'][sg['worst_mani']][3]:.4f}，奇异裕度最小）"),
+            ("阻尼伪逆", dp["ok"],
+             f"[{name}] λ↑ ⇒ 偏差↑ {'✓' if dp['mono_ok'] else '✗'}、λ=0 精确 "
+             f"{'✓' if dp['exact_ok'] else '✗'}、实测 ≤ 理论上界 {'✓' if dp['bound_ok'] else '✗'}"
+             f"（上界 λ²/(σ_min²+λ²)）"),
+        ]
+    for name, sm in smoke.items():             # 门面切换冒烟（cfg 已加载成员）
+        rows.append(("门面切换冒烟", sm["ok"],
+                     f"[{name}] set_jac_solver → True：{sm['ok_set']}；门面 get_jac 一次求解 "
+                     f"(6,n) 全有限：{sm['ok_finite']}"))
+    return rows
 
 
 def print_conclusion_table(concl: list) -> None:
-    """打印「分析结论」表（headless 末节 ⑧ 与 GUI 启动摘要复用同一版式）。"""
+    """打印「分析结论」表（headless 末节 ⑨ 与 GUI 启动摘要复用同一版式；观察项单列）。"""
     print("-" * 78)                            # 小节分隔线
     widths = [6, 22, 44]                       # 序号 / 测试项 / 判定与结论
     aligns = [">", "<", "<"]                   # 序号右对齐，其余文本左对齐
     print(row(["序号", "测试项", "判定 / 结论"], widths, aligns))
     print("-" * 78)
     for no, (item, ok, text) in enumerate(concl, start=1):  # 各测试项一行结论
-        print(row([str(no), item, text + ("  [通过]" if ok else "  [未通过]")], widths, aligns))
+        tag = "  [通过]" if ok else ("  [未通过]" if ok is not None else "  [观察项]")
+        print(row([str(no), item, text + tag], widths, aligns))
 
 
 def close_quiet(arm) -> None:
@@ -543,70 +655,84 @@ def close_quiet(arm) -> None:
 
 
 # ============================================================
-# --headless 形态：纯 CLI 报告（①~⑧ 分节 + 结论表 + 断言统计）
+# --headless 形态：纯 CLI 报告（①~⑨ 分节 + 结论表 + 断言统计）
 # ============================================================
 def run_headless(model: str) -> None:
-    """headless 主流程：跑全部检查 → 打 ①~⑧ 报告 → 按断言统计设退出码。
+    """headless 主流程：跑全部检查 → 打 ①~⑨ 报告 → 按断言统计设退出码。
 
-    节序按测试覆盖四类口径：① 契约 → ② 边界+随机鲁棒 → ③ 异常路径 → ④ 交叉对比
-    （解析 vs 数值差分），其后 ⑤⑥ 为本域专项（奇异性 / 阻尼伪逆）、⑦ 预览、⑧ 结论。
+    节序：成员枚举与二分（报告头）→ ① 契约 → ② 边界+随机鲁棒 → ③ 异常路径 →
+    ④ 交叉对比（解析 vs 数值差分）→ ⑤⑥ 本域专项（奇异性 / 阻尼伪逆）→
+    ⑦ 门面切换冒烟 → ⑧ 预览 → ⑨ 结论。
 
     :param model: 型号名。
     """
     arm = joyArm(model)                        # 离线创建（型号非法由 joyArm 抛错）
     frame = str(arm.get_config()["joyarm"]["frame_end"])  # cfg 指定的末端帧名，全程统一用它
-    names = arm.get_jac_solvers()              # jacobian 域已注册求解器（cfg 已加载成员）
     print("=" * 78)
     print(f"雅可比测试分析（--headless）：型号 {model}（离线，无需硬件）")
     print(f"   n_arm={arm.n_arm}，末端帧 frame_end={frame!r}，pin 模型 {len(arm.pin_model.frames)} 帧")
-    print(f"   jacobian 域求解器：{names}（当前激活 {arm.get_activated_jac_solver()}）")
+    print("   jacobian 域 REGISTRY 全量成员构造二分：yaml robotics.jacobian 条目参数优先 / 缺省无参；"
+          "home 位形探测 jac (6,n) 有限")
+    info = enumerate_members(arm, model, frame)  # 全量枚举 + 构造/探测二分（逐成员打印）
+    insts = {n: m["inst"] for n, m in info.items() if m["applies"]}  # 适用成员实例表
+    print(f"   适用成员（①~⑥ 直连基类接口）：{list(insts) or '（无——①~⑥ 无对象，仅二分行进结论）'}")
 
     print("=" * 78)                            # ---- ① ----
-    print("① 形状契约与基类链：J (6,n) / J* (n,6)，注册类为基类子类")
-    shape = check_shape(arm, names, frame)
+    print("① 形状契约与基类链：jac (6,n) / jac_pinv_damped (n,6)，被测实例为基类实例")
+    shape = check_shape(arm, insts, frame)
 
     print("=" * 78)                            # ---- ② ----
     print(f"② 边界+随机鲁棒性：逐关节软下/上限（其余 0）+ 全上/全下限 + {N_EDGE_RAND} 组硬限位内随机"
           f"（种子 {SEED_EDGE_RAND}）")
-    print("   判据：get_jac 恒为 (6,n)、get_jac_pinv_damped 恒为 (n,6)，且元素全部有限（无 NaN/inf）")
-    edge = check_edge_robust(arm, names, frame)
+    print("   判据：jac(arm, q, frame) 恒为 (6,n)、jac_pinv_damped 恒为 (n,6)，且元素全部有限（无 NaN/inf）")
+    edge = check_edge_robust(arm, insts, frame)
 
     print("=" * 78)                            # ---- ③ ----
-    print("③ 异常路径：未知帧名 / q 维度错误经门面 get_jac 须抛 ValueError（并核对消息片段）")
-    exc = check_exceptions(arm, names, frame)
+    print("③ 异常路径：未知帧名（直连求解器）/ q 维度错误（门面 get_jac）须抛 ValueError（并核对消息片段）")
+    exc = check_exceptions(arm, insts, frame)
 
     print("=" * 78)                            # ---- ④ ----
     print(f"④ 解析雅可比 vs 数值差分：{N_DIFF_RAND} 组随机位形，中心差分步长 h = {H_DIFF:.0e}"
           f"（种子 {SEED_DIFF_RAND}）")
-    numeric = check_numeric(arm, names, frame)
+    numeric = check_numeric(arm, insts, frame)
 
     print("=" * 78)                            # ---- ⑤ ----
-    print("⑤ 奇异性分析：σ_min / σ_max / 条件数 / 可操作度（home + 4 个典型位形）")
-    sing = check_singularity(arm, names, frame)
+    print("⑤ 奇异性分析：σ_min / σ_max / 条件数 / 可操作度（home / zero / neutral + 2 个种子随机位形）")
+    sing = check_singularity(arm, insts, frame)
 
     print("=" * 78)                            # ---- ⑥ ----
-    print("⑥ 阻尼伪逆：get_jac_pinv_damped 三档 λ 下 max|J·J*-I| 与理论上界对比")
+    print("⑥ 阻尼伪逆：基类 jac_pinv_damped 三档 λ 下 max|J·J*-I| 与理论上界对比")
     print("   J·J* = I 表示末端速度指令被精确还原；偏差 = 阻尼引入的『执行损失』")
-    damped = check_damped_pinv(arm, names, frame, sing)
+    damped = check_damped_pinv(arm, insts, frame, sing)
 
-    print("=" * 78)                            # ---- ⑦ J 数值预览 ----
-    print(f"⑦ J(q) 数值预览：随机位形（种子 {SEED_J_SHOW}）的 6×{arm.n_arm} 雅可比")
-    rng = np.random.default_rng(SEED_J_SHOW)   # 与检查 ②④ 区分的独立种子
-    q_show = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)  # 软限位内 1 组随机位形
-    print(f"   q = {np.round(q_show, 4).tolist()}")
-    print("   J 行 = 末端速度分量 [vx,vy,vz,wx,wy,wz]、列 = 关节 1~n（上 3 行 m/rad、下 3 行 rad/rad）：")
-    with np.printoptions(precision=3, suppress=True):  # 紧凑打印：3 位小数、去多余零
-        for line in np.array2string(arm.get_jac(q_show, frame)).splitlines():
-            print("   " + line)                # 逐行缩进，对齐报告版式
+    print("=" * 78)                            # ---- ⑦ 门面切换冒烟 ----
+    print("⑦ 门面切换冒烟：cfg 已加载成员逐个 set_jac_solver → True，门面 get_jac 一次求解 (6,n) 全有限")
+    smoke = check_facade_smoke(arm, frame)
 
-    print("=" * 78)                            # ---- ⑧ 结论 ----
-    print("⑧ 分析结论")
-    concl = build_conclusions(arm, names, shape, edge, exc, numeric, sing, damped)
+    print("=" * 78)                            # ---- ⑧ J 数值预览 ----
+    print(f"⑧ J(q) 数值预览：随机位形（种子 {SEED_J_SHOW}）的 6×{arm.n_arm} 雅可比")
+    if insts:
+        rng = np.random.default_rng(SEED_J_SHOW)  # 与检查 ②④ 区分的独立种子
+        q_show = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)  # 软限位内 1 组随机位形
+        name0 = next(iter(insts))              # 首个适用成员（预览展示用）
+        print(f"   q = {np.round(q_show, 4).tolist()}（成员 {name0}，直连求解）")
+        print("   J 行 = 末端速度分量 [vx,vy,vz,wx,wy,wz]、列 = 关节 1~n（上 3 行 m/rad、下 3 行 rad/rad）：")
+        with np.printoptions(precision=3, suppress=True):  # 紧凑打印：3 位小数、去多余零
+            for line in np.array2string(insts[name0].jac(arm, q_show, frame)).splitlines():
+                print("   " + line)            # 逐行缩进，对齐报告版式
+    else:
+        print("   （无适用成员，预览跳过）")
+
+    print("=" * 78)                            # ---- ⑨ 结论 ----
+    print("⑨ 分析结论")
+    concl = build_conclusions(info, shape, edge, exc, numeric, sing, damped, smoke)
     print_conclusion_table(concl)
-    n_pass = sum(1 for _, ok, _ in concl if ok)  # 通过项计数
-    n_all = len(concl)                         # 断言总项数
+    n_pass = sum(1 for _, ok, _ in concl if ok is True)  # 通过项计数（观察项 None 不计）
+    n_all = sum(1 for _, ok, _ in concl if ok is not None)  # 断言总项数（观察项不计分母）
+    n_obs = len(concl) - n_all                 # 观察项数
     print("-" * 78)
-    print(f"断言统计：{n_pass}/{n_all} 项通过")
+    obs_note = f"，另有观察项 {n_obs} 项不计断言" if n_obs else ""
+    print(f"断言统计：{n_pass}/{n_all} 项通过{obs_note}")
     close_quiet(arm)                           # 离线收尾（幂等；静默未连接类既有告警）
     sys.exit(0 if n_pass == n_all else 1)      # 全过 0 / 任一未过 1（与 robotics_check.py 同口径）
 
@@ -654,15 +780,15 @@ if not HEADLESS:
             :param model: 型号名。
             """
             super().__init__()
-            self._arm = arm                     # 离线 JoyArm 对象（全部求解经其门面）
+            self._arm = arm                     # 离线 JoyArm 对象（模型属性 + 冒烟经其门面）
             self._model = model                 # 型号名（窗口标题）
             self._frame_end = str(arm.get_config()["joyarm"]["frame_end"])  # cfg 末端帧名
-            self._names = arm.get_jac_solvers()  # jacobian 域已加载求解器（与 cfg 一致，已排序）
             self._n = arm.n_arm                 # 关节数（J 表列数）
             self._q_cur = np.zeros(arm.n_arm)   # 当前生效关节角（初始 zero）
             self._configs = typical_configs(arm)  # 五个特征位形（两表共用，行数恒 5）
-            self._concl = []                    # 结论行（检查 ①~⑥ 汇总）
+            self._concl = []                    # 结论行（二分行 + ①~⑥ + 冒烟汇总）
             self._n_pass = 0                    # 通过项计数（提示文本引用）
+            self._n_all = 0                     # 断言总项数（观察项不计分母）
             self.jac_headers = ("行 \\ 关节", *(f"q{i + 1}" for i in range(self._n)))  # 表 1 表头
             self.setWindowTitle(f"雅可比交互测试分析（{model}）")
             self.resize(1500, 920)              # 与 fkine 同尺寸（无 3D，表格区更宽）
@@ -670,7 +796,10 @@ if not HEADLESS:
             print(f"雅可比测试分析（GUI）：型号 {model}（离线，无需硬件）")
             print(f"   n_arm={arm.n_arm}，末端帧 frame_end={self._frame_end!r}，"
                   f"pin 模型 {len(arm.pin_model.frames)} 帧")
-            print(f"   jacobian 域求解器（arm.get_jac_solvers()，与 cfg 加载一致）：{self._names}")
+            self._info = enumerate_members(arm, model, self._frame_end)  # 全量枚举 + 二分
+            self._insts = {n: m["inst"] for n, m in self._info.items() if m["applies"]}  # 适用实例
+            self._names = list(self._insts)     # 适用成员名（表格与检查遍历用）
+            print(f"   jacobian 域 REGISTRY 全量：{list(self._info)}；适用成员（直连基类接口）：{self._names}")
             self._build_ui()
             self._recompute_all(verbose=True)   # 启动即按 zero 位形完成全部检查并填表
 
@@ -800,35 +929,40 @@ if not HEADLESS:
         def _recompute_all(self, verbose: bool = True) -> None:
             """按 self._q_cur 重算全部数据并填四张表（启动与「计算」共用同一路径）。
 
-            边界鲁棒/异常路径/奇异值/阻尼检查与 q 无关仍一并重算——保证任何时刻四张表
-            与最新状态一致、无过期单元格；检查函数与 headless 完全同一批，两形态结论一致。
+            边界鲁棒/异常路径/奇异值/阻尼/冒烟检查与 q 无关仍一并重算——保证任何时刻
+            四张表与最新状态一致、无过期单元格；检查函数与 headless 完全同一批（对
+            self._insts 适用成员直连基类接口求解），两形态结论一致。
             verbose=True 打印逐项详情与结论表（启动一次），False 只打汇总行（「计算」）。
             """
             arm, fe = self._arm, self._frame_end  # 局部别名（行宽友好）
             t0 = time.perf_counter()             # 计时起点
-            shape = check_shape(arm, self._names, fe, verbose=verbose)          # 检查 ①
-            edge = check_edge_robust(arm, self._names, fe, verbose=verbose)     # 检查 ②
-            exc = check_exceptions(arm, self._names, fe, verbose=verbose)       # 检查 ③
-            numeric = check_numeric(arm, self._names, fe, verbose=verbose)      # 检查 ④
-            sing = check_singularity(arm, self._names, fe, verbose=verbose)     # 检查 ⑤
-            damped = check_damped_pinv(arm, self._names, fe, sing, verbose=verbose)  # 检查 ⑥
-            self._concl = build_conclusions(arm, self._names, shape, edge, exc,
-                                            numeric, sing, damped)  # 结论行（①~⑥ 六项断言）
-            self._n_pass = sum(1 for _, ok, _ in self._concl if ok)  # 通过项计数
+            shape = check_shape(arm, self._insts, fe, verbose=verbose)          # 检查 ①
+            edge = check_edge_robust(arm, self._insts, fe, verbose=verbose)     # 检查 ②
+            exc = check_exceptions(arm, self._insts, fe, verbose=verbose)       # 检查 ③
+            numeric = check_numeric(arm, self._insts, fe, verbose=verbose)      # 检查 ④
+            sing = check_singularity(arm, self._insts, fe, verbose=verbose)     # 检查 ⑤
+            damped = check_damped_pinv(arm, self._insts, fe, sing, verbose=verbose)  # 检查 ⑥
+            smoke = check_facade_smoke(arm, fe, verbose=verbose)                # 门面切换冒烟
+            self._concl = build_conclusions(self._info, shape, edge, exc,
+                                            numeric, sing, damped, smoke)  # 结论行（含观察项）
+            self._n_pass = sum(1 for _, ok, _ in self._concl if ok is True)  # 通过项计数
+            self._n_all = sum(1 for _, ok, _ in self._concl if ok is not None)  # 断言总数
             self._fill_jac_rows()                # 表 1：当前 q 的 J
             self._fill_robust_rows(edge, exc)    # 表 2：边界鲁棒与异常路径
             self._fill_sing_rows(sing)           # 表 3：奇异值指标
             self._fill_damp_rows(damped)         # 表 4：阻尼伪逆
             print("-" * 78)
-            print(f"   {'启动检查' if verbose else '重算'}：断言统计 {self._n_pass}/{len(self._concl)} "
+            print(f"   {'启动检查' if verbose else '重算'}：断言统计 {self._n_pass}/{self._n_all} "
                   f"项通过，用时 {time.perf_counter() - t0:.2f} s")
             if verbose:
                 print("   分析结论：")
-                print_conclusion_table(self._concl)  # 启动打印结论表（与 headless ⑥ 同表）
+                print_conclusion_table(self._concl)  # 启动打印结论表（与 headless ⑨ 同表）
 
         def _fill_jac_rows(self) -> None:
-            """填表 1：当前 q 的 J 逐元素（+0.123 定宽格式，上 3 行 m/rad、下 3 行 rad/rad）。"""
-            J = self._arm.get_jac(self._q_cur, self._frame_end)  # 门面求当前 q 的解析雅可比
+            """填表 1：当前 q 的 J 逐元素（首个适用成员直连求解；+0.123 定宽格式）。"""
+            if not self._names:                 # 无适用成员：保持「—」占位
+                return
+            J = self._insts[self._names[0]].jac(self._arm, self._q_cur, self._frame_end)  # 直连求解
             for r in range(6):
                 for c in range(self._n):
                     self.jac_table.item(r, c + 1).setText(f"{float(J[r, c]):+.3f}")  # 定宽正负号
@@ -862,7 +996,9 @@ if not HEADLESS:
 
         def _fill_sing_rows(self, sing: dict) -> None:
             """填表 3：逐位形四指标与判读；汇总行给条件数最大位形提示。"""
-            name = self._names[0]               # 单实现域：取首个注册名结果（多实现时表格逐段展开）
+            if not self._names:                 # 无适用成员：保持「—」占位
+                return
+            name = self._names[0]               # 首个适用成员（多成员时明细以控制台报告为准）
             for r, (cname, s_min, s_max, cond, mani, judge) in enumerate(sing[name]["rows"]):
                 self.sing_table.item(r, 0).setText(cname)
                 self.sing_table.item(r, 1).setText(fmt(s_min))
@@ -882,7 +1018,9 @@ if not HEADLESS:
 
         def _fill_damp_rows(self, damped: dict) -> None:
             """填表 4：逐行三档 λ 的实测偏差/上界/判定；汇总行给三判据短结论。"""
-            name = self._names[0]               # 单实现域：取首个注册名结果（多实现时表格逐段展开）
+            if not self._names:                 # 无适用成员：保持「—」占位
+                return
+            name = self._names[0]               # 首个适用成员（多成员时明细以控制台报告为准）
             r = 0
             for cname, label, dev, bound in damped[name]["rows"]:  # 5 位形 × 3 档 = 15 行
                 self.damp_table.item(r, 0).setText(cname)
@@ -912,7 +1050,7 @@ if not HEADLESS:
             self._recompute_all(verbose=False)   # 四张表按新 q 全部重算刷新（含与 q 无关检查）
             self.hint.setStyleSheet("")          # 恢复正常配色
             self.hint.setText(f"已按 q = [{', '.join(f'{v:+.3f}' for v in q)}] 重算并刷新全部表格"
-                              f"（断言统计 {self._n_pass}/{len(self._concl)} 项通过）")
+                              f"（断言统计 {self._n_pass}/{self._n_all} 项通过）")
 
         def _parse_q(self, text: str) -> tuple:
             """解析输入框文本 → (q, 错误说明)；合法要求个数 = n_arm 且全为有限数。"""

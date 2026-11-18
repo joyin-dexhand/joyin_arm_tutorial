@@ -123,14 +123,14 @@ done
 |:---:|:---:|:---:|
 | 一、注册与命名 | 在域 REGISTRY / 是基类子类 / 抽象方法全实现 / 命名链 / 源码不 import joyarm / 占位符清空 | 结构性检查，任一不符即 FAIL |
 | 二、构造 | 构造参数自足 | yaml 已配置用其参数（剥离 `plan_hz`/`ctrl_hz`），否则缺省参数构造成功 |
-| 三、契约与数值 | fkine：Pose + 单位四元数 + 对 pin 参考 | 位姿偏差 ≤ 1e-6（m / rad） |
+| 三、契约与数值 | fkine：Pose + 单位四元数 + 与其余成员两两互差 | 互差 ≤ 1e-6（m / rad，参考成员动态构造；无其余成员 SKIP） |
 | 三、契约与数值 | ikine：可达 20 组成功率、回代、硬限位、不可达、solve_all | 成功率 ≥ 90%；以 `tol=1e-4` 请求时回代 ≤ 1e-4；不可达返回 `success=False` 不抛异常 |
-| 三、契约与数值 | jacobian：形状、对 pin 参考、对中心差分、阻尼伪逆 | 对 pin ≤ 1e-9；对差分（h = 1e-6）≤ 1e-6；伪逆 `(n,6)` |
-| 三、契约与数值 | dynamics：形状、M 对称正定、RNEA 分解、静力、对 pin 参考 | 对称 ≤ 1e-12；分解 ≤ 1e-8；静力 ≤ 1e-12；对 pin ≤ 1e-6 |
-| 三、契约与数值 | trajectory：plan、采样有限、到达保持 | 返回 True；10 帧 `q (n,)` 有限；终点后误差 ≤ 1e-6 |
-| 三、契约与数值 | control：MODE、单拍下发、NaN 防护、一阶闭环 | 恰一次本模式下发（或明确拒发）；NaN 输入不发非有限指令；POSITION/VELOCITY 闭环 50 拍终点误差 < 0.01 rad |
+| 三、契约与数值 | jacobian：形状、对中心差分、阻尼伪逆 | 对差分（h = 1e-6）≤ 1e-6；伪逆 `(n,6)` |
+| 三、契约与数值 | dynamics：形状、M 对称正定、RNEA 分解、静力 | 对称 ≤ 1e-12；分解 ≤ 1e-8；静力 ≤ 1e-12 |
+| 三、契约与数值 | trajectory：目标形态探测、采样有限、到达保持 | 五形态按序试探（单帧关节→两帧关节链→两帧位姿链→三帧位姿链→单帧位姿），命中 = plan 返 True 且末帧离开 home（阈 1e-3）；10 帧采样 q/pose 合规；到达后保持 ≤ 1e-6（基准按形态×输出域） |
+| 三、契约与数值 | control：MODE、单拍下发、NaN 防护、一阶闭环 | 恰一次本模式下发（或明确拒发）；NaN 输入不发非有限指令；POSITION/VELOCITY 闭环 50 拍终点误差 < 0.01 rad（参考轨迹 fixture 由 trajectory 域行为探测动态选出） |
 | 四、整机接入 | 成员登记、热切换、门面冒烟（traj：`set_target_trajframe` 发布单帧目标 → 激活规划器 plan/sample；ctrl：MODE 对应下发通道） | 仅 yaml 已配置时检查 |
 
-**SKIP 规则**：被检算法本身就是 pin 参考实现时，「与 pin 参考解一致」SKIP（不自比）；ikine 未覆写 `solve_all`（数值法）时 SKIP；control 的 `MODE = MIT` 时闭环项 SKIP（力矩/阻抗类效果依赖动力学，离线一阶模型无法判定，须真机或仿真验收）；trajectory 冒烟在离线未连接、规划器需关节起点状态时 SKIP（如三次多项式法，须真机或仿真验收）；yaml 未配置该算法时第四级 SKIP 并给出接入提示。
+**SKIP 规则**：fkine 域无其余探测通过成员时「与其余成员两两一致」SKIP（无参考可互差，注明原因）；ikine 未覆写 `solve_all`（数值法）时 SKIP；control 的 `MODE = MIT` 时闭环项 SKIP（力矩/阻抗类效果依赖动力学，离线一阶模型无法判定，须真机或仿真验收），trajectory 域行为探测无可用参考轨迹 fixture 时闭环项 SKIP；trajectory 冒烟在离线未连接、规划器需关节起点状态时 SKIP（如三次多项式法，须真机或仿真验收）；yaml 未配置该算法时第四级 SKIP 并给出接入提示。**二分机制**：sweep（不带 `--name` 遍历全注册表）时成员构造失败或 trajectory 形态探测无命中——已配置进型号 yaml 记 FAIL，未配置记 SKIP（本型号不适用，原因注明，不影响退出码）；`--name` 指名模式一律 FAIL（门控被检新算法，不得静默跳过）。
 
 **测试手段**：全程离线，以 `joyArm(<型号>)` 离线对象为鸭子 arm（只装配数字模型与算法，不触硬件），关节角在软限位内按固定种子 2026 采样（可复现）；trajectory / control 用包装离线 arm 的「探针」驱动——覆写 `get_state_arm` 与三种 `send_*`，记录每次下发并按一阶模型仿真关节响应。容差常量集中在脚本顶部。六域测试脚本（§1 速览表末列）同为离线双形态：随机采样一律 `default_rng(SEED)` 显式传 `rand_within_limits`（种子分段 fkine 2026~2028 / ikine 2040~2042 / jacobian 2050~2052 / trajectory 2060~2062 / control 2070~2073 / dynamics 2080~2083），trajectory / control 直接实例化被测实现并配鸭子替身 StubArm（traj 确定起点 / ctrl 一阶仿真并记录下发），其余四域经 JoyArm 门面测 cfg 已加载成员；各脚本自身的检查项与判据以其头部 docstring 与「分析结论」表为准。

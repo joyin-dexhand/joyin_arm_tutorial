@@ -667,99 +667,107 @@ $$
 
 ## 6 四类规划器的注册、调用与横向对比
 
-第 2~5 节的方法都已实现成规划器子类，共 11 个（见 2.4、3.4、4.4、5.4 节），加上 1 个不做插值、原样转发目标帧的直传规划器和第 7 节的心形子类，构成核心库 `joyarm_code/joyarm_core/robotics/trajectory/` 的规划器族（共 13 项）。本节把它们共同的工程环节放在一起讲：注册与配置 → 调用方式 → 横向对比。
-
 ### 6.1 注册与配置
 
-子类实现完成后，在 `robotics/trajectory/__init__.py` 的注册表 `REGISTRY` 中显式登记（**注册名 = 类名小写 + 下划线**），全量 13 项如下：
+子类实现完成后，在 `robotics/trajectory/__init__.py` 的注册表 `REGISTRY` 中显式登记（**注册名 = 类名小写 + 下划线**）：
 
 ```python
 REGISTRY = {
-    "single_joint_direct_traj_planner": SingleJointDirectTrajPlanner,        # 关节直传（默认激活）
+    "single_joint_direct_traj_planner": SingleJointDirectTrajPlanner,        # 关节直传
     "single_joint_cubic_traj_planner": SingleJointCubicTrajPlanner,          # 2.1 三次多项式
     "single_joint_quintic_traj_planner": SingleJointQuinticTrajPlanner,      # 2.2 五次多项式
     "single_joint_trapezoid_traj_planner": SingleJointTrapezoidTrajPlanner,  # 2.3 梯形速度
-    "multi_joint_cubic_heuristic_traj_planner": MultiJointCubicHeuristicTrajPlanner,  # 3.1 启发式拼接
+    "multi_joint_cubic_heuristic_traj_planner": MultiJointCubicHeuristicTrajPlanner,  # 3.1 速度启发式拼接
     "multi_joint_smooth_poly_traj_planner": MultiJointSmoothPolyTrajPlanner,          # 3.2 加速度平滑拼接
     "multi_joint_trapezoid_traj_planner": MultiJointTrapezoidTrajPlanner,             # 3.3 抛物线过渡拼接
     "single_cart_ik_cubic_traj_planner": SingleCartIkCubicTrajPlanner,       # 4.1 位姿 IK 三次
     "single_cart_line_slerp_traj_planner": SingleCartLineSlerpTrajPlanner,   # 4.2 直线 + 4.3 姿态插值
-    "multi_cart_ik_heuristic_traj_planner": MultiCartIkHeuristicTrajPlanner, # 5.1 IK 速度启发式拼接
+    "multi_cart_ik_heuristic_traj_planner": MultiCartIkHeuristicTrajPlanner, # 5.1 位姿 IK 速度启发式拼接
     "multi_cart_polyline_traj_planner": MultiCartPolylineTrajPlanner,        # 5.2 折线 + 4.3 姿态插值
     "multi_cart_arc_slerp_traj_planner": MultiCartArcSlerpTrajPlanner,       # 5.3 圆弧 + 4.3 姿态插值
-    "cart_heart_traj_planner": CartHeartTrajPlanner,                         # 7.2 心形（官方子类）
 }
 ```
 
-登记后由型号 config 的 `robotics:` 段按名选配：每项必配 `plan_hz` 起搏频率，**列表首位默认激活**——直传规划器不做插值、最通用，作为兜底排在首位，其余按需加载、运行时切换：
+登记后在机械臂型号的 config 文件中的 `robotics:` 段按名选配、运行时切换：
 
 ```yaml
 robotics:
   trajectory:
-    - { name: single_joint_direct_traj_planner, plan_hz: 10.0 }  # 首位 = 默认激活（直传兜底）
-    - { name: single_joint_cubic_traj_planner, plan_hz: 10.0 }    # 三次多项式，可运行时切换
-    - { name: single_cart_line_slerp_traj_planner, plan_hz: 10.0 }  # 直线 + 姿态插值
-    # ……其余规划器同样按「注册名 + plan_hz」逐行选配（此处省略）
+    - { name: single_joint_direct_traj_planner, plan_hz: 10.0 }  # 首个默认激活
+    - { name: single_joint_cubic_traj_planner, plan_hz: 10.0 }   # 三次多项式，可运行时切换
+    # ……其余适配的规划器同样按「注册名 + plan_hz + 其他配置参数」逐行选配（此处省略）
 ```
 
-> 📌 选配规则与[第二章](chapt2_fkine.md)求解器一致：`plan_hz` 为规划线程的起搏频率（典型值 10 Hz）；受限实现（只支持部分输入的规划器）不排首位，首位留给通用实现。
+> 📌 `plan_hz` 为启动运动状态机后的规划频率（典型值 10 Hz）；适用条件有限的实现建议不排在首位，首位留给通用类的规划器。
 
 ### 6.2 调用方式
 
-日常使用经 `joyArm` 门面完成：创建对象时就按 config 加载全部选配的规划器，切换与写目标各是一个方法；MOTION 态（运动状态机中可下发目标的运动状态）下，规划与采样由双线程自动完成（plan/sample 接口见 1.4 节）：
+创建对象时的初始化过程自动按 config 配置文件加载全部已配置的规划器。机械臂运动状态机 MOTION 状态时，规划与采样分别由规划线程和控制线程按频率自动进行（规划线程负责生产轨迹，控制线程负责采样和消费）。示例代码如下：
 
 ```python
 import time
-from joyarm_core import joyArm
+from joyarm_core import joyArm, TrajFrame, MotionState
 
-arm = joyArm("rebot_arm_b601_dm")        # 创建机械臂对象（按 config 加载规划器）
-arm.connect_arm()                        # 连接本体电机总线
-print(arm.get_traj_solvers())            # 已加载的全部轨迹规划器
-print(arm.get_activated_traj_solver())   # 当前激活的规划器（首位默认激活）
-arm.set_traj_solver("single_joint_cubic_traj_planner")  # 切换激活规划器（此后新写入的目标均由它规划）
-arm.set_target_joint(time.time() + 5.0, arm.home_arm)   # 写单帧关节目标：5 秒后回到 home 位形
-# MOTION 态下 plan/ctrl 双线程自动消费目标帧（接口见 1.4 节）；
-# 实机完整流程（状态机启动、安全防护）见[快速上手](quick_start.md)。
-arm.close()                              # 机械臂停机
+arm = joyArm("rebot_arm_b601_dm")        # 创建机械臂对象（按 config 自动加载规划器）
+arm.connect_arm()                        # 连接 arm 电机总线
+print(arm.get_traj_solvers())            # 打印已加载的全部规划器
+arm.set_traj_solver("single_joint_cubic_traj_planner")  # 切换规划器
+print(arm.get_activated_traj_solver())   # 打印当前被激活的规划器
+
+arm.start_motion_fsm()                   # 启动运动状态机（自动回 home 再迁入 MOTION）
+arm.wait_for_motion_state(MotionState.MOTION, timeout=10.0)  # 阻塞等待进入 MOTION
+
+t1 = time.time() + 3.0                   # 目标到达时刻
+
+# 1.写关节目标单帧
+arm.set_target_joint(t1, arm.home_arm)   # arm.set_target_trajframe() 的便捷封装
+
+# # 2.写笛卡尔目标单帧
+# arm.set_target_cart(t1, pose_goal)     # arm.set_target_trajframe() 的便捷封装
+
+# # 3.通用方式写单帧或帧序列
+# frames = [TrajFrame(time=t1, q=q_mid),                        # 多路点帧序列，帧 time 严格递增
+#           TrajFrame(time=t1 + 4.0, q=arm.home_arm)]
+# arm.set_target_trajframe(frames)
+
+print(arm.get_target_trajframe())        # 读回当前目标帧（深拷贝）
+arm.stop_motion_fsm()                    # 状态机收尾（回零失能）
+arm.close()                              # 停机，断开连接
 ```
 
-也可以绕开门面，直接构造规划器对象离线使用（测试脚本就是这么用的）：
+完整的可运行示例见配套脚本 `joyarm_code/chapt/chapt5/chapt5_traj_planner_demo.py`——直传与全部 12 个规划器逐个演示：输出关节参考的 9 个经状态机真机执行，输出末端参考的 3 个（4.2/4.3、5.2、5.3）离线采样展示规划结果，含安全确认与自动收尾。运行方式：
 
-```python
-import time
-from joyarm_core.robotics.trajectory import REGISTRY
-
-planner = REGISTRY["single_joint_cubic_traj_planner"]()  # 按注册名直接构造规划器对象
-# arm 换成接口同名的鸭子替身即可离线运行（traj_test.py 的 StubArm 即是），target 为带到达时刻的目标帧
-planner.plan(arm, target)                                # 规划：整条轨迹缓存于对象内部
-frame = planner.sample(time.time())                      # 采样：按绝对时间取此刻轨迹帧
-print(frame.q, frame.dq, frame.ddq)                      # 打印一帧的关节三要素
+```
+cd <仓库路径>/joyarm_code && uv sync
+uv run python chapt/chapt5/chapt5_traj_planner_demo.py <型号>   # 如：rebot_arm_b601_dm
 ```
 
-### 6.3 全部方法横向对比
+写目标帧共三种入口：`set_target_joint` 与 `set_target_cart` 为**单帧**便捷封装（关节与笛卡尔各一，内部组帧后走同一条通用通道），不支持多帧——`t` 为标量、每次调用组一帧；多帧目标（帧序列，即多路点）统一由通用方式 `set_target_trajframe` 写入，各帧 `time` 须为绝对到达时刻且严格递增；目标通道每次整体替换、后写覆盖先写。规划器与目标帧类型须匹配（关节目标配第 2、3 节规划器，位姿目标配第 4、5 节规划器），规划器的输出亦须与控制器的输入匹配——输出**关节参考**的规划器配关节位置控制器即可实机执行，输出末端参考的规划器须配消费位姿参考的控制器。状态机六状态、安全事件与安全监控等更多实机流程见`快速上手`。
 
-12 个方法按四类分组横向对比如下（公式为标量形式，逐关节同构并行；$\tau\in[0,1]$ 为归一化时间、$s\in[0,1]$ 为路径参数）：
+### 6.3 四类方法的全部对比
 
-| 方法类别 | 方法名称 | 方法表达式 | 系数求解式 | 方法特点 | 适用场景 |
+12 个方法按四类分组横向对比如下（关节空间各方法为标量公式、逐关节同构并行，笛卡尔空间各方法为向量式；$\tau\in[0,1]$ 为归一化时间、$s\in[0,1]$ 为路径参数）：
+
+| 方法类别 | 方法名称 | 方法表达式 | 求解式 | 方法特点 | 适用场景 |
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | 单目标点·关节 | 三次多项式 | $\theta(\tau)=a_0+a_1\tau+a_2\tau^2+a_3\tau^3$ | $a_0=\theta_0$，$a_1=T\dot\theta_0$，$a_2=3(\theta_1-\theta_0)-T(2\dot\theta_0+\dot\theta_1)$，$a_3=T(\dot\theta_0+\dot\theta_1)-2(\theta_1-\theta_0)$ | 速度连续、加速度端点跳变、解析求解 | 单段点到点、带初速接续 |
-| 单目标点·关节 | 五次多项式 | $\theta(\tau)=\sum_{i=0}^{5}a_i\tau^i$ | 通用闭式（2.2 节）；零端特例 $a_3=10(\theta_1-\theta_0)$，$a_4=-15(\theta_1-\theta_0)$，$a_5=6(\theta_1-\theta_0)$ | 加速度连续（$C^2$）、起停最平顺 | 平稳性要求高的单段运动 |
-| 单目标点·关节 | 梯形速度 | 抛物线 + 直线 + 抛物线分段（起末速度可任取） | 方程组按四情形解 $V$（零端特例 $V=\frac{aT-\sqrt{a^2T^2-4a\Delta\theta}}{2}$）；$\tau_{1,3}=\frac{\lvert V-\dot\theta_{0,1}\rvert}{aT}$；$T\leftarrow\max(T,T_{\min})$ | 速度上限可控、加速度分段恒定、计算最简 | 限速运动、示教回放 |
+| 单目标点·关节 | 五次多项式 | $\theta(\tau)=\sum_{i=0}^{5}a_i\tau^i$ | 两端位置、速度、加速度六约束代入的通用闭式（2.2 节） | 加速度连续（$C^2$）、起停最平顺 | 平稳性要求高的单段运动 |
+| 单目标点·关节 | 梯形速度 | 抛物线 + 直线 + 抛物线分段（起末速度可任取） | 方程组按四情形解 $V$（取满足 $\lvert V\rvert\leq V_{\max}$ 且 $\tau_1+\tau_3\leq 1$ 的解）；$\tau_{1,3}=\frac{\lvert V-\dot\theta_{0,1}\rvert}{aT}$；$T\leftarrow\max(T,T_{\min})$ | 速度上限可控、加速度分段恒定、计算最简 | 限速运动、示教回放 |
 | 多目标点·关节 | 速度启发式三次拼接 | 逐段三次多项式串接 | 中间路点 $\dot\theta_k=\frac{2\Delta\theta_1\Delta\theta_2}{(\Delta\theta_1+\Delta\theta_2)(T_1+T_2)}$（反号或零位移置 0）；起终点速度可非零给定（起点取实时状态、终点取目标帧，缺省 0） | $C^1$ 连续、免解方程组、非最优 | 路点多的简单连续运动 |
-| 多目标点·关节 | 加速度平滑拼接 | 首末段四次、中间段三次 | 未知数 $4(N{-}1){+}2$ = 约束 $6{+}4(N{-}2)$，线性方程组唯一解 | $C^2$ 连续、拼接无冲击（$N\geq 3$） | 平稳性要求高的多路点 |
+| 多目标点·关节 | 加速度平滑拼接 | 首末段四次、中间段三次 | 未知数 = 约束 = $4N-2$，线性方程组唯一解 | $C^2$ 连续、拼接无冲击（$N\geq 3$） | 平稳性要求高的多路点 |
 | 多目标点·关节 | 抛物线过渡线性拼接 | 路点间直线 + 路点附近抛物线过渡 | 过渡段匀变速抛物线，直线段斜率即巡航速度（首末段按含端速度的补偿方程解出） | 计算最简、加速度跳变、平滑滑过路点 | 导引式路点回放 |
-| 单目标点·笛卡尔 | 位姿 IK 三次 | 目标先 IK，关节空间三次 | 同三次多项式（起点取实时 $\dot\theta_0$） | 最简单、末端路径不受控 | 只管到达不管走线 |
-| 单目标点·笛卡尔 | 位置直线 | $\bm x_e(s)=\bm x_{e,0}+s(\bm x_{e,1}-\bm x_{e,0})$ | 三次时间律 $s(\tau)$（起点速率取实时切向投影） | 末端走直线 | 插入、贴合、涂胶 |
-| 单目标点·笛卡尔 | 姿态球面插值 | $\bm q(s)=\frac{\sin\!\bigl((1-s)\,\Omega\bigr)}{\sin\Omega}\,\bm q_0+\frac{\sin(s\,\Omega)}{\sin\Omega}\,\bm q_1$ | $\Omega=\arccos(\bm q_0\cdot\bm q_1)$，三次时间缩放（起点速率取转轴投影） | 走最短大圆、角速度起点衔接终点归零 | 工具换向、姿态对正 |
+| 单目标点·笛卡尔 | 位姿 IK + 关节三次多项式 | 目标先 IK，关节空间三次 | 同三次多项式（起点取实时状态） | 实现最简单、计算量最小、末端路径不受控 | 只管到达不管走线 |
+| 单目标点·笛卡尔 | 位置直线 | $\bm x_e(s)=\bm x_{e,0}+s(\bm x_{e,1}-\bm x_{e,0})$ | 三次时间律 $s(\tau)$（起点速率取实时切向投影） | 末端走直线、速度方向恒定、大小平滑（初速斜入时起点突变） | 插入、贴合、涂胶 |
+| 单目标点·笛卡尔 | 姿态球面插值 | $\bm q(s)=\frac{\sin\!\bigl((1-s)\,\Omega\bigr)}{\sin\Omega}\,\bm q_0+\frac{\sin(s\,\Omega)}{\sin\Omega}\,\bm q_1$ | $\Omega=\arccos(\bm q_0\cdot\bm q_1)$，三次时间律（起终点速率取角速度的转轴投影） | 走最短大圆、角速度两端平滑衔接（垂直转轴的初角速度被舍弃） | 工具换向、姿态对正 |
 | 多目标点·笛卡尔 | 位姿 IK + 速度启发式拼接 | 各路点先 IK 成关节序列再拼接 | 同速度启发式三次拼接（起点取实时状态；IK 无解路点剔除并跳过） | 关节速度连续、路径不受控 | 多路点、追求简单连续到达 |
 | 多目标点·笛卡尔 | 位置折线 + 姿态球面插值 | 逐段直线 + 逐段 SLERP，路点与终点速度、角速度 0 | 首段起点衔接实时速度投影，其余零端速三次时间律 + 段间停-走 | 逐段走直线与最短大圆、停-走节奏 | 空间折线轮廓 |
-| 多目标点·笛卡尔 | 位置圆弧 + 姿态球面插值 | $\bm x_e(s)=\bm c+\bm{R}(\hat{\bm n},\gamma s)(\bm x_{e,1}-\bm c)$ | 目标三帧三点定圆（先直线过渡到第一点、起点衔接实时速度），圆心角分段求和；姿态直线段与圆弧段各一次 SLERP（第一点前后角速度 0，两端衔接实时与目标角速度） | 末端走圆弧、姿态两段最短大圆 | 圆弧轮廓作业 |
+| 多目标点·笛卡尔 | 位置圆弧 + 姿态球面插值 | $\bm x_e(s)=\bm c+\bm{R}(\hat{\bm n},\gamma s)\,\bm r_1$ | 目标三帧三点定圆（先直线过渡到第一点，起点速度衔接实时投影），圆心角分段求和；姿态直线段与圆弧段各一次 SLERP（起点衔接实时角速度投影，第一点与终点处为 0） | 末端走圆弧、姿态两段最短大圆 | 圆弧轮廓作业 |
 
-> 💡 **选用顺序建议**：先问"末端路径形状有没有要求"——没有，直接走关节空间（第 2、3 节，最稳妥）；有，再问"什么形状"——直线、圆弧、姿态各取对应方法，多点作业取折线或圆弧；最后问"平稳还是限速"——平稳取五次与加速度平滑拼接，限速取梯形族。
+> 💡 **选用顺序建议**：先问"末端路径形状有没有要求"——没有，直接走关节空间（第 2、3 节最稳妥；目标本身是位姿时，单点取 4.1、多点取 5.1）；有，再问"什么形状"——直线、圆弧、姿态各取对应方法，多点作业取折线或圆弧；最后问"平稳还是限速"——平稳取五次与加速度平滑拼接，限速取梯形族。
 
 ## 7 本章实践："心形"轨迹规划
 
-前六节的方法与实现，最后落到一个有趣又完整的任务上：让机械臂末端在空中**画一颗心**。它用一条整体的参数曲线同时管住形状与节奏（正是第 5 节"连续"策略的示范）：先用直线过渡把末端送到心形起点（切入），再用循环采样逐圈画下去（跟踪），对应官方子类 `CartHeartTrajPlanner` 与演示脚本 `chapt5_heart_demo.py`。
+前六节的方法与实现，最后落到一个有趣又完整的任务上：让机械臂末端在空中**画一颗心**。它用一条整体的参数曲线同时管住形状与节奏：先用直线过渡把末端送到心形起点（切入），再用循环采样逐圈画下去（跟踪），对应官方子类 `CartHeartTrajPlanner` 与演示脚本 `chapt5_heart_demo.py`。
 
 ### 7.1 简介与原理
 
@@ -811,17 +819,19 @@ $t_0$ 为规划起始时刻，$\mathrm{frac}(\cdot)$ 取小数部分——每过
 
 > 📌 **解耦思想的运用**：心形 = 几何路径 $\bm x_e(\varphi)$（第 4 节的 $\bm x_e(s)$ 换成参数 $\varphi$）+ 时间规律 $\varphi(t)$（匀相位推进）。形状由参数方程定、节奏由周期定——同一条心形换个周期就是另一档快慢，与第 4 节开篇的解耦框架完全一致。
 
+> 💡 **轨迹特点**：末端路径为闭合心形，宽度、高度与摆放（中心、俯仰、偏航）均可配置；形状与节奏由参数方程直接给出，规划时无需求解方程组；相位匀速推进、逐圈无缝衔接，速度在顶部凹点与底部尖端瞬时为零。整颗心形须落在工作空间内并远离奇异位形。
+
 ### 7.2 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口要求，本节实现核心库的官方子类 **CartHeartTrajPlanner**——参数曲线式笛卡尔规划器：把 7.1 节的归一化、缩放与映射固化在类内，循环相位随采样时刻自动推进，工作流程分为三步：
+遵循 1.4 节的规划器基类接口要求，本节实现核心库的官方子类 `CartHeartTrajPlanner`——参数曲线式笛卡尔规划器：把 7.1 节的归一化、缩放与映射固化在类内，循环相位随采样时刻自动推进：
 
-| 步骤 | 操作 | 得到 |
+| 环节 | 做法 | 备注 |
 |:---:|:---:|:---:|
-| 1 | 构造时读 config 的心形参数（中心、俯仰、偏航、宽、高、周期） | 归一化缩放与映射条件 |
-| 2 | `plan` 记录起始时刻 $t_0$（周期 $T$ 已由 config 给出） | 相位基准 |
-| 3 | `sample` 按 $\varphi(t)$ 取曲线点、映射到空间位置并逐点 IK | 位置 + 关节角的轨迹帧 |
+| 规划前 | 构造时读 config 的心形参数（中心、俯仰、偏航、宽、高、周期） | 归一化、缩放与映射条件 |
+| 轨迹计算 | `plan` 记录起始时刻 $t_0$（周期 $T$ 已由 config 给出） | 相位基准 |
+| 轨迹采样 | `sample` 按 $\varphi(t)$ 取曲线点、映射到空间位置并逐点 IK | 位置 + 关节角的轨迹帧 |
 
-完整实现位于 `joyarm_code/joyarm_core/robotics/trajectory/traj_planner_cart_heart.py`。
+完整实现位于 `joyarm_code/joyarm_core/robotics/trajectory/traj_planner_cart_heart.py`，实现后同样在 `robotics/trajectory/__init__.py` 的注册表 `REGISTRY` 中登记 `"cart_heart_traj_planner": CartHeartTrajPlanner`（同 6.1 节）。
 
 六个参数（中心、俯仰、偏航、宽、高、循环周期）不写死在代码里，经型号 config 的 `robotics:` 段传入构造函数：
 
@@ -839,11 +849,13 @@ robotics:
       period: 12.0                    # 循环周期（s）
 ```
 
-测试不用另写脚本：`cart_heart_traj_planner` 一经注册，`joyarm_code/test/traj_test.py` 遍历全部注册名时就会自动把它纳入测试（按上述 yaml 选配过的成员用条目参数构造，没选配的用缺省值），通用契约与数学性质检查随全量一起执行。
+**测试验证脚本**仍为 `joyarm_code/test/traj_test.py`，无需另写：`cart_heart_traj_planner` 一经注册，脚本遍历全部注册名时即自动把它纳入测试（按上述 yaml 选配过的成员用条目参数构造，未选配的用缺省值），通用契约与数学性质检查随全量一起执行，使用说明见脚本头部注释。
 
-### 7.3 chapt 脚本程序
+![图片占位：traj_test 运行截图（心形共一张图）（结论表与轨迹曲线）]()
 
-演示脚本把这些串成一次完整的实机演示，流程为"先切换、再切入、后跟踪、最后可视化"：
+### 7.3 演示与运行
+
+演示脚本把心形的切入与跟踪串成一次完整的实机演示，流程为"先切换、再切入、后跟踪、最后可视化"：
 
 | 步骤 | 操作 | 说明 |
 |:---:|:---:|:---:|

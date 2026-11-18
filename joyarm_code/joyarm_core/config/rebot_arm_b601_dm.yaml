@@ -111,6 +111,9 @@ robotics:
       a: [1.0, 1.0, 1.0, 1.5, 1.5, 1.5] # 加速度幅度 rad/s²
     - { name: single_cart_ik_cubic_traj_planner, plan_hz: 10.0 } # 位姿 IK + 关节三次多项式
     - { name: single_cart_line_slerp_traj_planner, plan_hz: 10.0 } # 位置直线 + 姿态球面插值
+    - { name: multi_cart_ik_heuristic_traj_planner, plan_hz: 10.0 } # 多路点位姿 IK + 速度启发式拼接
+    - { name: multi_cart_polyline_traj_planner, plan_hz: 10.0 } # 多路点位置折线 + 姿态球面插值
+    - { name: multi_cart_arc_slerp_traj_planner, plan_hz: 10.0 } # 三帧位置圆弧 + 姿态球面插值
   control:
     - { name: joint_position_direct_controller, ctrl_hz: 200.0 } # 电机模式由控制器 MODE 类属性指定
     - name: joint_drag_teach_controller # 拖动示教：MIT 重力补偿 + 阻尼/刚度，平衡点缓释跟随
