@@ -287,10 +287,10 @@ def build_members(arm, params_of: dict) -> list:
     :param params_of: ctrl_yaml_params 的结果（键存在 = 已配置；参数已剥离 ctrl_hz 起搏键）。
     :return: [{"name", "cls", "mode", "inst"（构造失败为 None）, "src"（参数来源）, "err",
               "params"（yaml 条目参数，未配置为空 dict）, "configured"（yaml 是否配置）}, ...]，
-             顺序 = REGISTRY 注册顺序。
+             顺序 = REGISTRY 字典序。
     """
     members = []                                          # 成员记录累积器
-    for name, cls in REGISTRY.items():                    # 注册表全成员逐个构造（新成员自动纳入）
+    for name, cls in sorted(REGISTRY.items()):            # 注册表全成员逐个构造（新成员自动纳入）
         mode = getattr(cls, "MODE", None)                 # 类属性 MODE（合法性在 ② 判定）
         try:
             inst, src = build_ctrl_instance(name, params_of)   # 与 robotics_check 第二级同口径
@@ -900,7 +900,7 @@ if not HEADLESS:
             """表 1「契约检查表」：行 = REGISTRY 成员，列 = MODE 与三类用例结论 + 汇总结论。"""
             box = QGroupBox("契约检查表")                 # 表 1 分组框
             v = QVBoxLayout(box)                          # 分组内纵向布局
-            members = list(REGISTRY.items())              # 行 = 注册表全成员（顺序与 ② 一致）
+            members = sorted(REGISTRY.items())            # 行 = 注册表全成员（顺序与 ② 一致）
             n_col = len(self.CHECK_HEADERS)               # 列数（6）
             self.check_table = QTableWidget(len(members), n_col)  # 行数随注册表伸缩
             self.check_table.setHorizontalHeaderLabels(self.CHECK_HEADERS)
