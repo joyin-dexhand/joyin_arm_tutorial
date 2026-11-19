@@ -5,9 +5,9 @@
 2. 拼接复用 3.1 方法：中间路点速度启发式定值（左右段位移反号或任一为零时置 0）、逐段
    物理时间三次式解析解，拼接 C¹、路点精确经过；采样按 np.searchsorted 定位段、
    超全程保持末段末端状态；
-3. 采样输出关节三要素，不含末端参考；终点速度取末帧 dq（缺省 0）。
-无效目标（空 / pose 缺失 / time 非严格递增含首帧过期）回退恒定 q_home；
-剔除后路点数不足（全部不可达）视为规划失败（返回 False，不发布新段）。
+3. 采样输出关节三要素，不含末端参考；终点速度取末帧 dq（缺省 0）；
+4. 无效目标（空 / pose 缺失 / time 非严格递增含首帧过期）回退恒定 q_home；剔除后路点数不足
+   （全部不可达）视为规划失败（返回 False，不发布新段）。
 """
 from __future__ import annotations
 
@@ -33,9 +33,8 @@ _Segment = Tuple[float, np.ndarray, Tuple[np.ndarray, ...]]
 class MultiCartIkHeuristicTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """无参构造：拼接轨迹缓存与无效目标告警去重标志置空（首次 plan 前采样将抛错）。"""
+        """无参构造：拼接轨迹缓存置空（首次 plan 前采样将抛错）。"""
         self._seg: Optional[_Segment] = None             # 当前拼接轨迹（原子发布）
-        self._invalid_warned: bool = False               # 无效目标告警去重（有效规划后复位）
 
     @staticmethod
     def _frame_pose(fr: TrajFrame):
@@ -95,18 +94,15 @@ class MultiCartIkHeuristicTrajPlanner(TrajPlanner):
             elif float(t_arr[0]) <= now:
                 fault = "首帧到达时刻已过期（不晚于当前时刻）"
         if fault:
-            if not self._invalid_warned:
-                logger.warning(
-                    "traj_planner_multi_cart_ik_heuristic.py - MultiCartIkHeuristicTrajPlanner."
-                    f"plan：目标无效（{fault}），已回退恒定 q_home；"
-                    "请给定各帧 pose 有效、time 严格递增且首帧未过期的目标序列")
-                self._invalid_warned = True
+            logger.warning(
+                "traj_planner_multi_cart_ik_heuristic.py - MultiCartIkHeuristicTrajPlanner."
+                f"plan：目标无效（{fault}），已回退恒定 q_home；"
+                "请给定各帧 pose 有效、time 严格递增且首帧未过期的目标序列")
             # 无效目标：零系数退化段 = 恒定保持 q_home（同域内无效口径）
             deg = np.zeros((1, q_home.size, 4))
             deg[0, :, 0] = q_home
             self._seg = (now, np.array([now, now]), (deg[0],))
             return True
-        self._invalid_warned = False                     # 有效规划后复位告警去重
         st = arm.get_state_arm()
         if st is None:
             raise RuntimeError(

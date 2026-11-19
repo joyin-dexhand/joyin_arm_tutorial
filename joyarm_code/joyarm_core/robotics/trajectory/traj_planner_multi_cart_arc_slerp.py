@@ -6,8 +6,8 @@
 2. 圆心角按两段有向角 atan2 求和（和为负加 2π，规避超半圈错取补角），位置
    x_e(s)=c+R(n̂,γs)·r₁、速度 ẋ_e=γ·ṡ·n̂×(x_e−c)；三点近共线时圆弧退化为直线；
    t₁−t₀≤0.1 s 时跳过直线过渡（t≤t₁ 恒定第一点位姿与零速度、t≥t₁ 走圆弧段）；
-3. 采样输出位姿与速度，不含关节参考；按绝对时间定位段、超全程保持终点位姿（零速度）。
-无效目标（帧数≠3 / pose 缺失 / t₁ 过期或 t₃≤t₁）回退恒定 home 末端位姿。
+3. 采样输出位姿与速度，不含关节参考；按绝对时间定位段、超全程保持终点位姿（零速度）；
+4. 无效目标（帧数≠3 / pose 缺失 / t₁ 过期或 t₃≤t₁）回退恒定 home 末端位姿。
 """
 from __future__ import annotations
 
@@ -18,13 +18,15 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 from . import TrajPlanner
-from .traj_planner_single_cart_line_slerp import _EPS_LEN2, _EPS_OMEGA, _qconj, _qmul, _slerp
+from ...utils.transforms import quat_conj, quat_mul, slerp
 from ...utils.types import Pose, TrajFrame, Twist
 
 __all__ = ["MultiCartArcSlerpTrajPlanner"]
 
 logger = logging.getLogger("joyarm_core.traj_planner_multi_cart_arc_slerp")
 
+_EPS_OMEGA = 1e-9        # 两姿态视为相同的球心角下限（此时姿态恒定、角速度为 0）
+_EPS_LEN2 = 1e-18        # 直线长度平方下限（此时位置恒定、线速度为 0）
 _EPS_COLLINEAR = 1e-9    # 三点叉积模长下限（低于视为近共线，圆弧退化为直线）
 _SKIP_LINE_T = 0.1       # 跳过直线过渡的时限（s）：t₁−t₀ 不超过此值即视为已十分邻近第一点
 
@@ -51,20 +53,19 @@ def _attitude(quat0: np.ndarray, quat1: np.ndarray) -> Tuple[np.ndarray, np.ndar
     """一对端点姿态 → (用作终点的四元数, 转轴 ê, 球心角 Ω)：取负保最短弧；相同则 (quat1, 0, 0.0)。"""
     d = float(quat0 @ quat1)
     if d < 0.0:
-        quat1, d = -quat1, -d                           # 双覆盖取负：保 Ω ≤ π/2 走最短弧
+        quat1, d = -quat1, -d                         # 双覆盖取负：保 Ω ≤ π/2 走最短弧
     omega = float(np.arccos(np.clip(d, -1.0, 1.0)))
     if omega < _EPS_OMEGA:
-        return quat1, np.zeros(3), 0.0                  # 两姿态相同：恒定、角速度 0
-    q_delta = _qmul(quat1, _qconj(quat0))               # 相对旋转 (cosΩ, sinΩ·ê)
+        return quat1, np.zeros(3), 0.0                # 两姿态相同：恒定、角速度 0
+    q_delta = quat_mul(quat1, quat_conj(quat0))       # 相对旋转 (cosΩ, sinΩ·ê)
     return quat1, q_delta[1:] / np.sin(omega), omega
 
 
 class MultiCartArcSlerpTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """无参构造：圆弧轨迹缓存与无效目标告警去重标志置空（首次 plan 前采样将抛错）。"""
+        """无参构造：圆弧轨迹缓存置空（首次 plan 前采样将抛错）。"""
         self._seg: Optional[_Segment] = None             # 当前圆弧轨迹（原子发布）
-        self._invalid_warned: bool = False               # 无效目标告警去重（有效规划后复位）
 
     @staticmethod
     def _frame_pose(fr: TrajFrame):
@@ -147,12 +148,10 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
             elif t3 <= t1:
                 fault = "第三帧到达时刻不晚于第一帧（t₃ 须大于 t₁，t₂ 不参与计时）"
         if fault:
-            if not self._invalid_warned:
-                logger.warning(
-                    "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
-                    f"plan：目标无效（{fault}），已回退恒定 home 末端位姿；"
-                    "请给定恰三帧 pose 有效、t₁ 晚于当前时刻且 t₃ > t₁ 的目标序列")
-                self._invalid_warned = True
+            logger.warning(
+                "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
+                f"plan：目标无效（{fault}），已回退恒定 home 末端位姿；"
+                "请给定恰三帧 pose 有效、t₁ 晚于当前时刻且 t₃ > t₁ 的目标序列")
             # 无效目标：恒定保持 home 的末端位姿（不依赖实时状态——空目标试规划离线亦可通过）
             p_home = arm.solve_fkine(np.asarray(arm.home_arm, dtype=float).reshape(-1))
             x_home = np.asarray(p_home.position, dtype=float).reshape(-1).copy()
@@ -164,7 +163,6 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
                           ("line", 0.0, x_home, zeros3.copy(), (0.0, 0.0, 0.0),
                            q_home.copy(), q_home.copy(), 0.0, zeros3, None)))
             return True
-        self._invalid_warned = False                     # 有效规划后复位告警去重
         st = arm.get_state_arm()
         if st is None:
             raise RuntimeError(
@@ -184,7 +182,7 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         quat1 = quat1 / np.linalg.norm(quat1)            # 数值保险：路点四元数归一
         quat3 = quat3 / np.linalg.norm(quat3)
         t1, t3 = float(tt[0]), float(tt[2])
-        # ---- 直线过渡段（t0→t1）：起点衔接实时速度投影、末速 0；t1−t0 ≤ 0.1 s 时跳过 ----
+        # 直线过渡段（t0→t1）：起点衔接实时速度投影、末速 0；t1−t0 ≤ 0.1 s 时跳过
         quat1_t, e_t, omega_t = _attitude(quat0, quat1)  # 过渡段姿态对（取负保最短弧）
         if t1 - now <= _SKIP_LINE_T:
             # 跳过直线过渡：t ≤ t1 恒定第一点位姿与零速度（零长度直线段 + 恒定姿态实现）
@@ -199,7 +197,7 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
             line_seg = ("line", t1 - now, x0.copy(), dx.copy(), _cubic_s(t1 - now, s0dot, 0.0),
                         quat0.copy(), quat1_t.copy(), omega_t, e_t.copy(),
                         None if omega_t < _EPS_OMEGA else _cubic_s(t1 - now, r0dot, 0.0))
-        # ---- 圆弧段（t1→t3）：三点定圆、零端速；近共线退化为直线直接到终点 ----
+        # 圆弧段（t1→t3）：三点定圆、零端速；近共线退化为直线直接到终点
         quat3_a, e_a, omega_a = _attitude(quat1, quat3)  # 圆弧段姿态对（取负保最短弧）
         rot_arc = None if omega_a < _EPS_OMEGA else (0.0, 3.0, -2.0)   # 零端速三次时间律
         circ = self._circle(x1, x2, x3)
@@ -257,8 +255,7 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
             s_r = r1c * u + r2c * u ** 2 + r3c * u ** 3
             s_r = min(max(s_r, -0.5), 1.5)               # 数值保险：插值参数外扩限幅（同 line_slerp）
             sd_r = (r1c + 2.0 * r2c * u + 3.0 * r3c * u ** 2) / T
-            quat = _slerp(quat0, quat1, omega, s_r)
-            quat = quat / np.linalg.norm(quat)           # 数值保险：插值结果归一
+            quat = slerp(quat0, quat1, s_r)              # slerp 返回已归一化单位四元数
             angular = 2.0 * omega * sd_r * e_hat
         return TrajFrame(
             time=t,

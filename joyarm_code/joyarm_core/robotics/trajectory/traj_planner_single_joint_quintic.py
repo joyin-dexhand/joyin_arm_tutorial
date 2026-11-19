@@ -1,8 +1,9 @@
 """SingleJointQuinticTrajPlanner —— 到单点关节目标的五次多项式规划
 
 1. 由当前 `(q0, dq0, ddq0)` 到目标 `(q1, dq1, ddq1)`（起点 ddq 与目标 dq/ddq 缺省取 0），
-   位置+速度+加速度六边界条件闭式解五次多项式系数（归一化时间 τ∈[0,1]）；
-2. 时长 `T` = 目标绝对时刻 − 当前时刻，采样按绝对时间求值、`τ` 钳位 `[0, T]`（超出时刻保持末状态）；目标已过期则直接发布目标为恒定段（维持终点状态）；
+   位置+速度+加速度六边界条件闭式解五次多项式系数（归一化时间 τ∈[0,1]）。
+2. 时长 `T` = 目标绝对时刻 − 当前时刻，采样按绝对时间求值、`τ` 钳位 `[0, T]`（超出时刻保持末状态）；
+   目标已过期则直接发布目标为恒定段（维持终点状态）。
 3. `q` 为空或维度与 `home_arm` 不符视为无效，回退恒定保持 q_home。
 """
 from __future__ import annotations
@@ -20,7 +21,7 @@ __all__ = ["SingleJointQuinticTrajPlanner"]
 
 logger = logging.getLogger("joyarm_core.traj_planner_single_joint_quintic")
 
-# 每次规划后保存和发布的轨迹参数（发布后禁止原地修改）
+# 发布的五次段（不可变约定：发布后禁止原地修改）
 # (t0, T, a0, a1, a2, a3, a4, a5)，a* 均为 (n,) 归一化时间 τ∈[0,1] 的系数
 _Segment = Tuple[float, float, np.ndarray, np.ndarray, np.ndarray,
                  np.ndarray, np.ndarray, np.ndarray]
@@ -29,9 +30,8 @@ _Segment = Tuple[float, float, np.ndarray, np.ndarray, np.ndarray,
 class SingleJointQuinticTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """无参构造：五次段缓存与多帧告警去重标志置空（首次 plan 前采样将抛错）。"""
+        """无参构造：五次段缓存置空（首次 plan 前采样将抛错）。"""
         self._seg: Optional[_Segment] = None    # 当前五次段（原子发布）
-        self._multi_warned: bool = False        # 多帧告警去重（单帧/空目标规划后复位）
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
         """规划：单帧关节目标由当前状态解五次多项式（位置+速度+加速度六约束）。
@@ -55,17 +55,13 @@ class SingleJointQuinticTrajPlanner(TrajPlanner):
             if tq.size == q_home.size:
                 q1 = tq
         if len(targets) > 1:
-            if not self._multi_warned:
-                logger.warning(
-                    "traj_planner_single_joint_quintic.py - SingleJointQuinticTrajPlanner.plan：目标帧数 "
-                    f"{len(targets)} > 1，不支持多帧（仅支持单帧且 q 有效），"
-                    "已回退恒定 q_home；请每次只写一帧目标")
-                self._multi_warned = True
-        else:
-            self._multi_warned = False      # 单帧/空目标规划后复位告警去重
+            logger.warning(
+                "traj_planner_single_joint_quintic.py - SingleJointQuinticTrajPlanner.plan：目标帧数 "
+                f"{len(targets)} > 1，不支持多帧（仅支持单帧且 q 有效），"
+                "已回退恒定 q_home；请每次只写一帧目标")
         now = _time.time()
         if q1 is None:
-            # 无效目标：零系数退化段 = 恒定保持 q_home（限速由电机内部 与 backend 限位承担）
+            # 无效目标：零系数退化段 = 恒定保持 q_home（限速由电机内部与 backend 限位承担）
             zeros = np.zeros_like(q_home)
             self._seg = (now, 0.0, q_home.copy(), zeros, zeros, zeros, zeros, zeros)
             return True
@@ -95,7 +91,7 @@ class SingleJointQuinticTrajPlanner(TrajPlanner):
             else np.asarray(targets[0].dq, dtype=float).reshape(-1)
         ddq1 = np.zeros_like(q1) if targets[0].ddq is None \
             else np.asarray(targets[0].ddq, dtype=float).reshape(-1)
-        T = float(targets[0].time) - now                # 过期已拦截，此处 T > 0
+        T = float(targets[0].time) - now                # 已过期分支已拦截，此处 T > 0
         delta = q1 - q0
         a0 = q0
         a1 = dq0 * T
@@ -103,7 +99,7 @@ class SingleJointQuinticTrajPlanner(TrajPlanner):
         a3 = 10.0 * delta - (6.0 * dq0 + 4.0 * dq1) * T + 0.5 * (ddq1 - 3.0 * ddq0) * T ** 2
         a4 = -15.0 * delta + (8.0 * dq0 + 7.0 * dq1) * T + 0.5 * (3.0 * ddq0 - 2.0 * ddq1) * T ** 2
         a5 = 6.0 * delta - 3.0 * (dq0 + dq1) * T + 0.5 * (ddq1 - ddq0) * T ** 2
-        # 对象整体一次性原子发布
+        # 打包不可变、一次性原子发布（并发契约）
         self._seg = (now, T, a0.copy(), a1, a2, a3, a4, a5)
         return True
 
@@ -111,7 +107,7 @@ class SingleJointQuinticTrajPlanner(TrajPlanner):
         """采样：按绝对时间求值归一化五次多项式（超出末端则保持末状态）。
 
         :param t: 采样时刻（s，绝对时间）。
-        :return: 此刻轨迹帧 `TrajFrame`。
+        :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq 为多项式及其一、二阶导数，单位 rad / rad/s / rad/s²）。
         """
         if self._seg is None:
             raise RuntimeError(
@@ -120,7 +116,7 @@ class SingleJointQuinticTrajPlanner(TrajPlanner):
         tau = min(max(float(t) - t0, 0.0), T)
         if T <= 0.0:
             # 退化恒定段（无效回退/已过期）：τ 恒 0，dq/ddq 恒 0，避免归一化除零
-            return TrajFrame(time=float(t), q=a0.copy(),dq=np.zeros_like(a0), ddq=np.zeros_like(a0))
+            return TrajFrame(time=float(t), q=a0.copy(), dq=np.zeros_like(a0), ddq=np.zeros_like(a0))
         s = tau / T                                   # 归一化时间 s ∈ [0, 1]
         return TrajFrame(
             time=float(t),

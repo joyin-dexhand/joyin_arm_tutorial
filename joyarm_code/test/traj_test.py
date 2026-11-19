@@ -24,7 +24,7 @@ trajectory 轨迹规划测试（GUI / --headless 双形态）
          每成员 7 项断言——构造为基类实例、未规划先采样抛受控异常（RuntimeError/ValueError）、
          适用目标形态探测
          （按序试探单帧关节 / 两帧关节链 / 两帧位姿链 / 三帧位姿链 / 单帧位姿，命中 = plan
-         返回 True 且末帧采样显著离开 home）、采样序列有限、终点保持、无效目标受控、多帧告警去重；
+         返回 True 且末帧采样显著离开 home）、采样序列有限、终点保持、无效目标受控、多帧重复规划受控；
       ③ 分析结论：成员 × 契约项矩阵 + 断言统计（观察行不计统计分母）。
     二分机制：构造抛错、产物非基类实例或形态探测无命中时——已配置进型号 yaml 的成员记断言失败，
     未配置的成员记观察行（本型号不适用），且不再跑该成员其余契约。
@@ -51,7 +51,7 @@ trajectory 轨迹规划测试（GUI / --headless 双形态）
 ==============================================================================
 """
 
-import logging                                           # 捕获规划器告警（多帧去重）+ 收尾静默既有告警
+import logging                                           # 捕获规划器告警（多帧重复规划次数观察）+ 收尾静默既有告警
 import sys                                               # 命令行参数解析与模块搜索路径注入
 import time                                              # 目标到达时刻与采样时刻（Unix 绝对秒）
 import unicodedata                                       # 终端显示宽度（全角字符占 2 列）保证表格对齐
@@ -106,7 +106,7 @@ CONTRACT_ITEMS = (                                       # ②③ 通用契约 7
     ("终点保持", f"到达后 +{HOLD_OFFSETS[0]:.0f}s/+{HOLD_OFFSETS[1]:.0f}s 采样与终点状态最大偏差 ≤ {HOLD_TOL:.0e}"
                 "（关节目标比目标 q、位姿目标比目标 pose 位置；输出域与目标域交叉时比首检查点帧）"),
     ("无效目标", "五类无效目标返 bool 或抛 ValueError（其他异常即未通过），且其后采样仍合规"),
-    ("多帧告警", "同一多帧目标重复 plan 3 次均受控处理，且告警 ≤1 次（不随规划节拍刷屏）"),
+    ("多帧重复规划", "同一多帧目标重复 plan 3 次均受控处理（返 bool 或受控异常）；告警次数如实记录（多帧拒绝型每次告警、不去重）"),
 )
 
 
@@ -219,7 +219,7 @@ class StubArm:
 
 
 class _WarnCounter(logging.Handler):
-    """joyarm_core 包级 logger 上的告警计数器：缓存 WARNING 消息文本，验证多帧告警去重。
+    """joyarm_core 包级 logger 上的告警计数器：缓存 WARNING 消息文本，记录多帧重复规划的告警次数。
 
     挂包级而非逐规划器模块 logger：域内各模块 logger 名均以 ``joyarm_core.`` 开头（含新注册成员），
     逐模块挂载覆盖不到注册名不可预知的新成员。仅在 with 块内挂载（即 run_all_checks 检查期间，
@@ -492,7 +492,8 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
         notes.append(f"{why}→{how}{'✓' if handled else '✗'}")
     checks.append(record(f"{name}：五类无效目标受控处理（返 bool 或抛 ValueError）且其后采样仍合规",
                          n_hit == len(bads), "；".join(notes), f"{n_hit}/{len(bads)} 受控"))
-    # 断言 g：同一多帧目标重复 plan 3 次受控处理，且告警 ≤1 次（不随规划节拍刷屏）
+    # 断言 g：同一多帧目标重复 plan 3 次均受控处理；告警次数不作判据、如实记录展示
+    #（多帧拒绝型每次告警、接受多帧型为 0、多目标型对异类目标的无效目标告警去重属另一机制）
     frames, bad_how, how = multi_targets(home), "", ""
     counter.messages.clear()
     for _ in range(3):
@@ -500,8 +501,8 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
         if not handled_g and not bad_how:
             bad_how = how                                # 首个未受控形态（作关键数值展示）
     n_warn = len(counter.messages)
-    checks.append(record(f"{name}：同一多帧目标重复 plan 3 次受控处理且告警 ≤1 次（去重）",
-                         not bad_how and n_warn <= 1, f"plan {bad_how or how}，告警 {n_warn} 次",
+    checks.append(record(f"{name}：同一多帧目标重复 plan 3 次受控处理",
+                         not bad_how, f"plan {bad_how or how}，告警 {n_warn} 次",
                          bad_how or f"告警 {n_warn} 次"))
     return checks, form
 

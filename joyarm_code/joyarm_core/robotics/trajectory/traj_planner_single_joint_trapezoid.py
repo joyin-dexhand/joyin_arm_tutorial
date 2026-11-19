@@ -3,9 +3,10 @@
 1. 由当前 `(q0, dq0)` 到目标 `(q1, dq1)`（`target.dq` 缺省则取 0），限加速度 `a`、限巡航速度 `v_max`：
    巡航速度 `V` 按「居大 / 居小 / 居中升 / 居中降」四情形掩码向量化解出（固定顺序取首个可行），
    轨迹为「首匀变速 - 巡航 - 末匀变速」三区段（加速度分段恒定 ±a / 0）；
+   四情形解 V、最短时限 T_min 与构造参数广播由本文件自持私有助手承担。
 2. 时长 `T` = 目标绝对时刻 − 当前时刻，采样按绝对时间求值、`τ` 钳位 `[0, 1]`（超出时刻保持末状态）；
    目标已过期则直接发布目标为恒定段；`T` 过短无可行解时逐关节解最短时限 `T_min`（三角形 / 限速卡位），
-   拓展 `T` 后重解（宁迟到不超限，同一拓展场景只告警一次）；
+   拓展 `T` 后重解（宁迟到不超限）。
 3. `q` 为空或维度与 `home_arm` 不符视为无效，回退恒定保持 q_home。
 """
 from __future__ import annotations
@@ -158,8 +159,6 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
                     f"__init__：{name} 须为正有限数（收到 {arr.tolist()}）；"
                     "请检查 config robotics.trajectory 条目键或构造参数")
         self._seg: Optional[_Segment] = None     # 当前梯形段（原子发布）
-        self._multi_warned: bool = False         # 多帧告警去重（单帧/空目标规划后复位）
-        self._extend_warned: bool = False        # 时长拓展告警去重（未拓展的规划后复位）
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
         """规划：单帧关节目标由当前状态解梯形速度段（限加速度 + 限巡航速度三区段）。
@@ -168,7 +167,7 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
         :param target: 目标帧，单点或序列——仅取单帧的 `q/dq/time`（`dq` 为终点速度、缺省则取 0）。
         :return: 是否完成规划（无效目标回退恒定 q_home 亦返回 `True`）。
         :raises ValueError: q 有效但目标帧 `time` 为 `None`；或 v_max/a 序列长度与关节维数不符。
-        :raises RuntimeError: `arm.get_state_arm()` 返回 `None`。
+        :raises RuntimeError: `arm.get_state_arm()` 返回 `None`，无法取规划起点。
 
         **实现**：四情形解巡航速度 `V`（固定顺序取首个可行：落情形区间、`|V|<=v_max`、`tau1+tau3<=1`）；
             `T` 过短无可行解时逐关节解最短时限 `T_min`（顺/逆三角形，`|V*|>v_max` 卡位按 `V=±v_max`
@@ -183,18 +182,14 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
             if tq.size == q_home.size:
                 q1 = tq
         if len(targets) > 1:
-            if not self._multi_warned:
-                logger.warning(
-                    "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner.plan：目标帧数 "
-                    f"{len(targets)} > 1，不支持多帧（仅支持单帧且 q 有效），"
-                    "已回退恒定 q_home；请每次只写一帧目标")
-                self._multi_warned = True
-        else:
-            self._multi_warned = False      # 单帧/空目标规划后复位告警去重
+            logger.warning(
+                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner.plan：目标帧数 "
+                f"{len(targets)} > 1，不支持多帧（仅支持单帧且 q 有效），"
+                "已回退恒定 q_home；请每次只写一帧目标")
         now = _time.time()
         zeros = np.zeros_like(q_home)
         if q1 is None:
-            # 无效目标：零速度退化段 = 恒定保持 q_home（限速由电机内部 与 backend 限位承担）
+            # 无效目标：零速度退化段 = 恒定保持 q_home（限速由电机内部与 backend 限位承担）
             self._seg = (now, 0.0, q_home.copy(), q_home.copy(), zeros.copy(), zeros.copy(),
                          zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy())
             return True
@@ -230,16 +225,12 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
             t_new = max(T, t_min)
             if t_new <= T:                            # 浮点边界：微增保证重解可行
                 t_new = T + max(1e-12, 1e-12 * T)
-            if not self._extend_warned:
-                logger.warning(
-                    "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
-                    f"plan：期望时长 T={T:.6f}s 过短（梯形无可行解），已拓展为 T={t_new:.6f}s"
-                    "（宁迟到不超限）；请增大目标帧 time 或减小位移/放宽 v_max、a")
-                self._extend_warned = True
+            logger.warning(
+                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
+                f"plan：期望时长 T={T:.6f}s 过短（梯形无可行解），已拓展为 T={t_new:.6f}s"
+                "（宁迟到不超限）；请增大目标帧 time 或减小位移/放宽 v_max、a")
             T = t_new
             V, tau1, tau3, a1, a3 = _solve_cruise(dq0, dq1, dth, T, v_max, a)
-        else:
-            self._extend_warned = False               # 未拓展的规划后复位告警去重
         if not np.all(np.isfinite(V)):
             # 理论不可达（拓展后仍无解，异常输入组合）：保安全——恒定保持当前 q0，放弃本次运动
             logger.error(
@@ -257,7 +248,7 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
         """采样：按绝对时间求值，`τ` 钳位 `[0, 1]`（超终点保持末状态，三区段分段求值）。
 
         :param t: 采样时刻（s，绝对时间）。
-        :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq 为三区段位置 / 速度 / 加速度）。
+        :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq 为三区段位置 / 速度 / 加速度，单位 rad / rad/s / rad/s²）。
         """
         if self._seg is None:
             raise RuntimeError(

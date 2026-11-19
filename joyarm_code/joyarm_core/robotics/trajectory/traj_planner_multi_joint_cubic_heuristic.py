@@ -1,10 +1,10 @@
 """MultiJointCubicHeuristicTrajPlanner —— 多路点关节目标的速度启发式三次多项式拼接规划
 
 1. 路点链 = 当前 `(q0, dq0)` + 各目标帧（`time` 为绝对到达时刻、严格递增），中间路点速度由
-   启发式公式 `θ̇k=2·d1·d2/((d1+d2)·(T1+T2))` 直接定出（d1·d2≤0 即折返或零位移时置 0）；
+   启发式公式 `θ̇k=2·d1·d2/((d1+d2)·(T1+T2))` 直接定出（d1·d2≤0 即折返或零位移时置 0）。
 2. 每段为物理时间三次式（与单点三次同式）四约束解析解，全部段系数打包为单一不可变对象一次性
    原子发布；采样按 `np.searchsorted` 定位段、段内 `τ` 钳位 `[0, Tk]`（早于起点钳 `τ=0`、
-   超全程保持末段末端状态），拼接点位置、速度连续（C¹）；
+   超全程保持末段末端状态），拼接点位置，速度连续（C¹）。
 3. 空目标、任一帧 `q` 缺失/维度与 `home_arm` 不符、`time` 非严格递增（含首帧已过期）视为无效，
    回退恒定保持 q_home；终点速度取末帧 `dq`（缺省则取 0）。
 """
@@ -32,9 +32,8 @@ _Segment = Tuple[float, np.ndarray, Tuple[np.ndarray, ...]]
 class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """无参构造：拼接轨迹缓存与无效目标告警去重标志置空（首次 plan 前采样将抛错）。"""
+        """无参构造：拼接轨迹缓存置空（首次 plan 前采样将抛错）。"""
         self._seg: Optional[_Segment] = None             # 当前拼接轨迹（原子发布）
-        self._invalid_warned: bool = False               # 无效目标告警去重（有效规划后复位）
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
         """规划：多路点目标由当前状态起步，路点速度启发式定值后逐段解析解三次拼接。
@@ -83,18 +82,15 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
             elif float(t_arr[0]) <= now:
                 fault = "首帧到达时刻已过期（不晚于当前时刻）"
         if fault:
-            if not self._invalid_warned:
-                logger.warning(
-                    "traj_planner_multi_joint_cubic_heuristic.py - MultiJointCubicHeuristicTrajPlanner."
-                    f"plan：目标无效（{fault}），已回退恒定 q_home；"
-                    "请给定各帧 q 有效、time 严格递增且首帧未过期的目标序列")
-                self._invalid_warned = True
+            logger.warning(
+                "traj_planner_multi_joint_cubic_heuristic.py - MultiJointCubicHeuristicTrajPlanner."
+                f"plan：目标无效（{fault}），已回退恒定 q_home；"
+                "请给定各帧 q 有效、time 严格递增且首帧未过期的目标序列")
             # 无效目标：零系数退化段 = 恒定保持 q_home（限速由电机内部与 backend 限位承担）
             deg = np.zeros((1, q_home.size, 4))
             deg[0, :, 0] = q_home
             self._seg = (now, np.array([now, now]), (deg[0],))
             return True
-        self._invalid_warned = False                     # 有效规划后复位告警去重
         st = arm.get_state_arm()
         if st is None:
             raise RuntimeError(

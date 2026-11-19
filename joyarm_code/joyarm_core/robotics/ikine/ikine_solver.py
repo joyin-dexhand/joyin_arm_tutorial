@@ -6,7 +6,7 @@
     - :meth:`solve(arm, pose, frame, q0, tol, iters)` —— 返回**单组解**：数值法从 `q0` 迭代；解析法经限位剔除后取距 `q0` 最近解；
     - :meth:`solve_all(arm, pose)` —— 由解析法实现后可使用，返回**全部解析解**（6R 通常 8 组）。
 
-子类需实现：
+子类须实现：
     - :meth:`solve(arm, pose, frame, q0, tol, iters)` —— 单解，数值法迭代 或 解析法选解；
     - :meth:`solve_all(arm, pose)` —— 解析法可选实现，求解全部解析解；默认抛 `NotImplementedError`。
 

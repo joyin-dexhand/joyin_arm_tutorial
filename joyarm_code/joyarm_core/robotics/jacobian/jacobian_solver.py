@@ -6,7 +6,7 @@
     - :meth:`jac(arm, q, frame)` —— `(6,n)` 雅可比本体（基座系）；
     - :meth:`jac_pinv_damped(arm, q, frame, damping)` —— 雅可比的阻尼最小二乘广义逆。
 
-子类需实现：
+子类须实现：
     - :meth:`jac(arm, q, frame)` —— 6×n 雅可比（基座系）。
 """
 from __future__ import annotations

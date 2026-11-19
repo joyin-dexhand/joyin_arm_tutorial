@@ -8,7 +8,7 @@
     - :meth:`coriolis(arm, q, dq)` —— 科氏/向心项 C；
     - :meth:`gravity(arm, q)` —— 重力项 G。
 
-子类需实现：
+子类须实现：
     - :meth:`idyn(arm, q, dq, ddq)` —— 由关节状态与加速度计算关节力矩 τ；
     - :meth:`mass_matrix(arm, q)` —— 计算关节空间惯量矩阵 M(q)；
     - :meth:`coriolis(arm, q, dq)` —— 计算科氏/向心项 C(q,dq)；
