@@ -1,13 +1,16 @@
 """SingleJointTrapezoidTrajPlanner —— 到单点关节目标的梯形速度规划
 
-1. 由当前 `(q0, dq0)` 到目标 `(q1, dq1)`（`target.dq` 缺省则取 0），限加速度 `a`、限巡航速度 `v_max`：
-   巡航速度 `V` 按「居大 / 居小 / 居中升 / 居中降」四情形掩码向量化解出（固定顺序取首个可行），
-   轨迹为「首匀变速 - 巡航 - 末匀变速」三区段（加速度分段恒定 ±a / 0）；
-   四情形解 V、最短时限 T_min 与构造参数广播由本文件自持私有助手承担。
-2. 时长 `T` = 目标绝对时刻 − 当前时刻，采样按绝对时间求值、`τ` 钳位 `[0, 1]`（超出时刻保持末状态）；
-   目标已过期则直接发布目标为恒定段；`T` 过短无可行解时逐关节解最短时限 `T_min`（三角形 / 限速卡位），
-   拓展 `T` 后重解（宁迟到不超限）。
-3. `q` 为空或维度与 `home_arm` 不符视为无效，回退恒定保持 q_home。
+1. 目标帧有效性判断：target 须为单帧且 `q` 非 None、维度与 `home_arm` 一致（`dq` 为终点速度、缺省取 0）。
+2. 规划器的工作原理：由当前 `(q0, dq0)` 到目标 `(q1, dq1)`，在限加速度 `a`、限巡航速度 `v_max` 下解
+   「首匀变速 - 巡航 - 末匀变速」三区段梯形段（加速度分段恒定 ±a / 0）；巡航速度 `V` 按
+   「居大 / 居小 / 居中升 / 居中降」四情形掩码向量化解出（固定顺序取首个可行）；
+   时长 `T` = 目标绝对时刻 − 当前时刻，采样按绝对时间求值、`τ` 钳位 `[0, 1]`（超出时刻保持末状态）；
+   四情形解 V、最短时限与构造参数广播由本文件自持私有助手承担。
+3. 无效与故障时保底：帧无效（帧数非 1、q None/维度不符/非有限、time 无效）则直发 home_arm
+   恒定段；目标已过期恒定发布目标 q1（维持终点状态）；T 过短无可行解时逐关节
+   解最短时限 T_min（三角形 / 限速卡位）拓展 T 后重解（宁迟到不超限），拓展后仍无可行解则
+   恒定保持当前 q0 放弃本次运动；其他非规划类意外情况（如取不到机械臂状态）
+   则 warn 保留上次轨迹并返回 False。
 """
 from __future__ import annotations
 
@@ -24,14 +27,8 @@ __all__ = ["SingleJointTrapezoidTrajPlanner"]
 
 logger = logging.getLogger("joyarm_core.traj_planner_single_joint_trapezoid")
 
-# 发布的梯形段（不可变约定：发布后禁止原地修改）
-# (t0, T, q0, q1, dq0, dq1, V, tau1, tau3, a1, a3)：标量 ×2 + (n,) ×9，
-# V 为巡航速度，tau1/tau3 为首末匀变速段归一化时长，a1/a3 为其符号加速度（±a）
-_Segment = Tuple[float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray,
-                 np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
-
-_TOL = 1e-9     # 可行性容差（情形区间端点 / |V|<=v_max / tau1+tau3<=1）
-_EPS = 1e-12    # 二次判别式负值容忍（三角形边界双根的浮点舍入）
+_TOL = 1e-9                                              # 可行性容差（情形区间端点 / |V|<=v_max / tau1+tau3<=1）
+_EPS = 1e-12                                             # 二次判别式负值容忍（三角形边界双根的浮点舍入）
 
 
 def _brake_term(v, v_end, a):
@@ -51,17 +48,9 @@ def _feasible(v, dq0, dq1, v_lo, v_hi, v_max, aT):
 
 def _solve_cruise(dq0, dq1, dth, T, v_max, a):
     """四情形解各关节巡航速度 `V`（同一单调映射的代数分支，固定顺序取首个可行）。
-
-    :param dq0: `(n,)` 起点速度，rad/s。
-    :param dq1: `(n,)` 终点速度，rad/s。
-    :param dth: `(n,)` 位移 `q1−q0`，rad。
-    :param T: 时长，s。
-    :param v_max: `(n,)` 巡航速度上限，rad/s。
-    :param a: `(n,)` 加速度幅值，rad/s²。
-    :return: `(V, tau1, tau3, a1, a3)`——巡航速度（无可行解关节为 `NaN`）、首末匀变速段
-        归一化时长与符号加速度（`a1/a3` 取 `±a`，符号由 `V` 与两端速度大小关系定）。
-    """
-    aT = a * T                                    # 匀变速段的归一化速度增量基数
+    dq0/dq1/dth/T/v_max/a：起终点速度、位移、时长、巡航上限、加速度幅值（(n,)，rad/s、rad、s、rad/s、rad/s²）。
+    返回 (V, tau1, tau3, a1, a3)：无可行解关节 V 为 NaN；tau1/tau3 首末匀变速段归一化时长；a1/a3 为符号加速度 ±a。"""
+    aT = a * T                                           # 匀变速段的归一化速度增量基数
     S = dq0 + dq1
     Q = 0.5 * (dq0 ** 2 + dq1 ** 2)
     hi = np.maximum(dq0, dq1)
@@ -70,7 +59,7 @@ def _solve_cruise(dq0, dq1, dth, T, v_max, a):
     # 情形一（匀速最大 V>=dq0 且 V>=dq1）：V²−(aT+S)V+(aΔθ+Q)=0 取小根（大根必违 tau1+tau3<=1）
     b, c = aT + S, a * dth + Q
     disc = b * b - 4.0 * c
-    real = disc >= -_EPS * (b * b + np.abs(c) + 1.0)   # 双根边界的浮点舍入容忍
+    real = disc >= -_EPS * (b * b + np.abs(c) + 1.0)     # 双根边界的浮点舍入容忍
     v1 = 0.5 * (b - np.sqrt(np.maximum(disc, 0.0)))
     ok = np.isnan(V) & real & _feasible(v1, dq0, dq1, hi, np.inf, v_max, aT)
     V = np.where(ok, v1, V)
@@ -102,15 +91,8 @@ def _solve_cruise(dq0, dq1, dth, T, v_max, a):
 
 def _min_duration(dq0, dq1, dth, v_max, a):
     """逐关节最短时限 `T_min`（巡航段恰为零的三角形；`|V*|>v_max` 时代入 `V=±v_max` 反解）。
-
-    :param dq0: `(n,)` 起点速度，rad/s。
-    :param dq1: `(n,)` 终点速度，rad/s。
-    :param dth: `(n,)` 位移 `q1−q0`，rad。
-    :param v_max: `(n,)` 巡航速度上限，rad/s。
-    :param a: `(n,)` 加速度幅值，rad/s²。
-    :return: `(n,)` 最短时限，s（顺行 / 逆行三角形按峰值与两端速度的大小关系至多一者有效，
-        二者边界重合时同值；均无效的关节返回 `-inf`，理论上不出现）。
-    """
+    dq0/dq1/dth/v_max/a 语义同 `_solve_cruise`；返回 (n,) 最短时限，s。
+    顺行/逆行三角形按峰值与两端速度大小关系至多一者有效（边界重合时同值），均无效关节返回 `-inf`（理论上不出现）。"""
     S = dq0 + dq1
     Q = 0.5 * (dq0 ** 2 + dq1 ** 2)
     hi = np.maximum(dq0, dq1)
@@ -142,14 +124,17 @@ def _broadcast(name, arr, n):
     return arr
 
 
+# 发布的梯形段（不可变约定：发布后禁止原地修改）
+# (t0, T, q0, q1, dq0, dq1, V, tau1, tau3, a1, a3)：标量 ×2 + (n,) ×9，
+# V 为巡航速度，tau1/tau3 为首末匀变速段归一化时长，a1/a3 为其符号加速度（±a）
+_Segment = Tuple[float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray,
+                 np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
+
+
 class SingleJointTrapezoidTrajPlanner(TrajPlanner):
 
     def __init__(self, v_max=4.5, a=5.0):
-        """梯形参数经 config `robotics.trajectory` 条目键注入（缺省即无参可用）。
-
-        :param v_max: 巡航速度上限，rad/s；标量或 (n,) 序列，plan 时广播到各关节。
-        :param a: 加速度幅值，rad/s²；标量或 (n,) 序列，plan 时广播到各关节。
-        """
+        """构造：注入巡航速度上限 `v_max` 与加速度幅值 `a`（经 config `robotics.trajectory` 条目键，缺省即无参可用；均须正有限，标量或 (n,) 序列，plan 时广播到各关节）。"""
         self._v_max = np.atleast_1d(np.asarray(v_max, dtype=float)).reshape(-1)
         self._a = np.atleast_1d(np.asarray(a, dtype=float)).reshape(-1)
         for name, arr in (("v_max", self._v_max), ("a", self._a)):
@@ -158,72 +143,90 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
                     "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
                     f"__init__：{name} 须为正有限数（收到 {arr.tolist()}）；"
                     "请检查 config robotics.trajectory 条目键或构造参数")
-        self._seg: Optional[_Segment] = None     # 当前梯形段（原子发布）
+        self._seg: Optional[_Segment] = None             # 当前梯形段（原子发布）
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
         """规划：单帧关节目标由当前状态解梯形速度段（限加速度 + 限巡航速度三区段）。
 
+        先做目标帧有效性判断；有效时在给定 T 下四情形解各关节巡航速度 V（固定顺序取首个可行），
+        部分关节无可行解时逐关节解最短时限 T_min 并拓展 T 后重解（可到 tau1+tau3=1 的三角退化、
+        巡航段为空；宁迟到不超限），拓展后仍无解则保安全恒定保持当前 q0；帧无效直发零速度退化段
+        （恒定 home_arm）并返回 True，目标已过期直接恒定发布目标 q1；取不到机械臂状态则告警、
+        保留上次轨迹并返回 False。
+
         :param arm: 机械臂对象（起点读 `arm.get_state_arm()` 的 q/dq）。
         :param target: 目标帧，单点或序列——仅取单帧的 `q/dq/time`（`dq` 为终点速度、缺省则取 0）。
-        :return: 是否完成规划（无效目标回退恒定 q_home 亦返回 `True`）。
-        :raises ValueError: q 有效但目标帧 `time` 为 `None`；或 v_max/a 序列长度与关节维数不符。
-        :raises RuntimeError: `arm.get_state_arm()` 返回 `None`，无法取规划起点。
-
-        **实现**：四情形解巡航速度 `V`（固定顺序取首个可行：落情形区间、`|V|<=v_max`、`tau1+tau3<=1`）；
-            `T` 过短无可行解时逐关节解最短时限 `T_min`（顺/逆三角形，`|V*|>v_max` 卡位按 `V=±v_max`
-            反解），`T` 拓展为 `max(T, max T_min)` 后重解（可到 `tau1+tau3=1` 的三角退化、巡航段为空）；
-            无效目标发布零速度退化段（恒定 q_home），目标已过期直接恒定发布目标 q1。
+        :return: 是否完成规划（帧无效直发恒定 home_arm、拓展后仍无解保 q0 亦返回 `True`；取不到机械臂状态返回 `False`）。
+        :raises ValueError: v_max/a 序列长度与关节维数不符（plan 时 `_broadcast` 广播校验）。
         """
+        # ============ 1. 目标有效性判断（无效直发 home） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
-        q_home = np.asarray(arm.home_arm, dtype=float).reshape(-1)
+        home_arm = np.asarray(arm.home_arm, dtype=float).reshape(-1)
         q1: Optional[np.ndarray] = None
+        fault = ""                                       # 目标帧的无效原因（空 = 无效）
         if len(targets) == 1 and targets[0].q is not None:
             tq = np.asarray(targets[0].q, dtype=float).reshape(-1)
-            if tq.size == q_home.size:
+            if tq.size != home_arm.size:
+                fault = f"q 维度 {tq.size} 与 home_arm 维度 {home_arm.size} 不符"
+            elif not bool(np.all(np.isfinite(tq))):
+                fault = "q 含非有限值（NaN/inf）"
+            else:
                 q1 = tq
-        if len(targets) > 1:
-            logger.warning(
-                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner.plan：目标帧数 "
-                f"{len(targets)} > 1，不支持多帧（仅支持单帧且 q 有效），"
-                "已回退恒定 q_home；请每次只写一帧目标")
+        elif len(targets) == 1:
+            fault = "q 为 None"
+        elif len(targets) > 1:
+            fault = f"目标帧数 {len(targets)} > 1，不支持多帧"
+        elif not targets:
+            fault = "目标为空"
+        t_goal = targets[0].time if targets else None    # 多帧情形亦只用首帧 time
         now = _time.time()
-        zeros = np.zeros_like(q_home)
-        if q1 is None:
-            # 无效目标：零速度退化段 = 恒定保持 q_home（限速由电机内部与 backend 限位承担）
-            self._seg = (now, 0.0, q_home.copy(), q_home.copy(), zeros.copy(), zeros.copy(),
+        if t_goal is not None and not bool(np.isfinite(float(t_goal))):
+            t_goal = None
+        if t_goal is None and targets:
+            fault = fault or "目标 time 无效（None/非有限）"
+        zeros = np.zeros_like(home_arm)
+        if fault:
+            # 帧无效直发 home：零速度退化段恒定保持 home_arm（限速由电机内部与 backend 限位承担）
+            logger.warning(
+                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner.plan："
+                f"目标帧无效（{fault}），已直发 home_arm 恒定段并返回 True；"
+                "请写入 q 非 None、有限、维度与 home_arm 一致且 time 有效的单帧目标")
+            self._seg = (now, 0.0, home_arm.copy(), home_arm.copy(), zeros.copy(), zeros.copy(),
                          zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy())
             return True
-        if targets[0].time is None:
-            # q 有效但 time 缺失：属使用错误（门面 set_target_joint 的 t 必填校验，
-            # 绕过封装手写 TrajFrame 漏填）——显性报错，不得静默选定运动方向
-            raise ValueError(
-                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
-                "plan：目标帧 time=None（梯形规划需时间字段定 T；"
-                "请经 set_target_joint 封装设置或补全 TrajFrame.time）")
-        if float(targets[0].time) <= now:
-            # 目标已过期：不规划梯形段，直接发布目标为恒定段（维持终点状态）
+        if float(t_goal) <= now:
+            # 目标已过期：不规划梯形段，恒定发布目标 q1
             self._seg = (now, 0.0, q1.copy(), q1.copy(), zeros.copy(), zeros.copy(),
                          zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy())
             return True
+
+        # ============ 2. 取机械臂当前状态 ============
         st = arm.get_state_arm()
         if st is None:
-            raise RuntimeError(
-                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
-                "plan：get_state_arm() 返回 None（未连接或读取失败），无法取规划起点")
+            logger.warning(
+                "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner.plan："
+                "get_state_arm() 返回 None（未连接或读取失败），无法取规划起点，"
+                "本次不发布（保留上次轨迹）并返回 False")
+            # 分支 3：取不到当前状态——不发布（保留上次轨迹），返回 False
+            return False
         q0 = np.asarray(st.q, dtype=float).reshape(-1)
         dq0 = np.asarray(st.dq, dtype=float).reshape(-1)
         dq1 = zeros if targets[0].dq is None \
             else np.asarray(targets[0].dq, dtype=float).reshape(-1)
-        v_max = _broadcast("v_max", self._v_max, q_home.size)   # 逐关节梯形参数广播
-        a = _broadcast("a", self._a, q_home.size)
+
+        # ============ 3. 解巡航速度 ============
+        v_max = _broadcast("v_max", self._v_max, home_arm.size)
+        a = _broadcast("a", self._a, home_arm.size)
         dth = q1 - q0
-        T = float(targets[0].time) - now              # 已过期分支已拦截，此处 T > 0
+        T = float(t_goal) - now                          # 已过期分支已拦截，此处 T > 0
         V, tau1, tau3, a1, a3 = _solve_cruise(dq0, dq1, dth, T, v_max, a)
+
+        # ============ 4. 最短时限拓展重解 ============
         if not np.all(np.isfinite(V)):
             # T 过短（部分关节无可行解）：逐关节解最短时限并拓展（宁迟到不超限），随后用新 T 重解
             t_min = float(np.max(_min_duration(dq0, dq1, dth, v_max, a)))
             t_new = max(T, t_min)
-            if t_new <= T:                            # 浮点边界：微增保证重解可行
+            if t_new <= T:                               # 浮点边界：微增保证重解可行
                 t_new = T + max(1e-12, 1e-12 * T)
             logger.warning(
                 "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
@@ -233,12 +236,14 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
             V, tau1, tau3, a1, a3 = _solve_cruise(dq0, dq1, dth, T, v_max, a)
         if not np.all(np.isfinite(V)):
             # 理论不可达（拓展后仍无解，异常输入组合）：保安全——恒定保持当前 q0，放弃本次运动
-            logger.error(
+            logger.warning(
                 "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
                 "plan：时长拓展后仍无可行梯形解（异常输入组合），已回退恒定保持当前 q0")
             self._seg = (now, 0.0, q0.copy(), q0.copy(), zeros.copy(), zeros.copy(),
                          zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy(), zeros.copy())
             return True
+
+        # ============ 5. 打包发布 ============
         # 打包不可变、一次性原子发布（并发契约）
         self._seg = (now, T, q0.copy(), q1.copy(), dq0.copy(), dq1.copy(),
                      V.copy(), tau1.copy(), tau3.copy(), a1.copy(), a3.copy())
@@ -246,6 +251,9 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
 
     def sample(self, t: float) -> TrajFrame:
         """采样：按绝对时间求值，`τ` 钳位 `[0, 1]`（超终点保持末状态，三区段分段求值）。
+
+        `τ = (t − t0)/T` 钳位 `[0, 1]`，按首匀变速 / 巡航 / 末匀变速三区段分段求 q/dq/ddq；
+        `T<=0.01`（恒定段或时长过短）直发终点状态。
 
         :param t: 采样时刻（s，绝对时间）。
         :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq 为三区段位置 / 速度 / 加速度，单位 rad / rad/s / rad/s²）。
@@ -255,13 +263,17 @@ class SingleJointTrapezoidTrajPlanner(TrajPlanner):
                 "traj_planner_single_joint_trapezoid.py - SingleJointTrapezoidTrajPlanner."
                 "sample：尚未规划（先经 plan 规划）")
         t0, T, q0, q1, dq0, dq1, V, tau1, tau3, a1, a3 = self._seg
-        tau = 0.0 if T <= 0.0 else min(max((float(t) - t0) / T, 0.0), 1.0)
-        rem = 1.0 - tau                              # 末段自终点回溯的归一化时长
-        cond = [tau <= tau1, rem <= tau3]            # 首段 / 末段命中条件（零长段自然退化）
+        if T <= 0.01:
+            # T=0 恒定段（直发/过期）或时长过短段：直发终点 q1，避免小分母
+            return TrajFrame(time=float(t), q=q1.copy(), dq=np.zeros_like(q1), ddq=np.zeros_like(q1))
+        tau = min(max((float(t) - t0) / T, 0.0), 1.0)
+        rem = 1.0 - tau                                  # 末段自终点回溯的归一化时长
+        cond = [tau <= tau1, rem <= tau3]                # 首段 / 末段命中条件（零长段自然退化）
+        # 三区段求 q：首匀变速段 / 末匀变速段（cond 命中项），否则中间巡航段（default）
         q = np.select(cond, [
-            q0 + T * dq0 * tau + 0.5 * a1 * T ** 2 * tau ** 2,            # 首匀变速段
-            q1 - T * dq1 * rem + 0.5 * a3 * T ** 2 * rem ** 2,            # 末匀变速段
-        ], default=q0 + T * ((dq0 + V) / 2.0 * tau1 + V * (tau - tau1)))  # 中间巡航段
+            q0 + T * dq0 * tau + 0.5 * a1 * T ** 2 * tau ** 2,
+            q1 - T * dq1 * rem + 0.5 * a3 * T ** 2 * rem ** 2,
+        ], default=q0 + T * ((dq0 + V) / 2.0 * tau1 + V * (tau - tau1)))
         dq = np.select(cond, [
             dq0 + a1 * T * tau,
             dq1 - a3 * T * rem,
