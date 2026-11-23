@@ -2,9 +2,7 @@
 
 1. 目标帧有效性判断：target 须为单帧且 `q` 非 None、维度与 `home_arm` 一致。
 2. 规划器的工作原理：由当前 `(q0, dq0)` 到目标 `(q1, dq1)` 按起点、终点的位置、速度四个边界条件解三次多项式。
-3. 无效与故障时保底：帧无效（帧数非 1、q None/维度不符/非有限）则取 home_arm 为目标 q 值进行三次多项式计算；
-   目标已过期（或 time 无效）则直接发布终点状态；
-   其他非规划类意外情况（如取不到机械臂状态）则 warn 保留上次轨迹并返回 False。
+3. 无效与故障时保底：目标无效时则维持当前状态；目标帧已过期时直接发布终点状态。
 """
 from __future__ import annotations
 
@@ -24,25 +22,29 @@ logger = logging.getLogger("joyarm_core.traj_planner_single_joint_cubic")
 # 规划的三次多项式段（发布后禁止原地修改）：(t0, T, a0, a1, a2, a3)
 _Segment = Tuple[float, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
 
+# 帧无效时维持当前状态的保持帧（发布后禁止原地修改）：(q, dq, ddq, tau)（ddq 取 0）
+_Hold = Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]
+
 
 class SingleJointCubicTrajPlanner(TrajPlanner):
 
     def __init__(self):
         """无参构造：三次段缓存置空（未 plan 前采样将抛错）。"""
-        self._seg: Optional[_Segment] = None
+        self._seg: Optional[_Segment] = None             # 当前三次段
+        self._hold: Optional[_Hold] = None               # 帧无效时的保持帧
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
         """规划：解三次多项式系数。
 
-        先进行目标帧有效性判断；有效时按起点终点处的位置速度四个约束解归一化三次多项式系数。
-        帧无效则取 home_arm 为目标 q 值进行三次多项式计算；目标已过期（或 time 无效）直接发布终点状态；
-        取不到机械臂状态等非规划类意外情况则 warn 保留上次轨迹并返回 False。
+        先做目标帧有效性判断；有效时按起点终点处的位置速度四个约束解归一化三次多项式系数。
+        目标无效则维持当前状态；目标已过期则直接发布终点状态；非规划类意外情况则 warn 保留上次轨迹并返回 False。
 
         :param arm: 机械臂对象。
         :param target: 目标帧，须单帧且 `q` 非 None、有限、维度与 `home_arm` 一致、time 有效。
-        :return: 正常规划与直接发布终点状态（帧无效取 home_arm 为目标、已过期）均返回 `True`；取不到机械臂状态等非规划类意外情况则 warn 保留上次轨迹并返回 `False`。
+        :return: 正常规划、目标无效维持当前状态与已过期直接发布终点状态时均返回 `True`；
+            非规划类意外情况则 warn 保留上次轨迹并返回 `False`。
         """
-        # ============ 1. 目标有效性判断（帧无效取 home_arm 为目标、过期直接发布终点状态） ============
+        # ============ 1. 目标有效性判断（目标无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
         home_arm = np.asarray(arm.home_arm, dtype=float).reshape(-1)
         q1: Optional[np.ndarray] = None
@@ -65,19 +67,33 @@ class SingleJointCubicTrajPlanner(TrajPlanner):
         now = _time.time()
         if t_goal is not None and not bool(np.isfinite(float(t_goal))):
             t_goal = None
+        # time 无效并入无效目标（hold 当前状态）
+        if not fault and targets and t_goal is None:
+            fault = "目标 time 无效（None/非有限）"
         if fault:
-            # 帧无效：取 home_arm 为目标 q 值继续规划（目标速度取 0）
+            # 帧无效：维持当前状态（hold 当前 q/dq）
             logger.warning(
                 "traj_planner_single_joint_cubic.py - SingleJointCubicTrajPlanner.plan："
-                f"目标帧无效（{fault}），取 home_arm 进行规划；请写入 q 非 None、有限且维度与 home_arm 一致的单帧目标")
-            q1 = home_arm
-        if t_goal is None and targets:
-            # time 无效：无法定时长，直接发布终点状态
+                f"目标帧无效（{fault}），已维持当前状态（hold 当前 q/dq）；请写入 q 有效的单帧目标")
+            st = arm.get_state_arm()
+            if st is not None:
+                qh = np.asarray(st.q, dtype=float).reshape(-1)
+                tau_raw = getattr(st, "tau", None)     
+                tau_h = None if tau_raw is None or np.size(tau_raw) != qh.size \
+                    else np.asarray(tau_raw, dtype=float).reshape(-1)
+                self._seg = None
+                self._hold = (qh.copy(), np.asarray(st.dq, dtype=float).reshape(-1).copy(),
+                              np.zeros_like(qh), tau_h)
+                return True
             logger.warning(
                 "traj_planner_single_joint_cubic.py - SingleJointCubicTrajPlanner.plan："
-                "目标 time 无效（None/非有限），直接发布终点状态；请经 set_target_joint 封装设置或补全 TrajFrame.time")
-        if t_goal is None or float(t_goal) <= now:
-            # time 无效/已过期/空目标：直接发布终点状态（维持终点状态）
+                "get_state_arm() 返回 None（未连接或离线试规划），状态获取失败，已回退发布终点状态为 home_arm")
+            # 取不到状态：回退发布终点状态为 home_arm
+            zeros = np.zeros_like(home_arm)
+            self._seg = (now, 0.0, home_arm.copy(), zeros, zeros, zeros)
+            return True
+        if float(t_goal) <= now:
+            # 已过期：直接发布终点状态（维持终点状态）
             zeros = np.zeros_like(q1)
             self._seg = (now, 0.0, q1.copy(), zeros, zeros, zeros)
             return True
@@ -112,14 +128,18 @@ class SingleJointCubicTrajPlanner(TrajPlanner):
         """采样：按绝对时间求归一化三次多项式的值。
 
         归一化 `τ=(t−t0)/T` 代入多项式求 q/dq/ddq；
-        `T<=0.01`直发终点状态、dq/ddq 为 0。
+        `T<=0.01`视为已到达，直发终点位置、dq/ddq 取 0。
 
         :param t: 采样时刻（s，绝对时间）。
         :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq，单位 rad / rad/s / rad/s²）。
         """
         if self._seg is None:
-            raise RuntimeError(
-                "traj_planner_single_joint_cubic.py - SingleJointCubicTrajPlanner.sample：尚未规划（先经 plan 规划）")
+            if self._hold is not None:
+                # 帧无效后维持当前状态，返回保持帧
+                q, dq, ddq, tau = self._hold
+                return TrajFrame(time=float(t), q=q.copy(), dq=dq.copy(), ddq=ddq.copy(),
+                                 tau=None if tau is None else np.asarray(tau).copy())
+            raise RuntimeError("traj_planner_single_joint_cubic.py - SingleJointCubicTrajPlanner.sample：尚未规划（先经 plan 规划）")
         t0, T, a0, a1, a2, a3 = self._seg
         if T <= 0.01:
             # T=0 恒定段（直接发布终点状态）或时长过短段：直发终点，避免小分母

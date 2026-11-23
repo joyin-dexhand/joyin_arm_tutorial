@@ -1,14 +1,13 @@
 """MultiCartArcSlerpTrajPlanner —— 三帧位姿目标的位置圆弧 + 姿态球面插值规划
 
-1. 目标帧有效性判断：target 须恰为三帧、各帧 `pose` 完整有限，且 t₁ 晚于当前时刻、t₃ > t₁
-   （中间帧 t₂ 不参与计时，其 time 允许为 None）。
-2. 规划器的工作原理：先沿直线过渡把末端送到第一点（4.2 方法：起点速度投影到直线方向/转轴衔接、末速 0），
-   停稳后沿三点定圆的圆弧段（圆心角按两段有向角 atan2 求和）零端速走到终点，姿态两段各一次 SLERP；
-   采样输出位姿与速度（不含关节参考），按绝对时间定位段、超全程保持终点位姿（零速度）。
-3. 无效与故障时保底：帧无效（帧数≠3 / pose 缺失或非有限 / 第 1/3 帧 time 为 None /
-   t₁ 过期或 t₃≤t₁）则直发恒定 home 末端位姿；三点近共线时圆弧退化为直线段；t₁−t₀ ≤ 0.1 s
-   时跳过直线过渡（t ≤ t₁ 恒定第一点位姿与零速度）；其他非规划类意外情况（如取不到机械臂状态）
-   则 warn 保留上次轨迹并返回 False。
+1. 目标帧有效性判断：target 须恰为三帧、各帧 `pose` 完整有限，t₁ 晚于当前时刻且 t₃ > t₁；
+   中间帧 t₂ 不参与计时，其 time 允许为 None。
+2. 规划器的工作原理：两段式——先直线过渡把末端送到第一路点并停稳，起点速率衔接实时速度投影；
+   再沿三点定圆的圆弧零端速走到终点；两段姿态各一次 SLERP；采样按绝对时间定位段、
+   超全程保持终点位姿。
+3. 无效与故障时保底：目标序列无效则维持当前状态，取不到状态时直接发布 home 末端位姿；
+   三点近共线时圆弧退化为直线段；t₁−t₀ ≤ 0.1 s 时跳过直线过渡；
+   其他非规划类意外情况则 warn 保留上次轨迹并返回 False。
 """
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ _SKIP_LINE_T = 0.1                                       # 跳过直线过渡的
 
 
 def _cubic_s(T: float, s0dot: float, s1dot: float) -> Tuple[float, float, float]:
-    """s(τ) 的三次系数（s(0)=0、s(1)=1、端点速率 s0dot/s1dot，2.1 系数式取 θ0=0、θ1=1）。"""
+    """s(τ) 的三次系数（s(0)=0、s(1)=1、端点速率 s0dot/s1dot，取 θ0=0、θ1=1）。"""
     return (T * s0dot, 3.0 - T * (2.0 * s0dot + s1dot), T * (s0dot + s1dot) - 2.0)
 
 
@@ -70,9 +69,9 @@ def _circle(x1: np.ndarray, x2: np.ndarray, x3: np.ndarray
     if float(np.linalg.norm(n_raw)) < _EPS_COLLINEAR:
         return None                                      # 三点近共线或重合：圆不存在
     n_hat = n_raw / np.linalg.norm(n_raw)
-    A = np.stack((u, v, n_hat))                          # 三元线性方程组的系数矩阵
+    A = np.stack((u, v, n_hat))
     b = np.array([u @ (x1 + x2) / 2.0, v @ (x1 + x3) / 2.0, n_hat @ x1])
-    c = np.linalg.solve(A, b)                            # 圆心（到三点等距、在三点平面内）
+    c = np.linalg.solve(A, b)
     r1, r2, r3 = x1 - c, x2 - c, x3 - c                  # 三点矢径
     # 圆心角按两段有向角 atan2 求和（和为负加 2π）：超半圈段若改用 arccos 会错取补角
     gamma = float(np.arctan2(n_hat @ np.cross(r1, r2), r1 @ r2)
@@ -94,28 +93,30 @@ _ArcSeg = Tuple[str, float, np.ndarray, np.ndarray, np.ndarray, float,
                 np.ndarray, np.ndarray, float, np.ndarray, Optional[Tuple[float, float, float]]]
 _Segment = Tuple[float, np.ndarray, Tuple[_LineSeg, _ArcSeg]]
 
+# 序列无效时维持当前状态的保持帧（发布后禁止原地修改）：(pose, twist)（经 fkine/get_jac 换算）
+_Hold = Tuple[Pose, Twist]
+
 
 class MultiCartArcSlerpTrajPlanner(TrajPlanner):
 
     def __init__(self):
         """无参构造：圆弧轨迹缓存置空（首次 plan 前采样将抛错）。"""
         self._seg: Optional[_Segment] = None             # 当前圆弧轨迹（原子发布）
+        self._hold: Optional[_Hold] = None               # 序列无效时维持当前状态的保持帧
 
     def plan(self, arm, target: List[TrajFrame]) -> bool:
-        """规划：直线过渡到第一点（起点衔接实时速度投影）+ 三点定圆弧段（各配姿态 SLERP）。
+        """规划：直线过渡到第一点 + 三点定圆弧段（各配姿态 SLERP）。
 
-        先进行目标帧有效性判断（恰三帧、各帧 pose 有效、第 1/3 帧 time 非 None、t₁ 晚于当前时刻
-        且 t₃ > t₁），无效目标回退恒定 home 末端位姿；有效时
-        两段打包原子发布：直线过渡段起点速率取实时速度投影（线速度投影直线方向、角速度投影
-        转轴，末速 0），圆弧段（及共线退化直线段）零端速；t₁−t₀ ≤ 0.1 s 时跳过过渡段，
-        t ≤ t₁ 恒定第一点位姿与零速度；取不到机械臂状态则告警、保留上次轨迹并返回 False。
+        先做目标序列有效性判断；有效时两段打包原子发布——直线过渡段起点衔接实时速度投影，
+        圆弧段零端速。序列无效则维持当前状态，取不到状态时直接发布终点状态；
+        非规划类意外情况则 warn 保留上次轨迹并返回 False。
 
-        :param arm: 机械臂对象（起点位姿经 `solve_fkine(q0)`、速度经 `get_jac(q0)·dq0`）。
-        :param target: 目标帧——恰三帧：各帧 `pose` 有效，第 1/3 帧 `time` 给出过渡段终点与
-            圆弧段终点时刻（须 t₁ 晚于当前时刻且 t₃ > t₁）；中间帧只取位姿（t₂ 不参与计时）。
-        :return: 是否完成规划（无效目标回退恒定 home 末端位姿亦返回 True；取不到机械臂状态返回 False）。
+        :param arm: 机械臂对象（起点位姿/速度换算）。
+        :param target: 目标帧——恰三帧：各帧 `pose` 有效，第 1/3 帧 `time` 给出过渡段与圆弧段终点时刻。
+        :return: 正常规划、序列无效维持当前状态与取不到状态直发终点均返回 `True`；
+            取不到机械臂状态则 warn 保留上次轨迹并返回 `False`。
         """
-        # ============ 1. 目标有效性判断（无效直发 home 末端位姿） ============
+        # ============ 1. 目标有效性判断（序列无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
         now = _time.time()
         fault = ""                                       # 首个无效原因（空 = 目标有效）
@@ -132,21 +133,37 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
                 break
             poses.append(pose)
             tt.append(fr.time)
-        # 第 1/3 帧 time 缺失并入无效直发（中间帧 t₂ 不参与计时，允许为 None）
+        # 第 1/3 帧 time 缺失并入无效目标（hold 当前状态；中间帧 t₂ 不参与计时，允许为 None）
         if not fault and (tt[0] is None or tt[2] is None):
             fault = "第 1/3 帧 time=None（圆弧规划需第 1/3 帧时间字段定段时长）"
         if not fault:
             t1, t3 = float(tt[0]), float(tt[2])
-            if t1 <= now:
+            if not (np.isfinite(t1) and np.isfinite(t3)):
+                fault = "第 1/3 帧 time 非有限（圆弧规划需有限时刻定段时长）"
+            elif t1 <= now:
                 fault = "第一帧到达时刻已过期（不晚于当前时刻）"
             elif t3 <= t1:
                 fault = "第三帧到达时刻不晚于第一帧（t₃ 须大于 t₁，t₂ 不参与计时）"
         if fault:
+            # 序列无效：维持当前状态（hold 当前末端位姿与速度）
             logger.warning(
                 "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
-                f"plan：目标无效（{fault}），已回退恒定 home 末端位姿；"
-                "请给定恰三帧 pose 有效、第 1/3 帧 time 非 None、t₁ 晚于当前时刻且 t₃ > t₁ 的目标序列")
-            # 无效目标：恒定保持 home 的末端位姿（不依赖实时状态——空目标试规划离线亦可通过）
+                f"plan：目标序列无效（{fault}），已维持当前状态（hold 当前末端位姿与速度）；"
+                "请给定恰三帧 pose 与第 1/3 帧 time 有效的目标序列")
+            st = arm.get_state_arm()
+            if st is not None:
+                qh = np.asarray(st.q, dtype=float).reshape(-1)
+                v_all = np.asarray(arm.get_jac(qh), dtype=float) \
+                    @ np.asarray(st.dq, dtype=float).reshape(-1)
+                self._seg = None
+                self._hold = (arm.solve_fkine(qh),
+                              Twist(linear=v_all[:3].copy(), angular=v_all[3:].copy()))
+                return True
+            logger.warning(
+                "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
+                "plan：get_state_arm() 返回 None（未连接或离线试规划），取不到当前状态，"
+                "已退回直接发布终点状态 home 末端位姿并返回 True")
+            # 取不到状态：退回直接发布终点状态 home 末端位姿（不依赖实时状态，离线亦可通过）
             p_home = arm.solve_fkine(np.asarray(arm.home_arm, dtype=float).reshape(-1))
             x_home = np.asarray(p_home.position, dtype=float).reshape(-1).copy()
             quat_home = np.asarray(p_home.orientation, dtype=float).reshape(-1).copy()
@@ -165,7 +182,6 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
                 "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
                 "plan：get_state_arm() 返回 None（未连接或读取失败），无法取规划起点，"
                 "本次不发布（保留上次轨迹）并返回 False")
-            # 分支 3：取不到当前状态——不发布（保留上次轨迹），返回 False
             return False
         q0 = np.asarray(st.q, dtype=float).reshape(-1)
         dq0 = np.asarray(st.dq, dtype=float).reshape(-1)
@@ -184,10 +200,10 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         quat3 = quat3 / np.linalg.norm(quat3)
         t1, t3 = float(tt[0]), float(tt[2])
 
-        # ============ 4. 直线过渡段（起点衔接实时速度投影、末速 0） ============
+        # ============ 4. 直线过渡段（实时速度投影、末速 0） ============
         quat1_t, e_t, omega_t = _attitude(quat0, quat1)  # 过渡段姿态对（取负保最短弧）
         if t1 - now <= _SKIP_LINE_T:
-            # 跳过直线过渡：t ≤ t1 恒定第一点位姿与零速度（零长度直线段 + 恒定姿态实现）
+            # 跳过直线过渡：t ≤ t1 恒定第一点位姿与零速度
             line_seg: _LineSeg = ("line", t1 - now, x1, np.zeros(3), (0.0, 0.0, 0.0),
                                   quat1.copy(), quat1.copy(), 0.0, np.zeros(3), None)
         else:
@@ -207,7 +223,7 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         rot_arc = None if omega_a < _EPS_OMEGA else (0.0, 3.0, -2.0)
         circ = _circle(x1, x2, x3)
         if circ is None:
-            # 三点近共线或重合：圆不存在，圆弧退化为直线、直接移动到终点（零端速）
+            # 三点近共线或重合：圆不存在，圆弧退化为直线（零端速）
             arc_seg: _ArcSeg = ("line", t3 - t1, x1, x3 - x1, (0.0, 3.0, -2.0),
                                 quat1.copy(), quat3_a.copy(), omega_a, e_a.copy(), rot_arc)
         else:
@@ -216,22 +232,26 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
                        quat1.copy(), quat3_a.copy(), omega_a, e_a.copy(), rot_arc)
 
         # ============ 6. 打包发布 ============
-        # 打包不可变、一次性原子发布（并发契约）
         self._seg = (now, np.array([now, t1, t3]), (line_seg, arc_seg))
         return True
 
     def sample(self, t: float) -> TrajFrame:
         """采样：按绝对时间定位段、段内求值，`u` 钳位 `[0, 1]`（超全程保持终点位姿与零速度）。
 
-        searchsorted 定位直线过渡/圆弧两段之一后段内求值：圆弧段按零端速时间律 `s=3u²−2u³`
-        经罗德里格斯旋转沿圆弧求位置与切向速度，直线段按三次时间律插值；姿态按自身时间律
-        SLERP（恒定判据与限幅同 line_slerp）；`T<=0.01`（恒定段或时长过短）直发该段终点
-        位姿与零速度（避免小分母）。
+        searchsorted 定位直线过渡/圆弧两段之一后段内求位置与速度；`T<=0.01` 直发该段终点位姿与零速度。
 
         :param t: 采样时刻（s，绝对时间）。
         :return: 此刻轨迹帧 `TrajFrame`（pose 为该段位置 + SLERP 姿态、twist 为线/角速度）。
         """
         if self._seg is None:
+            if self._hold is not None:
+                # 序列无效后维持当前状态（hold）：返回保持帧（末端位姿与速度）
+                pose, twist = self._hold
+                return TrajFrame(time=float(t),
+                                 pose=Pose(position=pose.position.copy(),
+                                           orientation=pose.orientation.copy()),
+                                 twist=Twist(linear=twist.linear.copy(),
+                                             angular=twist.angular.copy()))
             raise RuntimeError(
                 "traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner."
                 "sample：尚未规划（先经 plan 规划）")
@@ -243,11 +263,11 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         seg = segs[k]
         T = float(seg[1])
         if T <= 0.01:
-            # 恒定段（无效直发 T=0）或时长过短段：直发该段终点位姿与零速度
+            # 恒定段（无效直发 T=0）或时长过短段：直发该段终点位姿与零速度（避免小分母）
             if seg[0] == "arc":
                 _, _, c, n_hat, r1, gamma, q0s, q1s, om, eh, rt = seg
                 r_end = (r1 * np.cos(gamma) + np.cross(n_hat, r1) * np.sin(gamma)
-                         + n_hat * (n_hat @ r1) * (1.0 - np.cos(gamma)))   # 罗德里格斯(n̂, γ)·r1
+                         + n_hat * (n_hat @ r1) * (1.0 - np.cos(gamma)))
                 position, quat_end = c + r_end, q1s.copy()
             else:
                 _, _, x0, dx, sc, q0s, q1s, om, eh, rt = seg
@@ -259,14 +279,13 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         kind = seg[0]
         if kind == "arc":
             _, _, c, n_hat, r1, gamma, quat0, quat1, omega, e_hat, rot = seg
-            s = 3.0 * u ** 2 - 2.0 * u ** 3              # 零端速三次时间律 s(τ)=3τ²−2τ³
-            sd = (6.0 * u - 6.0 * u ** 2) / T            # ṡ=(6u−6u²)/T（两端为 0）
-            ang = gamma * s                              # 圆心角同步从 0 转到 γ
-            # 罗德里格斯旋转
+            s = 3.0 * u ** 2 - 2.0 * u ** 3              # 零端速三次时间律
+            sd = (6.0 * u - 6.0 * u ** 2) / T
+            ang = gamma * s
             r = (r1 * np.cos(ang) + np.cross(n_hat, r1) * np.sin(ang)
                  + n_hat * (n_hat @ r1) * (1.0 - np.cos(ang)))
             position = c + r
-            linear = gamma * sd * np.cross(n_hat, r)     # ẋ_e=γ·ṡ·n̂×(x_e−c)：沿切向、模 γr·ṡ
+            linear = gamma * sd * np.cross(n_hat, r)
         else:
             _, _, x0, dx, (b1, b2, b3), quat0, quat1, omega, e_hat, rot = seg
             s = b1 * u + b2 * u ** 2 + b3 * u ** 3
