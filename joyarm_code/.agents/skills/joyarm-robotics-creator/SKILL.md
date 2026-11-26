@@ -15,7 +15,7 @@ description: "为 JoyArm robotics 六域算法（fkine 正运动学 / ikine 逆�
 | ikine | `IkineSolver`（`ikine_solver.py`） | `solve(arm, pose, frame, q0, *, tol, iters, **kw)`；解析法可选 `solve_all` | `IKResult`（`q` 为 `(n,)` / 全解 `(K,n)`） | `pin_ikine_solver`、`analytic_ikine_solver` | `solve_ikine` / `solve_ikine_all` | `test/ikine_test.py` | Ch3 |
 | jacobian | `JacobianSolver`（`jacobian_solver.py`） | `jac(arm, q, frame)`；`jac_pinv_damped` 继承 | `(6,n)` 基座系（前 3 行线速度） | `pin_jacobian_solver` | `get_jac` / `get_jac_pinv_damped` | `test/jac_test.py` | Ch4 |
 | dynamics | `DynamicsSolver`（`dynamics_solver.py`） | `idyn` / `mass_matrix` / `coriolis` / `gravity` | τ/C/G 为 `(n,)`、M 为 `(n,n)` | `pin_dynamics_solver` | `solve_idyn` / `get_mass_matrix` / `get_coriolis` / `get_gravity` | `test/dyn_test.py` | Ch8 |
-| trajectory | `TrajPlanner`（`traj_planner.py`） | `plan(arm, target)`、`sample(t)` | `bool` / `TrajFrame` | `single_joint_direct_traj_planner`、`single_joint_cubic_traj_planner` | FSM 规划线程（`set_traj_solver` 热切换） | `test/traj_test.py` | Ch5 |
+| trajectory | `TrajPlanner`（`traj_planner.py`） | `_plan(arm, target, now)`、`sample(t)`；`plan(arm, target)` 继承；运动管线停止/换入前 JoyArm 调基类 `_forget_reference()` 作废旧参考 | `bool` / `TrajFrame` | `single_joint_direct_traj_planner`、`single_joint_cubic_traj_planner`、`single_joint_quintic_traj_planner`、`single_joint_trapezoid_traj_planner`、`multi_joint_cubic_heuristic_traj_planner`、`multi_joint_smooth_poly_traj_planner`、`multi_joint_trapezoid_traj_planner`、`single_cart_ik_cubic_traj_planner`、`single_cart_line_slerp_traj_planner`、`multi_cart_ik_heuristic_traj_planner`、`multi_cart_polyline_traj_planner`、`multi_cart_arc_slerp_traj_planner` | FSM 规划线程（`set_traj_solver` 热切换） | `test/traj_test.py` | Ch5 |
 | control | `Controller`（`controller.py`） | `step(arm, target, joint_state)` + 类属性 `MODE` | `bool`（经 arm 下发一拍） | `joint_position_direct_controller`、`joint_drag_teach_controller` | FSM 控制线程（`set_ctrl_solver` 热切换） | `test/ctrl_test.py` | Ch6/8 |
 
 六域测试脚本统一**双形态**：默认 GUI 给人看（输入面板 + 结论表格，fkine/ikine/traj/ctrl 另有 3D 视图），`--headless` 纯命令行给 agent 看（①~N 分节明细 + 「分析结论」表 + 「断言统计：k/n 项通过」，退出码 0 全过 / 1 有未过）；两形态共用同一批检查函数、结论一致，`fkine_test.py` 为样板。运行命令（`<型号>` 必填，缺参打印用法与 `listArm()` 后退出码 1）：`uv run python test/<域>_test.py <型号> [--headless]`。
@@ -53,7 +53,7 @@ cp .agents/skills/joyarm-robotics-creator/assets/fkine_solver_template.py joyarm
 | ikine | 解须在硬限位内；不可达/未收敛返回 `success=False` 而**不抛异常**；须遵守请求的 `tol`（回代误差 ≤ `tol`） |
 | jacobian | 行序 `[线速度; 角速度]`，基座系表达，参照点为该帧原点（与 `PinJacobianSolver` 一致） |
 | dynamics | 四项自洽：`idyn = M·ddq + C + G`、`idyn(q,0,0) = G`、`M` 对称正定 |
-| trajectory | `plan` 末尾把结果打包为单一不可变对象**一次性原子赋值**；`sample` 先读入局部变量再算，到达后保持终点 |
+| trajectory | `_plan` 末尾把结果打包为单一不可变对象**一次性原子赋值**；`sample` 先读入局部变量再算，到达后保持终点、瞬时段（时长 ≤ `_expired_tol`）直发终点 |
 | control | 覆写 `MODE`；每拍**恰好一次**与 `MODE` 对应的下发（MIT → `send_mit_arm`、POSITION → `send_position_arm`、VELOCITY → `send_velocity_arm`）；输入含 NaN 时不得下发非有限指令 |
 
 ### 3.3 第 3 步：REGISTRY 注册
@@ -131,6 +131,6 @@ done
 | 三、契约与数值 | control：MODE、单拍下发、NaN 防护、一阶闭环 | 恰一次本模式下发（或明确拒发）；NaN 输入不发非有限指令；POSITION/VELOCITY 闭环 50 拍终点误差 < 0.01 rad（参考轨迹 fixture 由 trajectory 域行为探测动态选出） |
 | 四、整机接入 | 成员登记、热切换、门面冒烟（traj：`set_target_trajframe` 发布单帧目标 → 激活规划器 plan/sample；ctrl：MODE 对应下发通道） | 仅 yaml 已配置时检查 |
 
-**SKIP 规则**：fkine 域无其余探测通过成员时「与其余成员两两一致」SKIP（无参考可互差，注明原因）；ikine 未覆写 `solve_all`（数值法）时 SKIP；control 的 `MODE = MIT` 时闭环项 SKIP（力矩/阻抗类效果依赖动力学，离线一阶模型无法判定，须真机或仿真验收），trajectory 域行为探测无可用参考轨迹 fixture 时闭环项 SKIP；trajectory 冒烟在离线未连接、规划器需关节起点状态时 SKIP（如三次多项式法，须真机或仿真验收）；yaml 未配置该算法时第四级 SKIP 并给出接入提示。**二分机制**：sweep（不带 `--name` 遍历全注册表）时成员构造失败或 trajectory 形态探测无命中——已配置进型号 yaml 记 FAIL，未配置记 SKIP（本型号不适用，原因注明，不影响退出码）；`--name` 指名模式一律 FAIL（门控被检新算法，不得静默跳过）。
+**SKIP 规则**：fkine 域无其余探测通过成员时「与其余成员两两一致」SKIP（无参考可互差，注明原因）；ikine 未覆写 `solve_all`（数值法）时 SKIP；control 的 `MODE = MIT` 时闭环项 SKIP（力矩/阻抗类效果依赖动力学，离线一阶模型无法判定，须真机或仿真验收），trajectory 域行为探测无可用参考轨迹 fixture 时闭环项 SKIP；trajectory 冒烟在离线未连接且 plan 未成功时 SKIP（须真机或仿真验收）；yaml 未配置该算法时第四级 SKIP 并给出接入提示。**二分机制**：sweep（不带 `--name` 遍历全注册表）时成员构造失败或 trajectory 形态探测无命中——已配置进型号 yaml 记 FAIL，未配置记 SKIP（本型号不适用，原因注明，不影响退出码）；`--name` 指名模式一律 FAIL（门控被检新算法，不得静默跳过）。
 
 **测试手段**：全程离线，以 `joyArm(<型号>)` 离线对象为鸭子 arm（只装配数字模型与算法，不触硬件），关节角在软限位内按固定种子 2026 采样（可复现）；trajectory / control 用包装离线 arm 的「探针」驱动——覆写 `get_state_arm` 与三种 `send_*`，记录每次下发并按一阶模型仿真关节响应。容差常量集中在脚本顶部。六域测试脚本（§1 速览表末列）同为离线双形态：随机采样一律 `default_rng(SEED)` 显式传 `rand_within_limits`（种子分段 fkine 2026~2028 / ikine 2040~2042 / jacobian 2050~2052 / trajectory 2060~2062 / control 2070~2073 / dynamics 2080~2083），trajectory / control 直接实例化被测实现并配鸭子替身 StubArm（traj 确定起点 / ctrl 一阶仿真并记录下发），其余四域经 JoyArm 门面测 cfg 已加载成员；各脚本自身的检查项与判据以其头部 docstring 与「分析结论」表为准。

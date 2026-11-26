@@ -17,8 +17,10 @@ trajectory 轨迹规划测试（GUI / --headless 双形态）
           按 ①~③ 分节打印检查明细，末节「分析结论」给出契约矩阵与断言统计，退出码 0 全过 / 1 有未过。
 
 【原理简介】
-    规划器把"带到达时刻的目标"加工成随时间变化的参考轨迹：plan(arm, target) 结合机械臂当前状态
-    算出轨迹并缓存于对象内，sample(t) 按绝对时刻取回该时刻的轨迹帧 TrajFrame。三节检查：
+    规划器把"带到达时刻的目标"加工成随时间变化的参考轨迹：plan(arm, target) 目标变更才重新规划
+    （起点从已发布参考续接，没有可用参考时取机械臂当前状态）并把轨迹缓存于对象内，目标非 None、未变更
+    且实测仍在已发布参考上则沿用、不重规划（空目标 None 同样沿用：每段只规划一次、保持当前位置）；
+    sample(t) 按绝对时刻取回该时刻的轨迹帧 TrajFrame。三节检查：
       ① 测试环境：型号加载、TrajFrame 字段与规划起点说明；
       ② 通用契约：REGISTRY 全成员逐个构造（已配置走型号 yaml 条目参数、未配置走缺省无参），
          每成员 7 项断言——构造为基类实例、未规划先采样抛受控异常（RuntimeError/ValueError）、
@@ -28,7 +30,7 @@ trajectory 轨迹规划测试（GUI / --headless 双形态）
       ③ 分析结论：成员 × 契约项矩阵 + 断言统计（观察行不计统计分母）。
     二分机制：构造抛错、产物非基类实例或形态探测无命中时——已配置进型号 yaml 的成员记断言失败，
     未配置的成员记观察行（本型号不适用），且不再跑该成员其余契约。
-    起点取自 arm.get_state_arm() 的 (q, dq)（离线真机该接口返回 None），
+    没有可用参考时起点取自 arm.get_state_arm() 的 (q, dq)（取不到则本次规划失败：不发布、返回 False），
     故以接口同名的鸭子替身 StubArm 向全部成员提供确定起点。
 
 【环境与运行】
@@ -76,7 +78,7 @@ N_SAMPLE = 10                                            # [t0, t0+T] 均匀分�
 DQ0_DEMO = 0.05                                          # 演示起点关节速度 dq0（rad/s，全关节同值）
 DQ1_DEMO = 0.02                                          # 演示目标终点关节速度 dq1（rad/s，全关节同值）
 DEPART_TOL = 1e-3                                        # 形态探测命中阈（关节 rad / 位姿 m）：末帧采样离开 home
-                                                         # 的最小幅，区分"回退恒定"的无效形态
+                                                         # 的最小幅，区分"保持恒定"的无效形态
 HOLD_TOL = 1e-6                                          # 终点保持最大绝对误差（同 robotics_check TOL_TRAJ_END 口径）
 HOLD_OFFSETS = (10.0, 60.0)                              # 超末保持检查的采样偏移（s，相对 t0+T）
 REPLAY_HZ = 30                                           # GUI 3D 回放采样率（Hz）：每帧 sample(t)→display(q)
@@ -106,7 +108,8 @@ CONTRACT_ITEMS = (                                       # ②③ 通用契约 7
     ("终点保持", f"到达后 +{HOLD_OFFSETS[0]:.0f}s/+{HOLD_OFFSETS[1]:.0f}s 采样与终点状态最大偏差 ≤ {HOLD_TOL:.0e}"
                 "（关节目标比目标 q、位姿目标比目标 pose 位置；输出域与目标域交叉时比首检查点帧）"),
     ("无效目标", "五类无效目标返 bool 或抛 ValueError（其他异常即未通过），且其后采样仍合规"),
-    ("多帧重复规划", "同一多帧目标重复 plan 3 次均受控处理（返 bool 或受控异常）；告警次数如实记录（多帧拒绝型每次告警、不去重）"),
+    ("多帧重复规划", "同一多帧目标对象重复 plan 3 次均受控处理（返 bool 或受控异常）；告警次数如实记录"
+                    "（目标非 None、未变更且仍在已发布参考上则沿用、不重规划）"),
 )
 
 
@@ -165,7 +168,7 @@ class StubArm:
     三个运动学转发方法签名对齐 JoyArm 门面原生形态（solve_fkine/get_jac 含 frame、
     solve_ikine 另含 **kw）——新成员按门面签名显式传 frame 调用同样可用，不会
     在 plan 内抛 TypeError 而被误判「形态探测无命中」。只读 home_arm 的成员直接取
-    回退基准；读起点型成员另调 get_state_arm() 取 (q, dq)（起点加速度再经
+    维度校验与期望基准；读起点型成员另调 get_state_arm() 取 (q, dq)（起点加速度再经
     getattr(st, "ddq") 读取）——离线真机该接口返回 None，故以本替身向全部被测
     成员提供确定起点。
     """
@@ -176,7 +179,7 @@ class StubArm:
         :param kin: 离线 JoyArm 对象（提供 solve_fkine/solve_ikine/get_jac 运动学门面转发；
                     位姿目标成员的 plan 起点/IK 依赖它，两构造处均传入）。
         """
-        self.home_arm = np.asarray(home_arm, dtype=float).copy()  # home 位形（无效目标回退基准）
+        self.home_arm = np.asarray(home_arm, dtype=float).copy()  # home 位形（维度校验与测试期望的基准）
         self._st = JointState(q=self.home_arm.copy(), dq=np.zeros_like(self.home_arm))  # 状态快照
         self._kin = kin                                   # 运动学门面来源（None 时转发方法不可用）
 
@@ -381,7 +384,7 @@ def probe_goal_form(inst, stub: StubArm, battery: list, T: float, home_pos) -> t
     """按序试探五类目标形态 → (首个命中项, 探测摘要)；无命中时首项为 None。
 
     命中 = plan 返回 True 且末帧目标时刻采样显著离开 home——关节输出取 max|q−home|、
-    位姿输出取与 home 末端位置的距离（阈 DEPART_TOL，用于区分"无效回退恒定"的形态）；
+    位姿输出取与 home 末端位置的距离（阈 DEPART_TOL，用于区分"无效保持恒定"的形态）；
     plan 或采样抛错、plan 返非 True、偏离不达标均视为该形态未命中，继续下一形态。
 
     :return: 命中项 (形态名, 位姿形态?, 末帧参考, 目标构造器, 锚定时刻)——锚定时刻供后续
@@ -389,7 +392,7 @@ def probe_goal_form(inst, stub: StubArm, battery: list, T: float, home_pos) -> t
     """
     home, n = stub.home_arm, len(stub.home_arm)
     for form, is_pose, end_ref, build in battery:
-        stub.set_state(home, np.zeros(n))                # 每次试探前复位起点（口径确定、互不污染）
+        stub.set_state(home, np.zeros(n))                # 每次试探前复位替身实时状态（口径确定、互不污染）
         t_pre = time.time()                              # 锚定时刻（plan 之前捕获）
         try:
             if inst.plan(stub, build(t_pre)) is not True:
@@ -492,8 +495,9 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
         notes.append(f"{why}→{how}{'✓' if handled else '✗'}")
     checks.append(record(f"{name}：五类无效目标受控处理（返 bool 或抛 ValueError）且其后采样仍合规",
                          n_hit == len(bads), "；".join(notes), f"{n_hit}/{len(bads)} 受控"))
-    # 断言 g：同一多帧目标重复 plan 3 次均受控处理；告警次数不作判据、如实记录展示
-    #（多帧拒绝型每次告警、接受多帧型为 0、多目标型对异类目标的无效目标告警去重属另一机制）
+    # 断言 g：同一多帧目标对象重复 plan 3 次均受控处理；告警次数不作判据、如实记录展示
+    #（基类 plan：目标非 None、未变更且仍在已发布参考上则沿用、不进子类内核——首次规划成功者后两次不再进内核、
+    #  告警只来自首次；内核返 False 或抛错者不记账、每次重进内核；多目标型对异类目标的无效目标告警去重属另一机制）
     frames, bad_how, how = multi_targets(home), "", ""
     counter.messages.clear()
     for _ in range(3):
@@ -668,7 +672,7 @@ def run_headless(arm, model: str) -> bool:
     finally:
         logging.disable(logging.NOTSET)
     print(f"   离线真机 arm.get_state_arm() = {real_state if real_state is not None else '—'}"
-          "（无快照，读起点型规划器取不到起点）→ 用 StubArm 提供起点")
+          "（无快照，规划器取不到实时状态时按规划失败处理：不发布、返回 False）→ 用 StubArm 提供确定起点")
     print(f"   起点 q0 = home = {fmt_vec(st['q0'])}，dq0 = {fmt_vec(st['dq0'])}")
     print(f"   目标 q1 = {fmt_vec(st['q_goal'])}，dq1 = {fmt_vec(st['dq1'])}，T = {st['T']:.1f} s")
 
@@ -977,7 +981,7 @@ if not HEADLESS:
             super().__init__()
             self._arm = arm
             self._model = model
-            self._home = np.asarray(arm.home_arm, dtype=float)  # 链式起点初值 / 无效目标回退基准
+            self._home = np.asarray(arm.home_arm, dtype=float)  # 链式起点初值 / 无效目标保持帧的基准
             self._counter = _WarnCounter()               # 规划器告警计数器（检查期间由 run_all_checks 挂载）
             self._specs = yaml_traj_specs(model)         # 注册名 → yaml 构造参数（下拉框成员构造用）
             self._stub = StubArm(self._home, arm)        # 链式状态替身：初始 home+零速，每段回放结束推进到终点
@@ -1188,8 +1192,6 @@ if not HEADLESS:
                 t0 = float(seg[0])
                 tend = (t0 + float(seg[1]) if np.ndim(seg[1]) == 0
                         else float(np.asarray(seg[1], dtype=float).reshape(-1)[-1]))
-            elif getattr(planner, "_plan", None) is not None:  # 逐段限速拼接实现发布 _plan=(t_end, …)
-                t0, tend = t_now, float(planner._plan[0])
             else:
                 t0, tend = t_now, t_now + T              # 无段时间成员：按请求区间采样
             ts = np.linspace(t0, tend, N_PLOT_SAMPLE)    # 自当前 t 采样至段实际终点（含 T_min 拓展）

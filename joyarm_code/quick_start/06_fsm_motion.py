@@ -14,7 +14,7 @@
 【原理简介】
     运动状态机六状态：DISABLE / ZERO / HOME / MOTION / HOLD / DAMP。HOME 为中转站——ZERO 与 MOTION 之间切换须先经过 HOME；
     安全事件 SafetyEvent 危险性从轻到重：NORMAL < HOLDING < HOMING < ZEROING < DAMPING < DISABLE，FSM 按 STATE_FROM 映射表迁往安全事件对应的状态；
-    进入 MOTION 后另起 plan 线程（消费目标帧做规划）与 ctrl 线程（采样轨迹并下发指令），目标帧由 set_target_* 写入。三者互不阻塞；
+    进入 MOTION 后另起 plan 线程（消费目标帧做规划）与 ctrl 线程（采样轨迹并下发指令），目标帧由 set_target_* 写入。退出 MOTION 时目标帧清空。
     拖动示教：set_ctrl_solver 切换控制器后，FSM 自动把电机模式设置为控制器 MODE，控制律 tau = G(q) + kp·(q_eq − q) + kd·(0 − dq)。
 
 【安全须知】
@@ -147,11 +147,11 @@ def main() -> None:
             print(f"逆解 q = {fmt_arr(res.q)} rad（相对 home 偏差 {dev:.3f} rad）")
             yes = input("【确认】机械臂将运动到逆解位形并途经 home，输入 yes 执行，其他输入跳过：").strip() == "yes"
             if yes:
-                arm.set_target_joint(t=time.time()+2.0, q=res.q)        # 设置关节类目标，set_target_trajframe 的便利封装
+                arm.set_target_joint(t=time.time()+2.0, q=res.q)        # 设置关节类目标（set_target_trajframe 的便利封装）
                 print(f"set_target_joint 写入后读回 TrajFrame：{arm.get_target_trajframe()}")
                 time.sleep(2.0)  # 等待规划器消费目标帧并下发控制器
                 print(f"位姿验证 is_in_pose_arm = {'是' if arm.is_in_pose_arm(pose_goal) else '否'}")
-                arm.set_target_cart(t=time.time()+2.0, pose=pose_goal)  # 设置笛卡尔目标，set_target_trajframe 的便利封装
+                arm.set_target_cart(t=time.time()+2.0, pose=pose_goal)  # 设置笛卡尔目标（set_target_trajframe 的便利封装）
                 time.sleep(2.0)  # 等待规划器消费目标帧并下发控制器
                 print(f"set_target_cart 写入后读回 TrajFrame：{arm.get_target_trajframe()}")
             else:
@@ -161,7 +161,7 @@ def main() -> None:
         print(f"事件严重程度从轻到重：NORMAL < HOLDING < HOMING < ZEROING < DAMPING < DISABLE；")
         print(f"当前事件 = {arm.get_event().name}，目标态 = {STATE_FROM[arm.get_event()].name}")
         input("【确认】将依次触发 HOLDING、NORMAL，观察 FSM 状态迁移，输入任意键执行：")
-        arm.set_target_joint(t=time.time(), q=q_home)  # 设定目标帧，使 motion 状态维持 home 位形不动
+        # 退出 MOTION 时目标帧已被清空，重新进入后目标为空
         for event, target in ((SafetyEvent.HOLDING, MotionState.HOLD), (SafetyEvent.NORMAL, MotionState.MOTION)):
             arm.set_event(event)                          # HOLDING 锁定原位；NORMAL 恢复
             ok = arm.wait_for_motion_state(target, timeout=5.0)

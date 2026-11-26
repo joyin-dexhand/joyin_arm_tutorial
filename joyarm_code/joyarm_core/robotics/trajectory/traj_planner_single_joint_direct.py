@@ -1,8 +1,8 @@
 """SingleJointDirectTrajPlanner —— 到单点关节目标的关节指令直发
 
 1. 目标帧有效性判断：target 须为单帧；`q` 非 None、维度与 `home_arm` 一致且数值有限。
-2. 规划器的工作原理：目标帧有效时，该帧的 q/dq/ddq/tau 原样透传。
-3. 无效与故障时保底：帧无效（帧数非 1、q None/维度不符/非有限）则维持当前状态，状态获取失败时发布为 home_arm。
+2. `_plan`工作原理：目标帧有效时，该帧的 q/dq/ddq/tau 原样透传。
+3. 无效与故障时保底：帧无效（帧数非 1、q None/维度不符/非有限）则维持当前状态。
 """
 from __future__ import annotations
 
@@ -22,20 +22,22 @@ logger = logging.getLogger("joyarm_core.traj_planner_single_joint_direct")
 class SingleJointDirectTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """无参构造。"""
+        """初始化本类缓存。"""
+        super().__init__()
         self._target_q: Optional[np.ndarray] = None 
         self._target_dq: Optional[np.ndarray] = None
         self._target_ddq: Optional[np.ndarray] = None 
         self._target_tau: Optional[np.ndarray] = None 
 
-    def plan(self, arm, target: List[TrajFrame]) -> bool:
-        """规划：单目标帧关节空间的关节指令直传。
+    def _plan(self, arm, target: List[TrajFrame], now: float) -> bool:
+        """规划内核：单目标帧关节空间的关节指令直传，由基类 `plan` 调用。
 
-        先做目标帧有效性判断：有效时 q/dq/ddq/tau 原样透传；帧无效则维持当前状态，状态获取失败时发布为 home_arm。
+        先做目标帧有效性判断：有效时 q/dq/ddq/tau 原样透传；帧无效则维持当前状态（经基类 `_hold_joint` 取）。
 
         :param arm: 机械臂对象。
         :param target: 目标帧，须为单帧、非空、q 维度与 `home_arm` 一致。
-        :return: 有效透传、帧无效维持当前状态并返回 `True`。其他非规划异常保留上次轨迹并返回 `False`。
+        :param now: 本拍统一时刻（绝对 Unix 秒）；直传输出恒定、与时刻无关，本子类不消费该参数。
+        :return: 有效透传、帧无效维持当前状态时均返回 `True`；取不到实时状态则本次规划失败，保留上次轨迹并返回 `False`。
         """
         # ============ 1. 目标有效性判断（帧无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
@@ -63,34 +65,21 @@ class SingleJointDirectTrajPlanner(TrajPlanner):
         elif not targets:
             fault = "目标为空"
         if fault:
-            # 帧无效：维持当前状态（hold 当前 q/dq）
+            # 帧无效：维持当前状态（hold 当前 q/dq）——取实时状态，取不到则保留上次轨迹（本次规划失败）
+            hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
+            if hold is None:
+                return False
             logger.warning(
                 "traj_planner_single_joint_direct.py - SingleJointDirectTrajPlanner.plan："
-                f"目标帧无效（{fault}），已维持当前状态（hold 当前 q/dq）；"
-                "请写入 q 非 None、有限且维度与 home_arm 一致的单帧关节目标")
-            st = arm.get_state_arm()
-            if st is not None:
-                qh = np.asarray(st.q, dtype=float).reshape(-1)
-                tau_raw = getattr(st, "tau", None)       # 真机 JointState 无 tau/缺省 zeros(0) 时取 None
-                tau_h = None if tau_raw is None or np.size(tau_raw) != qh.size \
-                    else np.asarray(tau_raw, dtype=float).reshape(-1)
-                self._target_q = qh.copy()
-                self._target_dq = np.asarray(st.dq, dtype=float).reshape(-1).copy()
-                self._target_ddq = None
-                self._target_tau = tau_h
-                return True
-            logger.warning(
-                "traj_planner_single_joint_direct.py - SingleJointDirectTrajPlanner.plan："
-                "get_state_arm() 返回 None（未连接或离线试规划），获取当前状态失败，已回退发布 home_arm")
-            # 获取状态失败：直接发布终点状态为 home_arm（dq/ddq/tau 置 None）
-            self._target_q = home_arm.copy()
-            self._target_dq = None
+                f"目标帧无效（{fault}），已维持当前状态（hold 当前 q/dq）；请写入有效的单帧关节目标")
+            self._target_q = hold[0]                     # 保持帧：q/dq 取实时状态
+            self._target_dq = hold[1]
             self._target_ddq = None
-            self._target_tau = None
+            self._target_tau = hold[3]
             return True
 
         # ============ 2. 透传发布 ============
-        # 拷贝后一次性整体原子发布
+        # 拷贝后逐属性赋值发布
         self._target_q = q.copy()
         self._target_dq = dq.copy() if dq is not None else None
         self._target_ddq = ddq.copy() if ddq is not None else None

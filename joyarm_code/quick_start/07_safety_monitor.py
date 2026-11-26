@@ -160,7 +160,7 @@ def main() -> None:
             yes = input("【确认】复位后 FSM 经 HOME 自动回 MOTION（机械臂将运动回 home），输入 yes 执行，其他输入跳过：").strip() == "yes"
             if yes:                                             # 确认 yes 才执行恢复
                 arm.set_monitor_rules([])                       # 撤下超速规则
-                arm.set_event(SafetyEvent.NORMAL)               # 手动复位，继续执行原任务（q_trig[0] += TRIG_Q）
+                arm.set_event(SafetyEvent.NORMAL)               # 手动复位；原目标帧已在退出 MOTION 时清空，回到 MOTION 后停在 home
                 ok = arm.wait_for_motion_state(MotionState.MOTION, timeout=5.0)  # DAMP → HOME → MOTION：1=到达 / 0=超时
                 print(f"恢复结果：{ok}（1=已回 MOTION、0=超时）；当前状态 {arm.get_current_motion_state().name}，安全事件 {arm.get_event().name}")
             else:

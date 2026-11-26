@@ -607,7 +607,7 @@ def _probe_traj_form(inst, arm, battery: list, T: float) -> tuple:
     """按序试探五类目标形态 → (首个命中项, 探测摘要)；无命中时首项为 None。
 
     命中 = plan 返 True 且末帧目标时刻采样显著离开 home——关节输出取 max|q−home|、
-    位姿输出取与 home 末端位置的距离（阈 TOL_DEPART，区分「回退恒定」的无效形态）；
+    位姿输出取与 home 末端位置的距离（阈 TOL_DEPART，区分「保持恒定」的无效形态）；
     plan/采样抛错、返非 True、偏离不达标均视为该形态未命中，继续下一形态。
     命中项 = (形态名, 位姿形态?, 末帧参考, 目标构造器, 锚定时刻)——锚定时刻供后续采样
     有限/终点保持检查复用（命中即已在该实例上发布有效规划，无需重发）。
@@ -649,7 +649,7 @@ def _contract_trajectory(inst, arm, rng, configured: bool, named: bool) -> list:
     home = np.asarray(arm.home_arm, dtype=float)                # home 位形（探测基准）
     q_goal = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)   # 软限位内随机终点
     battery = _traj_goal_battery(arm, home, q_goal, TRAJ_T_DEMO)    # 五类目标形态探测序列
-    logging.disable(logging.WARNING)                            # 压制不适配形态试探触发的回退类告警（预期行为）
+    logging.disable(logging.WARNING)                            # 压制不适配形态试探触发的保持类告警（预期行为）
     try:
         hit, note = _probe_traj_form(inst, arm, battery, TRAJ_T_DEMO)
     finally:
@@ -728,7 +728,7 @@ def _probe_ctrl_fixture(arm, q_goal, T: float):
     :return: 命中成员的类；无一命中时 None（闭环记 SKIP）。
     """
     registry = domain_registry("trajectory")                    # 轨迹域注册表（探测源）
-    logging.disable(logging.WARNING)                            # 压制不合格成员试探的回退类告警
+    logging.disable(logging.WARNING)                            # 压制不合格成员试探的保持类告警
     try:
         for nm in sorted(registry):                             # 字典序探测：顺序确定、结果可复现
             try:
@@ -743,7 +743,7 @@ def _probe_ctrl_fixture(arm, q_goal, T: float):
                 if any(getattr(fr, k) is None for fr in (mid, end) for k in ("q", "dq")):
                     continue                                    # 采样帧主参考量缺失（q/dq 任一 None）
                 if float(np.max(np.abs(np.asarray(end.q, dtype=float) - q_goal))) > TOL_FIX_ARRIVE:
-                    continue                                    # 末时刻未到达（回退恒定段等）
+                    continue                                    # 末时刻未到达（保持恒定段等）
                 return registry[nm]                             # 命中：作闭环参考 fixture 类
             except Exception:
                 continue                                        # 构造/plan/采样异常：换下一成员
@@ -890,7 +890,11 @@ def check_integration(domain: str, name: str, arm, specs: dict) -> list:
     rows.append((f"{getters}() 含『{name}』", PASS if name in loaded else FAIL, f"已加载：{loaded}"))
     prev_active = getattr(arm, f"get_activated_{short}_solver")()   # 原激活项（结束后恢复，防残留影响后续域）
     ok_set = getattr(arm, setters)(name) is True               # 热切换激活
-    rows.append((f"{setters}('{name}') → True", PASS if ok_set else FAIL, "已激活" if ok_set else "切换失败（warn 并保持原激活）"))
+    if not ok_set and domain == "trajectory" and arm.is_connected_arm is not True:
+        # traj 域切换须试规划成功；离线取不到实时状态时按规划失败处理 → 留待真机/仿真验收
+        rows.append((f"{setters}('{name}') → True", SKIP, "切换未生效（离线取不到实时状态，试规划失败）——真机/仿真验收"))
+    else:
+        rows.append((f"{setters}('{name}') → True", PASS if ok_set else FAIL, "已激活" if ok_set else "切换失败（warn 并保持原激活）"))
     try:                                                        # 冒烟主体（激活项在 finally 恢复）
         rng = np.random.default_rng(SEED_Q)                    # 冒烟采样（固定种子）
         q = rand_within_limits(arm.joint_limits_soft_arm, rng=rng)   # 随机关节角
@@ -921,8 +925,8 @@ def _smoke_trajectory(name: str, arm, specs: dict, q) -> list:
 
     与运行期链路同形：应用线程 `set_target_trajframe` 原子发布，规划线程 `plan(arm, 目标)` 消费，
     控制线程 `sample(t)` 取帧。激活对象无公开取用口，plan/sample 以 yaml 同参构造的同名注册实例
-    对真离线 arm 驱动；未连接时读不到关节状态，需起点的规划器（如三次多项式）按契约明确拒绝，
-    该离线语义记 SKIP（与 control 的 MIT 闭环同口径，真机/仿真验收），通道往返仍如实判定。
+    对真离线 arm 驱动；离线取不到实时状态时基类按规划失败处理（不发布、返 False）；plan 未成功且离线未连接时
+    记 SKIP（与 control 的 MIT 闭环同口径，真机/仿真验收），通道往返仍如实判定。
 
     :param name: 注册名（已由调用方激活）。
     :param arm: 离线 `joyArm(model)` 对象。
@@ -941,12 +945,12 @@ def _smoke_trajectory(name: str, arm, specs: dict, q) -> list:
         try:
             ok_plan = bool(planner.plan(arm, [tgt]))            # plan 链路（真离线整机作 arm）
             plan_ev = "plan 成功"
-        except Exception as exc:                                # 明确拒绝（如起点状态不可得）
+        except Exception as exc:                                # plan 抛错：按未成功计，异常消息折入证据
             ok_plan = False
             msg = " ".join(str(exc).split())                    # 折叠空白压成单行
             plan_ev = f"plan 拒绝：{msg[:60]}{'……' if len(msg) > 60 else ''}"
         if not ok_plan:
-            if arm.is_connected_arm is not True:                # 离线未连接：需在线状态的拒绝属确定语义
+            if arm.is_connected_arm is not True:                # 离线未连接：规划未成功留待真机/仿真验收
                 return [(label, SKIP, f"目标往返一致；{plan_ev}（离线未连接，真机/仿真验收）")]
             return [(label, FAIL, f"目标往返一致；{plan_ev}")]
         ok_act = arm.set_traj_solver(name) is True              # 激活规划器按已发布目标试规划（同规划线程调用形态）

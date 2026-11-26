@@ -4,7 +4,7 @@
 ==============================================================================
 【功能概要】
     1. 连接 arm 总线，打印 traj / ctrl 两域已加载的求解器；
-    2. 离线采样演示 3 个输出末端参考的规划器（4.2/4.3 位置直线 + 姿态球面插值、
+    2. 直接采样演示 3 个输出末端参考的规划器（4.2/4.3 位置直线 + 姿态球面插值、
        5.2 位置折线、5.3 位置圆弧）：经注册表 REGISTRY 直接构造，plan + sample
        打印轨迹中点与终点的位置与线速度，无需启动状态机；
     3. 启动运动状态机进入 MOTION，逐个调用直传与其余 8 个输出关节参考的规划器
@@ -39,7 +39,7 @@
     uv run python chapt/chapt5/chapt5_traj_planner_demo.py <型号>  # 如：rebot_arm_b601_dm
 
 【预期输出】
-    求解器清单 → 三段离线采样（各打印中点与终点的位置与线速度）→ 确认启动状态机后
+    求解器清单 → 三段直接采样（各打印中点与终点的位置与线速度）→ 确认启动状态机后
     十段小幅运动逐段打印 → 回零失能收尾；异常时提示原因并安全退出。
 ==============================================================================
 """
@@ -79,17 +79,17 @@ def fmt_arr(arr) -> str:
 # 三、规划器切换助手：切换并打印结果（真机段每段调用一次）
 # ============================================================
 def switch_traj(arm, name: str) -> bool:
-    """切换 traj 域激活规划器并打印结果；失败（名称不在已加载成员中）返回 False。"""
+    """切换 traj 域激活规划器并打印结果；失败（名称不在已加载成员中，或试规划失败）返回 False。"""
     ret = arm.set_traj_solver(name)
     print(f"set_traj_solver('{name}') → {ret}")
     return ret
 
 
 # ============================================================
-# 四、演示全流程：连接与求解器 → 离线采样三段 → 状态机十段真机运动 → 收尾
+# 四、演示全流程：连接与求解器 → 直接采样三段 → 状态机十段真机运动 → 收尾
 # ============================================================
 def main() -> None:
-    """演示全流程：连接与求解器 → 离线采样三段 → 状态机十段真机运动 → 收尾。"""
+    """演示全流程：连接与求解器 → 直接采样三段 → 状态机十段真机运动 → 收尾。"""
     model = parse_model()                                 # 必填型号参数
 
     with joyArm(model) as arm:                            # with 退出自动安全收尾（停 FSM→失能→断连）
@@ -103,8 +103,8 @@ def main() -> None:
         print(f"traj 求解器：{arm.get_traj_solvers()}（默认激活 {arm.get_activated_traj_solver()}）")
         print(f"ctrl 求解器：{arm.get_ctrl_solvers()}（默认激活 {arm.get_activated_ctrl_solver()}）")
 
-        print("=============== ② 离线采样：4.2/4.3 位置直线 + 姿态球面插值 ========= ")
-        pose_cur = arm.solve_fkine()                      # 当前末端位姿（离线采样演示的公共起点）
+        print("=============== ② 直接采样：4.2/4.3 位置直线 + 姿态球面插值 ========= ")
+        pose_cur = arm.solve_fkine()                      # 当前末端位姿（直接采样演示的公共起点）
         t0 = time.time()
         planner = REGISTRY["single_cart_line_slerp_traj_planner"]()    # 无参构造
         target = TrajFrame(time=t0 + 5.0,
@@ -116,7 +116,7 @@ def main() -> None:
             print(f"t+{ts:.1f}s 位置 {fmt_arr(fr.pose.position)} m，"
                   f"线速度模 {np.linalg.norm(fr.twist.linear):.3f} m/s")
 
-        print("=============== ③ 离线采样：5.2 位置折线 + 姿态球面插值 ============= ")
+        print("=============== ③ 直接采样：5.2 位置折线 + 姿态球面插值 ============= ")
         t0 = time.time()
         planner = REGISTRY["multi_cart_polyline_traj_planner"]()
         frames = [TrajFrame(time=t0 + 4.0,
@@ -131,7 +131,7 @@ def main() -> None:
             print(f"t+{ts:.1f}s 位置 {fmt_arr(fr.pose.position)} m，"
                   f"线速度模 {np.linalg.norm(fr.twist.linear):.3f} m/s")
 
-        print("=============== ④ 离线采样：5.3 位置圆弧 + 姿态球面插值 ============= ")
+        print("=============== ④ 直接采样：5.3 位置圆弧 + 姿态球面插值 ============= ")
         t0 = time.time()
         planner = REGISTRY["multi_cart_arc_slerp_traj_planner"]()
         frames = [TrajFrame(time=t0 + 4.0,
