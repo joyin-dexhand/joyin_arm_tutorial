@@ -71,6 +71,13 @@ class SingleJointCubicTrajPlanner(TrajPlanner):
         # time 无效
         if not fault and targets and t_goal is None:
             fault = "目标 time 无效（None/非有限）"
+        # dq 无效
+        if not fault and targets[0].dq is not None:
+            dqv = np.asarray(targets[0].dq, dtype=float).reshape(-1)
+            if dqv.size != home_arm.size:
+                fault = f"dq 维度 {dqv.size} 与 home_arm 维度 {home_arm.size} 不符"
+            elif not bool(np.all(np.isfinite(dqv))):
+                fault = "dq 含非有限值（NaN/inf）"
         if fault:
             # 帧无效：维持当前状态（hold 当前 q/dq）——取实时状态
             hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
@@ -78,7 +85,7 @@ class SingleJointCubicTrajPlanner(TrajPlanner):
                 return False
             logger.warning(
                 "traj_planner_single_joint_cubic.py - SingleJointCubicTrajPlanner.plan："
-                f"目标帧无效（{fault}），已维持当前状态（hold 当前 q/dq）；请写入 q 有效的单帧目标")
+                f"目标帧无效（{fault}），已维持当前状态（hold 当前 q/dq）；请写入有效的单帧目标")
             self._hold = hold                            # 保持帧：q/dq 取实时状态
             self._seg = None                             # 先存保持帧、再清旧轨迹
             return True

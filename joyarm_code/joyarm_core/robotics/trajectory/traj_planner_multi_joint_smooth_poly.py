@@ -148,6 +148,20 @@ class MultiJointSmoothPolyTrajPlanner(TrajPlanner):
                 fault = "存在 time 非有限的帧"
             elif not bool(np.all(np.diff(t_arr) > 0.0)):
                 fault = "帧 time 非严格递增"
+        # 末帧 dq 无效
+        if not fault and targets[-1].dq is not None:
+            dqv = np.asarray(targets[-1].dq, dtype=float).reshape(-1)
+            if dqv.size != home_arm.size:
+                fault = f"末帧 dq 维度 {dqv.size} 与 home_arm 维度 {home_arm.size} 不符"
+            elif not bool(np.all(np.isfinite(dqv))):
+                fault = "末帧 dq 含非有限值（NaN/inf）"
+        # 末帧 ddq 无效
+        if not fault and targets[-1].ddq is not None:
+            ddqv = np.asarray(targets[-1].ddq, dtype=float).reshape(-1)
+            if ddqv.size != home_arm.size:
+                fault = f"末帧 ddq 维度 {ddqv.size} 与 home_arm 维度 {home_arm.size} 不符"
+            elif not bool(np.all(np.isfinite(ddqv))):
+                fault = "末帧 ddq 含非有限值（NaN/inf）"
         if fault:
             # 序列无效：维持当前状态（hold 当前 q/dq）——取实时状态
             hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
@@ -155,7 +169,7 @@ class MultiJointSmoothPolyTrajPlanner(TrajPlanner):
                 return False
             logger.warning(
                 "traj_planner_multi_joint_smooth_poly.py - MultiJointSmoothPolyTrajPlanner.plan："
-                f"目标序列无效（{fault}），已维持当前状态（hold 当前 q/dq）；请给定 q 有效、time 严格递增的目标序列")
+                f"目标序列无效（{fault}），已维持当前状态（hold 当前 q/dq）；请给定 time 严格递增的有效目标序列")
             self._hold = hold                            # 保持帧：q/dq 取实时状态
             self._seg = None                             # 先存保持帧、再清旧轨迹
             return True

@@ -74,6 +74,15 @@ class MultiCartIkHeuristicTrajPlanner(TrajPlanner):
             if pose is None:
                 fault = "存在 pose 为 None 或分量缺失/非有限的帧"
                 break
+            if fr.dq is not None:
+                # dq 可选给出；任一帧都可能成为终点帧（无解路点被剔除），逐帧校验
+                dqv = np.asarray(fr.dq, dtype=float).reshape(-1)
+                if dqv.size != home_arm.size:
+                    fault = f"存在 dq 维度 {dqv.size} 与 home_arm 维度 {home_arm.size} 不符的帧"
+                    break
+                if not bool(np.all(np.isfinite(dqv))):
+                    fault = "存在 dq 含非有限值（NaN/inf）的帧"
+                    break
             poses.append(pose)
             tt.append(fr.time)
         # time 无效
@@ -92,7 +101,7 @@ class MultiCartIkHeuristicTrajPlanner(TrajPlanner):
                 return False
             logger.warning(
                 "traj_planner_multi_cart_ik_heuristic.py - MultiCartIkHeuristicTrajPlanner.plan："
-                f"目标序列无效（{fault}），已维持当前状态（hold 当前 q/dq）；请给定 pose 有效、time 严格递增的目标序列")
+                f"目标序列无效（{fault}），已维持当前状态（hold 当前 q/dq）；请给定 time 严格递增的有效目标序列")
             self._hold = hold                            # 保持帧：q/dq 取实时状态
             self._seg = None                             # 先存保持帧、再清旧轨迹
             return True
