@@ -1,8 +1,8 @@
 """SingleCartLineSlerpTrajPlanner —— 到单点笛卡尔目标的直线加球面插值规划
 
 1. 目标帧有效性判断：target 须为单帧且 `pose` 完整有限（position 3 维、orientation 4 维、姿态范数非 0）。
-2. `_plan`工作原理：位置走直线、姿态走 SLERP（取负保最短弧、两姿态相同则恒定），各配三次时间律，端点速率取线/角速度在直线方向或转轴上的投影。
-3. 无效与故障时保底：目标无效则维持当前状态；目标帧已过期时直接发布终点状态。
+2. `_plan`工作原理：位置走直线、姿态走 SLERP，各配三次时间律，端点速率取线/角速度在直线方向或转轴上的投影。
+3. 无效与故障时回退：目标无效时维持当前状态；目标帧已过期时直接发布终点状态。
 """
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ __all__ = ["SingleCartLineSlerpTrajPlanner"]
 
 logger = logging.getLogger("joyarm_core.traj_planner_single_cart_line_slerp")
 
-_EPS_OMEGA = 1e-9                                        # 两姿态视为相同的球心角下限（姿态恒定）
-_EPS_LEN2 = 1e-18                                        # 直线长度平方下限（位置恒定）
-_EPS_QUAT = 1e-12                                        # 姿态四元数范数下限（低于判目标无效）
+_EPS_OMEGA = 1e-8                                        # 两姿态视为相同的球心角下限（姿态恒定）
+_EPS_LEN2 = 1e-16                                        # 直线长度平方下限（位置恒定）
+_EPS_QUAT = 1e-10                                        # 姿态四元数范数下限（低于判目标无效）
 
 
 def _attitude(quat0: np.ndarray, quat1: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
@@ -42,34 +42,33 @@ def _cubic_s(T: float, s0dot: float, s1dot: float) -> Tuple[float, float, float]
 
 
 # 规划的复合段（发布后禁止原地修改）：(t0, T, x0, x1, (b1, b2, b3), quat0, quat1, omega, e_hat, rot_coef)
-# (b1, b2, b3) 为位置时间律系数，rot_coef 为姿态时间律系数（None = 两姿态相同，恒定 quat0）
+# (b1, b2, b3) 为位置时间律系数，rot_coef 为姿态时间律系数（None 为两姿态相同，恒定 quat0）
 # s(τ)=b1·τ+b2·τ²+b3·τ³，ṡ=(b1+2b2τ+3b3τ²)/T
 _Segment = Tuple[float, float, np.ndarray, np.ndarray, Tuple[float, float, float],
                  np.ndarray, np.ndarray, float, np.ndarray, Optional[Tuple[float, float, float]]]
 
-# 帧无效时维持当前状态的保持帧（发布后禁止原地修改）：(pose, twist)（当前位姿与速度）
+# 帧无效时维持当前状态的保持帧（发布后禁止原地修改）：(pose, twist)
 _Hold = Tuple[Pose, Twist]
 
 
 class SingleCartLineSlerpTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """初始化本类缓存。"""
         super().__init__()
         self._seg: Optional[_Segment] = None             # 当前复合段
-        self._hold: Optional[_Hold] = None               # 帧无效时的保持帧
+        self._hold: Optional[_Hold] = None               # 保持帧
 
     def _plan(self, arm, target: List[TrajFrame], now: float) -> bool:
         """规划内核：解位置直线与姿态 SLERP 的时间律系数，由基类 `plan` 调用。
 
         目标帧有效时位置走直线、姿态走 SLERP，各配三次时间律，端点速率取线/角速度在直线方向或转轴上的投影；
-        帧无效则维持当前状态（经基类 `_hold_pose` 取）、已过期则直接发布终点状态。
+        帧无效时维持当前状态、已过期时直接发布终点状态。
 
         :param arm: 机械臂对象。
-        :param target: 目标帧，须单帧且 `pose` 完整有限（`twist.angular` 为终点角速度，缺省 0）。
+        :param target: 目标帧序列（单帧）。
         :param now: 本拍统一时刻（绝对 Unix 秒）。
         :return: 正常规划、帧无效维持当前状态与已过期直发终点时均返回 `True`；
-                取不到起点/保持帧则本次规划失败，保留上次轨迹并返回 `False`。
+                取不到起点/保持帧时本次规划失败，保留上次轨迹并返回 `False`。
         """
         # ============ 1. 目标有效性判断（目标无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
@@ -93,14 +92,14 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
             fault = f"目标帧数 {len(targets)} > 1，不支持多帧"
         elif not targets:
             fault = "目标为空"
-        t_goal = targets[0].time if targets else None    # 多帧情形亦只用首帧 time
+        t_goal = targets[0].time if targets else None    # 多帧情形只用首帧 time
         if t_goal is not None and not bool(np.isfinite(float(t_goal))):
             t_goal = None
         # time 无效
         if not fault and targets and t_goal is None:
             fault = "目标 time 无效（None/非有限）"
         if fault:
-            # 帧无效：维持当前状态（hold 当前位姿与速度）——取实时状态
+            # 帧无效：维持当前状态（hold 当前位姿与速度）
             hold = self._hold_pose(arm, now)             # 取不到实时状态返回 None
             if hold is None:
                 return False
@@ -112,7 +111,7 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
             return True
         if float(t_goal) <= now + self._expired_tol:
             # 已过期：直接发布终点状态
-            quat1 = ori1 / np.linalg.norm(ori1)          # 数值保险：四元数归一
+            quat1 = ori1 / np.linalg.norm(ori1)          # 四元数归一化
             zeros = np.zeros(3)
             self._seg = (now, 0.0, x1.copy(), x1.copy(), (0.0, 0.0, 0.0),
                          quat1.copy(), quat1.copy(), 0.0, zeros, None)
@@ -126,12 +125,12 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
         # ============ 3. 起点位姿与速度投影 ============
         x0 = np.asarray(start.pose.position, dtype=float).reshape(-1)
         quat0 = np.asarray(start.pose.orientation, dtype=float).reshape(-1)
-        quat0 = quat0 / np.linalg.norm(quat0)            # 数值保险：四元数归一
-        quat1 = ori1 / np.linalg.norm(ori1)              # 数值保险：四元数归一
+        quat0 = quat0 / np.linalg.norm(quat0)            # 四元数归一化
+        quat1 = ori1 / np.linalg.norm(ori1)              # 四元数归一化
         # 起点线速度 / 角速度（基座系）
         v_lin = np.asarray(start.twist.linear, dtype=float).reshape(-1)
         w_ang = np.asarray(start.twist.angular, dtype=float).reshape(-1)
-        # 位置直线：起点速率取起点线速度在直线方向上的投影（终点取 0）
+        # 位置直线：起点速率取起点线速度在直线方向上的投影
         dx = x1 - x0
         len2 = float(dx @ dx)
         s0dot = 0.0 if len2 < _EPS_LEN2 else float(v_lin @ dx) / len2
@@ -140,7 +139,7 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
         # 姿态 SLERP：_attitude 给出最短弧终点、转轴 ê 与球心角 Ω
         quat1, e_hat, omega = _attitude(quat0, quat1)
         r0dot = r1dot = 0.0
-        rotating = omega >= _EPS_OMEGA                   # False = 两姿态相同（恒定 quat0）
+        rotating = omega >= _EPS_OMEGA                   # False 为两姿态相同（恒定 quat0）
         if rotating:
             r0dot = float(w_ang @ e_hat) / (2.0 * omega)
             w1 = None
@@ -161,7 +160,7 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
     def sample(self, t: float) -> TrajFrame:
         """采样：按绝对时间求位置直线与姿态 SLERP 的值。
 
-        两条三次时间律按归一化 `τ=(t−t0)/T` 求值，超出末端时刻保持末端状态；
+        两条三次时间律按归一化 `τ=(t−t0)/T` 求值；
         两姿态相同时恒定零角速；`T≤_expired_tol` 视为已到达，直发终点位姿与零速度。
 
         :param t: 采样时刻（s，绝对时间）。
@@ -193,9 +192,9 @@ class SingleCartLineSlerpTrajPlanner(TrajPlanner):
         else:
             r1, r2, r3 = rot_coef
             s_r = r1 * tau + r2 * tau ** 2 + r3 * tau ** 3
-            s_r = min(max(s_r, -0.5), 1.5)               # 数值保险：插值参数外扩限幅
+            s_r = min(max(s_r, -0.5), 1.5)               # 插值参数外扩限幅
             sd_r = (r1 + 2.0 * r2 * tau + 3.0 * r3 * tau ** 2) / T
-            quat = slerp(quat0, quat1, s_r)              # slerp 返回已归一化单位四元数
+            quat = slerp(quat0, quat1, s_r)              # slerp 返回已归一化的单位四元数
             angular = 2.0 * omega * sd_r * e_hat
         return TrajFrame(
             time=float(t),

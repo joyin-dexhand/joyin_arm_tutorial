@@ -1,8 +1,8 @@
 """MultiJointCubicHeuristicTrajPlanner —— 到多路点关节目标的速度启发式三次多项式拼接规划
 
-1. 目标帧有效性判断：target 须为非空帧序列，逐帧 `q` 非 None、维度与 `home_arm` 一致，`time` 严格递增；已过期路点自动跳过。
-2. `_plan`工作原理：由起点 `(q0, dq0)` 、各帧路点和末帧终点，以及启发式给出的中间路点速度，逐段按两端点位置、速度四边界条件解各段三次多项式。
-3. 无效与故障时保底：目标序列无效则维持当前状态；全部路点已过期时直接发布终点状态。
+1. 目标帧有效性判断：target 须为非空帧序列，逐帧 `q` 非 None、维度与 `home_arm` 一致，`time` 严格递增。
+2. `_plan`工作原理：由起点、各帧路点和末帧终点，以及启发式给出的中间路点速度，逐段按求解三次多项式。
+3. 无效与故障时回退：目标序列无效时维持当前状态；全部路点已过期时直接发布终点状态。
 """
 from __future__ import annotations
 
@@ -19,32 +19,31 @@ __all__ = ["MultiJointCubicHeuristicTrajPlanner"]
 logger = logging.getLogger("joyarm_core.traj_planner_multi_joint_cubic_heuristic")
 
 # 规划的拼接轨迹（发布后禁止原地修改）：(t0, times, coeffs)
-# times (N,) 为各路点绝对时刻（times[0]=t0），coeffs 为各段三次系数 (n, 4) 组成的元组（列依次 a0/a1/a2/a3，τ=(t−tk)/Tk）
+# times (N,) 为各路点绝对时刻（times[0]=t0），coeffs 为各段三次系数 (n, 4) 组成的元组（列依次为 a0/a1/a2/a3，τ=(t−tk)/Tk）
 _Segment = Tuple[float, np.ndarray, Tuple[np.ndarray, ...]]
 
-# 序列无效时维持当前状态的保持帧（发布后禁止原地修改）：(q, dq, ddq, tau)（ddq 取 0）
+# 序列无效时维持当前状态的保持帧：(q, dq, ddq, tau)
 _Hold = Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]
 
 
 class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """初始化本类缓存。"""
         super().__init__()
         self._seg: Optional[_Segment] = None             # 当前拼接轨迹
-        self._hold: Optional[_Hold] = None               # 序列无效时的保持帧
+        self._hold: Optional[_Hold] = None               # 保持帧
 
     def _plan(self, arm, target: List[TrajFrame], now: float) -> bool:
         """规划内核：逐段解三次多项式系数并拼接，由基类 `plan` 调用。
 
         目标序列有效时取规划起点 `(q0, dq0)` 构建路点链，中间路点的速度由启发式给出，逐段解三次多项式系数；
-        目标序列无效则维持当前状态、已过期路点跳过（全部过期则直发终点）。
+        目标序列无效时维持当前状态、跳过已过期路点（全部过期则直发终点）。
 
         :param arm: 机械臂对象。
-        :param target: 目标帧序列：各帧 `q` 为路点、`time` 为绝对到达时刻且严格递增；中间帧仅取 `q`，末帧 `dq` 为终点速度（缺省取 0）。
+        :param target: 目标帧序列。
         :param now: 本拍统一时刻（绝对 Unix 秒）。
-        :return: 正常规划、序列无效维持当前状态与全部路点过期直发终点时均返回 `True`；
-                取不到起点/保持帧则本次规划失败，保留上次轨迹并返回 `False`。
+        :return: 正常规划时、序列无效维持当前状态时与全部路点过期直发终点时均返回 `True`；
+                取不到起点/保持帧时本次规划失败，保留上次轨迹并返回 `False`。
         """
         # ============ 1. 目标有效性判断（序列无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
@@ -84,7 +83,7 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
             elif not bool(np.all(np.isfinite(dqv))):
                 fault = "末帧 dq 含非有限值（NaN/inf）"
         if fault:
-            # 序列无效：维持当前状态（hold 当前 q/dq）——取实时状态
+            # 序列无效：维持当前状态（hold 当前 q/dq）
             hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
             if hold is None:
                 return False
@@ -95,7 +94,7 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
             self._seg = None                             # 先存保持帧、再清旧轨迹
             return True
 
-        # 已过期路点跳过（居首连续）：全部过期直接发布终点状态
+        # 已过期路点跳过，全部过期时直接发布终点状态
         k0 = int(np.searchsorted(t_arr, now + self._expired_tol, side="right"))
         if k0 == len(tq):
             # 全部路点已过期：直接发布终点状态
@@ -120,7 +119,7 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
         if targets[-1].dq is not None:
             dq_end = np.asarray(targets[-1].dq, dtype=float).reshape(-1)
 
-        # ============ 3. 构建路点链并启发式定中间路点速度 ============
+        # ============ 3. 构建路点链并启发式确定中间路点速度 ============
         qs = np.vstack((q0, np.stack(tq)))
         times = np.concatenate(([now], t_arr))
         Ts = np.diff(times)
@@ -149,8 +148,8 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
     def sample(self, t: float) -> TrajFrame:
         """采样：按绝对时间定位段，在段内求归一化三次多项式的值。
 
-        归一化 `τ=(t−tk)/Tk` 钳位 `[0, 1]`（超全程保持末段末端状态）后代入多项式求 q/dq/ddq；
-        `Tk≤_expired_tol` 视为已到达，直发该段终点位置、dq/ddq 取 0。
+        归一化 `τ=(t−tk)/Tk` 钳位 `[0, 1]` 后代入多项式求 q/dq/ddq；
+        `Tk≤_expired_tol` 视为已到达，直发该段终点位置（dq/ddq 取 0）。
 
         :param t: 采样时刻（s，绝对时间）。
         :return: 此刻轨迹帧 `TrajFrame`（q/dq/ddq，单位 rad / rad/s / rad/s²）。
@@ -164,7 +163,7 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
             raise RuntimeError("traj_planner_multi_joint_cubic_heuristic.py - MultiJointCubicHeuristicTrajPlanner.sample：尚未规划（先经 plan 规划）")
         t0, times, coeffs = self._seg
         t = float(t)
-        # 定位段 k：早于起点钳到首段、超出全程钳到末段；恰在路点时刻取其左段末端（拼接 C¹，两侧 q/dq 一致）
+        # 定位段 k：早于起点钳到首段、超出全程钳到末段；恰在路点时刻取其左段末端
         k = min(max(int(np.searchsorted(times, t, side="left")), 1), len(times) - 1) - 1
         a = coeffs[k]
         Tk = float(times[k + 1] - times[k])

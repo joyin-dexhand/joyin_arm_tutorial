@@ -1,8 +1,8 @@
-"""SingleJointDirectTrajPlanner —— 到单点关节目标的关节指令直发
+"""SingleJointDirectTrajPlanner —— 到单点关节目标的关节指令无规划直发
 
 1. 目标帧有效性判断：target 须为单帧；`q` 非 None、维度与 `home_arm` 一致且数值有限。
 2. `_plan`工作原理：目标帧有效时，该帧的 q/dq/ddq/tau 原样透传。
-3. 无效与故障时保底：帧无效（帧数非 1、q None/维度不符/非有限）则维持当前状态。
+3. 无效与故障时回退：帧无效（帧数非 1、q None/维度不符/非有限）时维持当前状态。
 """
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ logger = logging.getLogger("joyarm_core.traj_planner_single_joint_direct")
 class SingleJointDirectTrajPlanner(TrajPlanner):
 
     def __init__(self):
-        """初始化本类缓存。"""
         super().__init__()
         self._target_q: Optional[np.ndarray] = None 
         self._target_dq: Optional[np.ndarray] = None
@@ -32,12 +31,12 @@ class SingleJointDirectTrajPlanner(TrajPlanner):
     def _plan(self, arm, target: List[TrajFrame], now: float) -> bool:
         """规划内核：单目标帧关节空间的关节指令直传，由基类 `plan` 调用。
 
-        先做目标帧有效性判断：有效时 q/dq/ddq/tau 原样透传；帧无效则维持当前状态（经基类 `_hold_joint` 取）。
+        先做目标帧有效性判断：有效时 q/dq/ddq/tau 原样透传；帧无效则维持当前状态。
 
         :param arm: 机械臂对象。
-        :param target: 目标帧，须为单帧、非空、q 维度与 `home_arm` 一致。
-        :param now: 本拍统一时刻（绝对 Unix 秒）；直传输出恒定、与时刻无关，本子类不消费该参数。
-        :return: 有效透传、帧无效维持当前状态时均返回 `True`；取不到实时状态则本次规划失败，保留上次轨迹并返回 `False`。
+        :param target: 目标帧序列（单帧）。
+        :param now: 本拍统一时刻（绝对 Unix 秒）。
+        :return: 有效透传、帧无效维持当前状态时均返回 `True`；取不到实时状态时本次规划失败，保留上次轨迹并返回 `False`。
         """
         # ============ 1. 目标有效性判断（帧无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
@@ -65,7 +64,7 @@ class SingleJointDirectTrajPlanner(TrajPlanner):
         elif not targets:
             fault = "目标为空"
         if fault:
-            # 帧无效：维持当前状态（hold 当前 q/dq）——取实时状态，取不到则保留上次轨迹（本次规划失败）
+            # 帧无效：维持当前状态（hold 当前 q/dq）
             hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
             if hold is None:
                 return False

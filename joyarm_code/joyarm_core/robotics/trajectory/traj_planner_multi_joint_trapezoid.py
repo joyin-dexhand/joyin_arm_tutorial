@@ -1,9 +1,9 @@
 """MultiJointTrapezoidTrajPlanner —— 多路点抛物线过渡线性拼接规划
 
-1. 目标帧有效性判断：target 须为 ≥2 帧的序列，逐帧 `q` 非 None、维度与 `home_arm` 一致，`time` 严格递增；已过期路点自动跳过。
+1. 目标帧有效性判断：target 须为 ≥2 帧的序列，逐帧 `q` 非 None、维度与 `home_arm` 一致，`time` 严格递增。
 2. `_plan`工作原理：以 `(q0, dq0)` 为起点、各帧为路点、末帧 `dq` 为终点速度，在限加速度 `a` 与限巡航速度 `v_max` 下逐关节逐段解「匀变速 - 匀速巡航 - 匀变速」梯形速度段并拼接：
    中间段巡航速度取相邻路点连线的斜率，首末段由含端速度的位移方程解出；只剩一个未过期路点或任一关节校验不过时整体回退为逐段停-走求解。
-3. 无效与故障时保底：目标序列无效、v_max/a 维度不符与时长拓展后仍无可行解时维持当前状态；全部路点已过期时直接发布终点状态。
+3. 无效与故障时回退：目标序列无效、v_max/a 维度不符与时长拓展后仍无可行解时维持当前状态；全部路点已过期时直接发布终点状态。
 """
 from __future__ import annotations
 
@@ -85,10 +85,10 @@ def _solve_cruise(dq0, dq1, dth, T, v_max, a):
 
 
 def _min_duration(dq0, dq1, dth, v_max, a):
-    """逐关节最短时限 `T_min`：三角形解，巡航速度超限时卡位反解。
+    """逐关节求最短时限 `T_min`：三角形解，巡航速度超限时卡位时反向求解。
 
     dq0/dq1/dth/v_max/a 为起终点速度、位移、巡航上限、加速度幅值；返回 (n,) 最短时限（s）；
-    顺行/逆行三角形至多一者有效，均无效关节返回 `-inf`（理论上不出现）。
+    顺行/逆行三角形至多一个有效，均无效时关节返回 `-inf`（理论上不出现）。
     """
     S = dq0 + dq1
     Q = 0.5 * (dq0 ** 2 + dq1 ** 2)
@@ -133,7 +133,7 @@ def _solve_cruise_one_side(u, dth, T, a):
     """解首段或末段的巡航速度 `V`：单侧匀变速过渡的位移方程 `dth = V·T − (V−u)|V−u|/(2a)`，按 `V` 与 `u` 的大小分两种情形解二次方程。
 
     u/dth/T/a 为端速度、段位移、段时长、加速度幅值；取落自身半区间且过渡时长 `|V−u|/a` 不超段长的根，
-    多个合格时取 `|V−u|` 最小者；无合格根返回 NaN。
+    多个根合格时取 `|V−u|` 最小的；无合格根时返回 NaN。
     """
     aT = a * T
     cands = []
@@ -142,12 +142,12 @@ def _solve_cruise_one_side(u, dth, T, a):
     disc = B * B - 4.0 * C
     if disc >= -_EPS * (B * B + abs(C) + 1.0):
         r = sqrt(max(disc, 0.0))
-        # 根须落自身半区间（v>=u），且过渡时长 |V−u|/a 放得进段长 T（代回方程成立但放不进的是伪根）
+        # 根须落自身半区间（v>=u），且过渡时长 |V−u|/a 放得进段长 T
         for v in (0.5 * (B - r), 0.5 * (B + r)):
             if v >= u - _TOL and abs(v - u) <= aT + _TOL:
                 cands.append(v)
     # 情形二（V<=u）：(V−u)|V−u| = −(V−u)²，方程 V² + 2(aT−u)V + (u² − 2a·dth) = 0
-    # ⚠️ 线性项系数是 2(aT−u)（aT 与 u 相减），写成 2(aT+u) 必错
+    # 线性项系数是 2(aT−u)（aT 与 u 相减）
     B, C = 2.0 * (aT - u), u * u - 2.0 * a * dth
     disc = B * B - 4.0 * C
     if disc >= -_EPS * (B * B + abs(C) + 1.0):
@@ -162,10 +162,10 @@ def _solve_cruise_one_side(u, dth, T, a):
 
 
 def _solve_joint_pieces(th, times, dq0, dq_end, v_max, a):
-    """单关节主路求解：解各段巡航速度与过渡时长，生成分段匀变速区段表。
+    """单关节求解：解各段巡航速度与过渡时长，生成分段匀变速区段表。
 
     th/times 为该关节的路点与绝对时刻（含起点），dq0/dq_end 为首末速度，v_max/a 为本关节限值；
-    首末段无解、匀速段时长为负或巡航速度超限时返回 None，由调用方整体回退。
+    首末段无解、匀速段时长为负或巡航速度超限时返回 None。
     """
     N = th.shape[0]
     T = np.diff(times)
@@ -194,7 +194,7 @@ def _solve_joint_pieces(th, times, dq0, dq_end, v_max, a):
     for k in range(N - 1):
         head = lam[0] if k == 0 else 0.5 * lam[k]        # 段首过渡时长：首段为整段 lam[0]，其余为半段
         t_cs = float(times[k] + head)                    # 匀速段起始时刻
-        t_ce = t_cs + max(float(cruise[k]), 0.0)         # 匀速段结束时刻（舍入负时长钳 0，保时刻不降）
+        t_ce = t_cs + max(float(cruise[k]), 0.0)         # 匀速段结束时刻（舍入负时长为 0）
         pieces.append((t_cs, float(V[k]), 0.0, q))       # 匀速段
         q += float(V[k]) * (t_ce - t_cs)
         if k < N - 2:
@@ -212,8 +212,7 @@ def _solve_joint_pieces(th, times, dq0, dq_end, v_max, a):
 def _plan_stop_go(W, times, dq0, dq_end, v_max, a):
     """整体回退求解：逐段按单段梯形速度求解，路点处速度取 0（停-走），首段起速与末段末速保留。
 
-    W (N, n)/times (N,) 为路点链与绝对时刻，dq0/dq_end 为首末速度，v_max/a 为逐关节限值；
-    段时长过短时逐关节解最短时限拓展后重解（宁迟到不超限，末端时刻顺延）；
+    W (N, n)/times (N,) 为路点链与绝对时刻，dq0/dq_end 为首末速度，v_max/a 为逐关节限值；段时长过短时逐关节求解最短时限后重解；
     返回 (pieces, t_end)，拓展后仍无解时返回 (None, None)。
     """
     N, n = W.shape
@@ -228,7 +227,7 @@ def _plan_stop_go(W, times, dq0, dq_end, v_max, a):
         if T > 0.0:
             V, tau1, tau3, a1, a3 = _solve_cruise(dq0_seg, dq1_seg, dth, T, v_max, a)
         else:
-            V = None                                     # 可用时长已耗尽：直接走拓展分支
+            V = None                                     # 可用时长已耗尽，取 None 走拓展分支
         if V is None or not np.all(np.isfinite(V)):
             # T 过短（部分关节无可行解）：逐关节解最短时限拓展 T 后重解
             t_min = float(np.max(_min_duration(dq0_seg, dq1_seg, dth, v_max, a)))
@@ -242,12 +241,11 @@ def _plan_stop_go(W, times, dq0, dq_end, v_max, a):
                 continue
             logger.warning(
                 "traj_planner_multi_joint_trapezoid.py - _plan_stop_go："
-                f"回退段 {k + 1} 期望时长 T={T:.6f}s 过短（梯形无可行解），已拓展为 T={t_new:.6f}s（宁迟到不超限）；"
-                "请增大路点间隔或放宽 v_max、a")
+                f"回退段 {k + 1} 期望时长 T={T:.6f}s 过短（梯形无可行解），已拓展为 T={t_new:.6f}s；请增大路点间隔或放宽 v_max、a")
             T = t_new
             V, tau1, tau3, a1, a3 = _solve_cruise(dq0_seg, dq1_seg, dth, T, v_max, a)
         if not np.all(np.isfinite(V)):
-            return None, None                            # 拓展后仍无解：理论不可达
+            return None, None                            # 拓展后仍无解
         h1 = tau1 * T                                    # 首匀变速段时长（逐关节）
         h3 = tau3 * T                                    # 末匀变速段时长（逐关节）
         for i in range(n):
@@ -258,7 +256,7 @@ def _plan_stop_go(W, times, dq0, dq_end, v_max, a):
             pieces[i].append((t_cur, v0, float(a1[i]), q))
             q += v0 * float(h1[i]) + 0.5 * float(a1[i]) * float(h1[i]) ** 2
             tc0 = t_cur + float(h1[i])
-            # 匀速段（负时长钳 0）
+            # 匀速段（负时长取为 0）
             tc1 = tc0 + max(float(T - h1[i] - h3[i]), 0.0)
             pieces[i].append((tc0, v, 0.0, q))
             q += v * (tc1 - tc0)
@@ -272,35 +270,35 @@ def _plan_stop_go(W, times, dq0, dq_end, v_max, a):
 # t_start 为区段起始时刻，v0 为初速度，acc 为恒定加速度（匀速段 0 / 过渡段 ±a），q_start 为起始位置
 _Piece = Tuple[float, float, float, float]
 
-# 规划的拼接轨迹（发布后禁止原地修改）：(t_end, q_end, dq_end, pieces, starts)
+# 规划的拼接轨迹：(t_end, q_end, dq_end, pieces, starts)
 # 末端时刻与保持状态、逐关节区段表 pieces（每个元素为该关节的 _Piece 列表）、各区段起始时刻数组 starts（采样定位用）
 _Segment = Tuple[float, np.ndarray, np.ndarray, List[List[_Piece]], List[np.ndarray]]
 
-# 序列无效/规划失败时维持当前状态的保持帧（发布后禁止原地修改）：(q, dq, ddq, tau)（ddq 取 0）
+# 序列无效/规划失败时维持当前状态的保持帧（发布后禁止原地修改）：(q, dq, ddq, tau)
 _Hold = Tuple[np.ndarray, np.ndarray, np.ndarray, Optional[np.ndarray]]
 
 
 class MultiJointTrapezoidTrajPlanner(TrajPlanner):
 
     def __init__(self, v_max, a):
-        """构造：注入巡航速度上限 `v_max` 与加速度幅值 `a`（由 cfg 逐关节配置），并初始化本类缓存。"""
+        """构造：注入巡航速度上限 `v_max` 与加速度幅值 `a`（由 cfg 逐关节配置）。"""
         super().__init__()
         self._v_max = _as_joint_list("v_max", v_max)
         self._a = _as_joint_list("a", a)
         self._seg: Optional[_Segment] = None             # 当前拼接轨迹
-        self._hold: Optional[_Hold] = None               # 序列无效/规划失败时的保持帧
+        self._hold: Optional[_Hold] = None               # 保持帧
 
     def _plan(self, arm, target: List[TrajFrame], now: float) -> bool:
         """规划内核：逐关节求解限加速度与限巡航速度的梯形速度段并拼接，由基类 `plan` 调用。
 
-        目标序列有效时逐关节解各段巡航速度与过渡时长并拼接，只剩一个未过期路点或任一关节校验不过则整体回退为逐段停-走求解；
-        目标序列无效、v_max/a 维度不符与拓展后仍无解均维持当前状态，全部路点已过期则直接发布终点状态。
+        目标序列有效时逐关节解各段巡航速度与过渡时长并拼接，只剩一个未过期路点或任一关节校验不过时整体回退为逐段停-走求解；
+        目标序列无效、v_max/a 维度不符与拓展后仍无解时均维持当前状态，全部路点已过期时直接发布终点状态。
 
         :param arm: 机械臂对象。
-        :param target: 目标帧序列（≥2 帧）：各帧 `q` 为路点、`time` 为绝对到达时刻且严格递增；中间帧 `dq` 不参与拼接，末帧 `dq` 为末速（缺省取 0）。
+        :param target: 目标帧序列（≥2 帧）。
         :param now: 本拍统一时刻（绝对 Unix 秒）。
-        :return: 正常规划、序列无效/维度不符/拓展无解维持当前状态与全部路点过期直发终点时均返回 `True`；
-                取不到起点/保持帧则本次规划失败，保留上次轨迹并返回 `False`。
+        :return: 正常规划时、序列无效/维度不符/拓展无解维持当前状态时与全部路点过期直发终点时均返回 `True`；
+                取不到起点/保持帧时本次规划失败，保留上次轨迹并返回 `False`。
         """
         # ============ 1. 目标有效性判断（序列无效 hold 当前状态） ============
         targets = [target] if isinstance(target, TrajFrame) else list(target or [])
@@ -342,8 +340,8 @@ class MultiJointTrapezoidTrajPlanner(TrajPlanner):
             elif not bool(np.all(np.isfinite(dqv))):
                 fault = "末帧 dq 含非有限值（NaN/inf）"
         if fault:
-            # 序列无效：维持当前状态（hold 当前 q/dq）——取实时状态
-            hold = self._hold_joint(arm)                 # 取不到实时状态返回 None
+            # 序列无效：维持当前状态（hold 当前 q/dq）
+            hold = self._hold_joint(arm)                 # 取不到状态返回 None
             if hold is None:
                 return False
             logger.warning(
@@ -353,7 +351,7 @@ class MultiJointTrapezoidTrajPlanner(TrajPlanner):
             self._seg = None                             # 先存保持帧、再清旧轨迹
             return True
 
-        # 已过期路点跳过（居首连续）：全部过期直接发布终点状态
+        # 已过期路点跳过：全部过期直接发布终点状态
         k0 = int(np.searchsorted(t_arr, now + self._expired_tol, side="right"))
         if k0 == len(tq):
             # 全部路点已过期：直接发布终点状态
@@ -394,7 +392,7 @@ class MultiJointTrapezoidTrajPlanner(TrajPlanner):
         W = np.vstack((q0, np.stack(tq)))                # (N, n) 路点链（含规划起点）
         times = np.concatenate(([now], t_arr))           # (N,) 路点绝对时刻（times[0]=t0）
         pieces: List[List[_Piece]] = []
-        if len(tq) >= 2:                                 # 主路须 ≥2 个路点；仅剩 1 个（其余已过期）时直接走停-走单段求解
+        if len(tq) >= 2:                                 # 主路须 ≥2 个路点；仅剩 1 个未过期时直接走停-走单段求解
             for i in range(home_arm.size):               # 逐关节求解（关节数少，标量循环）
                 piece_i = _solve_joint_pieces(W[:, i], times, float(dq0[i]), float(dq_end[i]),
                                               float(v_max[i]), float(a[i]))
@@ -408,8 +406,7 @@ class MultiJointTrapezoidTrajPlanner(TrajPlanner):
             if len(tq) >= 2:
                 logger.warning(
                     "traj_planner_multi_joint_trapezoid.py - MultiJointTrapezoidTrajPlanner.plan："
-                    "梯形速度段求解校验不过（首末段无解/匀速段时长为负/巡航速度超限），已整体回退为逐段停-走求解；"
-                    "请调整路点时刻间距或放宽 v_max、a")
+                    "梯形速度段求解校验不过（首末段无解/匀速段时长为负/巡航速度超限），已整体回退为逐段停-走求解；请调整路点时刻间距或放宽 v_max、a")
             pieces, t_end = _plan_stop_go(W, times, dq0, dq_end, v_max, a)
             if pieces is None:
                 # 拓展后仍无解（异常输入组合）：回退维持当前状态
