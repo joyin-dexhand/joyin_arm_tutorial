@@ -43,7 +43,7 @@ class TemplateIkineSolver(IkineSolver):
         frame: str,
         q0: np.ndarray,
         *,
-        tol: float = 1e-3,
+        tol: float = 1e-4,
         iters: int = 200,
         **kwargs,
     ) -> IKResult:
@@ -60,7 +60,7 @@ class TemplateIkineSolver(IkineSolver):
         :param pose: 目标位姿 `Pose`（xyz + 四元数 wxyz）。
         :param frame: 目标帧名（`str`）。
         :param q0: `(n,)` 关节角参考，弧度——数值法作迭代起点、解析法作选解参考。
-        :param tol: 残差范数收敛容差（数值法特有，默认 `1e-3`）。
+        :param tol: 残差范数收敛容差（数值法特有，默认 `1e-4`）。
         :param iters: 迭代次数上限（数值法特有，默认 `200`）。
         :return: `IKResult`，`q` 为 `(n,)` 单解；无可行解时 `success=False`。
         """

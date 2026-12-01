@@ -32,7 +32,7 @@ class IkineSolver(ABC):
         frame: str,
         q0: np.ndarray,
         *,
-        tol: float = 1e-3,
+        tol: float = 1e-4,
         iters: int = 200,
         **kwargs,
     ) -> IKResult:
@@ -42,7 +42,7 @@ class IkineSolver(ABC):
         :param pose: 目标位姿 `Pose`（xyz + 四元数）。
         :param frame: 目标帧名（`str`）。
         :param q0: `(n,)` 关节角参考，弧度——数值法作**迭代起点**；解析法作**选解参考**：先剔超软限位者，再取最接近 `q0` 的解。
-        :param tol: 残差范数收敛容差（数值法特有，默认 `1e-3`）。
+        :param tol: 残差范数收敛容差（数值法特有，默认 `1e-4`）。
         :param iters: 迭代次数上限（数值法特有，默认 `200`）。
         :return: `IKResult`，`q` 为 `(n,)` 单解；无可行解时 `success=False`。
         """

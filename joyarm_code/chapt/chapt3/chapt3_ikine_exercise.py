@@ -76,7 +76,7 @@ class PracticePinIkineSolver(IkineSolver):
         frame: str,
         q0: np.ndarray,
         *,
-        tol: float = 1e-3,
+        tol: float = 1e-4,
         iters: int = 200,
         **kwargs,
     ) -> IKResult:

@@ -93,7 +93,7 @@ SEED_ROUNDTRIP = 2040                                     # ① 随机种子（�
 SEED_ALLSTAT = 2041                                       # ② 随机种子（全解统计批次，与 ① 区分）
 N_ALL_RAND = 60                                           # ② 全解统计随机目标组数（秒级）
 N_TIMING = 5                                              # 单成员计时次数：剔除最大最小后取中间 3 次均值
-ROUNDTRIP_TOL = 1e-3                                      # ① 往返误差阈（= 数值法默认 tol 口径）
+ROUNDTRIP_TOL = 1e-4                                      # ① 往返误差阈（= 数值法默认 tol 口径）
 ANALYTIC_TOL = 1e-6                                       # ① 全解类选解 FK 回代残差阈（位置 m + 姿态 rad）
 CROSS_TOL_NUM = 1e-6                                      # ④ 交叉验证迭代类解复解容差（紧容差拉近解向量）
 CROSS_D_TOL = 1e-2                                        # ④ 收敛组最近距离阈（欧氏与折算同阈）
@@ -549,8 +549,8 @@ def check_cross(arm, name_iter: str, inst_iter, name_all: str, inst_all,
                 frame_end: str, rt_rows, verbose: bool = False) -> dict:
     """迭代类解到全解类解集的最近距离：①每组目标位姿两成员求解后配对比对。
 
-    迭代类解以紧容差 CROSS_TOL_NUM 复解（默认 tol 残差 1e-3 下解向量可偏离真解
-    1e-1 量级，紧容差才能反映构型一致性）；仅收敛组计入一致性统计。
+    迭代类解以紧容差 CROSS_TOL_NUM 复解（默认 tol 残差下解向量仍可偏离真解，
+    紧容差才能反映构型一致性）；仅收敛组计入一致性统计。
     :param rt_rows: ① 返回的 rows（复用其目标位姿，迭代类成员侧）。
     :return: {"rows": [(idx, it_ok, K, d_plain, d_wrap, k_near)], "n_conv",
               "d_max": (plain, wrap), "n_cmp"}。
@@ -577,7 +577,7 @@ def check_cross(arm, name_iter: str, inst_iter, name_all: str, inst_all,
     data = {"rows": rows, "n_conv": n_conv, "d_max": d_max, "n_cmp": len(rows)}
     if verbose:
         print(f"   [{name_iter} ↔ {name_all}] 迭代类解以紧容差 tol={CROSS_TOL_NUM:.0e} 复解后比对"
-              f"（默认 tol 残差下解向量可偏离 1e-1 量级，紧容差才反映构型一致）")
+              f"（默认 tol 残差下解向量仍可偏离真解，紧容差才反映构型一致）")
         print_row([("序号", 6), ("迭代success", 12), ("全解K", 8), ("最近距离(rad)", 14),
                    ("整圈折算(rad)", 14), ("最近解号", 10)])
         for idx, it_ok, k, d_plain, d_wrap, k_near in rows:
