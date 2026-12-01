@@ -10,10 +10,17 @@
 from .controller import Controller
 from .controller_joint_position_direct import JointPositionDirectController
 from .controller_joint_drag_teach import JointDragTeachController
+from .controller_cart_pose_direct import CartPoseDirectController
+from .controller_cart_pose_pinv import CartPosePinvController
+from .controller_cart_impedance import CartImpedanceController
 
 REGISTRY: dict = {
     "joint_position_direct_controller": JointPositionDirectController,
     "joint_drag_teach_controller": JointDragTeachController,
+    "cart_pose_direct_controller": CartPoseDirectController,
+    "cart_pose_pinv_controller": CartPosePinvController,
+    "cart_impedance_controller": CartImpedanceController,
 }
 
-__all__ = ["Controller", "REGISTRY", "JointPositionDirectController", "JointDragTeachController"]
+__all__ = ["Controller", "REGISTRY", "JointPositionDirectController", "JointDragTeachController",
+           "CartPoseDirectController", "CartPosePinvController", "CartImpedanceController"]

@@ -881,7 +881,7 @@ def check_integration(domain: str, name: str, arm, specs: dict) -> list:
     """
     _, _, _, yaml_key, short = DOMAINS[domain]                 # 域元数据
     if name not in dict(specs.get(yaml_key, [])):              # 未配置进 yaml → SKIP 并给接入提示
-        pacing = {"trajectory": ", plan_hz: 10.0", "control": ", ctrl_hz: 200.0"}.get(domain, "")   # 起搏键仅 traj/ctrl
+        pacing = {"trajectory": ", plan_hz: 10.0", "control": ", ctrl_hz: 100.0"}.get(domain, "")   # 起搏键仅 traj/ctrl
         hint = f"在 robotics.{yaml_key} 列表加 {{name: {name}{pacing}}} 后复测"
         return [(f"整机接入（robotics.{yaml_key} 已配置）", SKIP, f"未配置；{hint}")]
     rows = [(f"整机接入（robotics.{yaml_key} 已配置）", PASS, "进入装配链路核对")]

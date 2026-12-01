@@ -182,7 +182,7 @@ def main() -> None:
                 print(">>> 拖动运行中：徒手轻缓拖动机械臂，松手即在当前位置停稳；按 Ctrl+C 结束拖动……")
                 try:
                     while True:
-                        time.sleep(0.2)             # 控制环在 FSM ctrl 线程（200 Hz）自主运行，主线程仅等待
+                        time.sleep(0.2)             # 控制环在 FSM ctrl 线程自主运行，主线程仅等待
                 except KeyboardInterrupt:            # 与 05 ⑤ 同款：本地吞 Ctrl+C，继续 ⑦ 收尾
                     pass
                 print(f"拖动后当前关节角：{fmt_arr(np.asarray(arm.joint_state_arm.q, dtype=float))} rad")

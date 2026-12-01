@@ -664,6 +664,7 @@ $$
 ```python
 REGISTRY = {
     "single_joint_direct_traj_planner": SingleJointDirectTrajPlanner,        # 关节直传
+    "single_cart_direct_traj_planner": SingleCartDirectTrajPlanner,          # 笛卡尔直传
     "single_joint_cubic_traj_planner": SingleJointCubicTrajPlanner,          # 2.1 三次多项式
     "single_joint_quintic_traj_planner": SingleJointQuinticTrajPlanner,      # 2.2 五次多项式
     "single_joint_trapezoid_traj_planner": SingleJointTrapezoidTrajPlanner,  # 2.3 梯形速度
@@ -731,6 +732,8 @@ arm.close()                              # 停机，断开连接
 cd <仓库路径>/joyarm_code && uv sync
 uv run python chapt/chapt5/chapt5_traj_planner_demo.py <型号>   # 如：rebot_arm_b601_dm
 ```
+
+默认全部注释，取消对应注释即可运行（一次只跑一段）。
 
 写目标帧共三种入口：`set_target_joint` 与 `set_target_cart` 为**写单帧**的便捷封装；多帧目标（即多路点时）由 `set_target_trajframe` 写入。每次写入时整体覆盖替换原值，退出 MOTION 状态时目标帧清空，再次进入须重新写入。
 
