@@ -253,28 +253,28 @@ def main() -> None:
         #     time.sleep(0.1)
         # print(f"末路点位置：{np.round(frames[-1].pose.position, 3)} m，当前位置：{np.round(arm.solve_fkine().position, 3)} m")
 
-        print("=============== ⑮ 5.3 位置圆弧 + 姿态球面插值 multi_cart_arc_slerp（末端参考）========")
-        arm.set_ctrl_solver("cart_pose_direct_controller")         # 切换控制器
-        arm.set_traj_solver("multi_cart_arc_slerp_traj_planner")   # 切换规划器
-        pose_now = arm.solve_fkine()
-        t0 = time.time()
-        frames = [TrajFrame(time=t0 + 2.0,
-                            pose=Pose(position=pose_now.position + np.array([0.10, 0.0, 0.0]),
-                                      orientation=pose_now.orientation)),
-                  TrajFrame(time=t0 + 4.0,
-                            pose=Pose(position=pose_now.position + np.array([0.05, 0.05, 0.0]),
-                                      orientation=pose_now.orientation)),
-                  TrajFrame(time=t0 + 6.0, pose=pose_now)]
-        arm.set_target_trajframe(frames)
-        while not arm.is_in_pose_arm(frames[0].pose):     # 等待到达第一路点
-            time.sleep(0.1)
-        while not arm.is_in_pose_arm(frames[-1].pose):    # 等待走完全程到末路点
-            time.sleep(0.1)
-        print(f"末路点位置：{np.round(frames[-1].pose.position, 3)} m，当前位置：{np.round(arm.solve_fkine().position, 3)} m")
+        # print("=============== ⑮ 5.3 位置圆弧 + 姿态球面插值 multi_cart_arc_slerp（末端参考）========")
+        # arm.set_ctrl_solver("cart_pose_direct_controller")         # 切换控制器
+        # arm.set_traj_solver("multi_cart_arc_slerp_traj_planner")   # 切换规划器
+        # pose_now = arm.solve_fkine()
+        # t0 = time.time()
+        # frames = [TrajFrame(time=t0 + 2.0,
+        #                     pose=Pose(position=pose_now.position + np.array([0.10, 0.0, 0.0]),
+        #                               orientation=pose_now.orientation)),
+        #           TrajFrame(time=t0 + 4.0,
+        #                     pose=Pose(position=pose_now.position + np.array([0.05, 0.05, 0.0]),
+        #                               orientation=pose_now.orientation)),
+        #           TrajFrame(time=t0 + 6.0, pose=pose_now)]
+        # arm.set_target_trajframe(frames)
+        # while not arm.is_in_pose_arm(frames[0].pose):     # 等待到达第一路点
+        #     time.sleep(0.1)
+        # while not arm.is_in_pose_arm(frames[-1].pose):    # 等待走完全程到末路点
+        #     time.sleep(0.1)
+        # print(f"末路点位置：{np.round(frames[-1].pose.position, 3)} m，当前位置：{np.round(arm.solve_fkine().position, 3)} m")
 
-        print("=============== ⑯ 状态机收尾 stop_motion_fsm ======================= ")
-        arm.stop_motion_fsm()                             # 回零失能，自动断开连接
-        print("=============== 完成：机械臂已回零失能，自动断开连接。 ====== ")
+        # print("=============== ⑯ 状态机收尾 stop_motion_fsm ======================= ")
+        # arm.stop_motion_fsm()                             # 回零失能，自动断开连接
+        # print("=============== 完成：机械臂已回零失能，自动断开连接。 ======")
 
 
 if __name__ == "__main__":
