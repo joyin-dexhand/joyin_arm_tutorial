@@ -100,12 +100,12 @@ CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上�
     <tr>
       <td align="center">第八章 动力学及控制</td>
       <td align="center">牛顿欧拉递推、动力学方程、基于动力学的控制</td>
-      <td align="center"><a href="chapt8_dyn">第八章</a></td>
+      <td align="center"><a href="chapt8_dynamics_and_control">第八章</a></td>
     </tr>
     <tr>
       <td align="center">第九章 力控制</td>
       <td align="center">纯力控、力位混合、阻抗、导纳控制</td>
-      <td align="center"><a href="chapt9_force">第九章</a></td>
+      <td align="center"><a href="chapt9_force_control">第九章</a></td>
     </tr>
     <tr>
       <td align="center">第十章 ROS2</td>
@@ -116,27 +116,27 @@ CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上�
       <td rowspan="5" align="center"><strong>应用篇</strong></td>
       <td align="center">第十一章 状态监测与安全软防护</td>
       <td align="center">关节层/末端层/整机层状态监测与防护</td>
-      <td align="center"><a href="chapt11_safety">第十一章</a></td>
+      <td align="center"><a href="chapt11_state_viz_and_monitoring">第十一章</a></td>
     </tr>
     <tr>
       <td align="center">第十二章 示教和遥操作</td>
       <td align="center">同臂/主从同构/主从异构示教、VR 遥操作</td>
-      <td align="center"><a href="chapt12_teleop">第十二章</a></td>
+      <td align="center"><a href="chapt12_teleoperation">第十二章</a></td>
     </tr>
     <tr>
-      <td align="center">第十三章 末端执行器</td>
-      <td align="center">夹爪/灵巧手/吸附等各类末端原理与接口</td>
-      <td align="center"><a href="chapt13_endeffector">第十三章</a></td>
-    </tr>
-    <tr>
-      <td align="center">第十四章 用户接口</td>
+      <td align="center">第十三章 用户接口</td>
       <td align="center">UI、语音、视觉、NFC、UWB、体感</td>
-      <td align="center"><a href="chapt14_ui">第十四章</a></td>
+      <td align="center"><a href="chapt13_user_interface">第十三章</a></td>
+    </tr>
+    <tr>
+      <td align="center">第十四章 末端执行器</td>
+      <td align="center">夹爪/灵巧手/吸附等各类末端原理与接口</td>
+      <td align="center"><a href="chapt14_end_effector">第十四章</a></td>
     </tr>
     <tr>
       <td align="center">第十五章 JoyArm 综合实践项目</td>
       <td align="center">感知/规划/控制/交互全栈综合项目</td>
-      <td align="center"><a href="chapt15_project">第十五章</a></td>
+      <td align="center"><a href="chapt15_comprehensive_project">第十五章</a></td>
     </tr>
   </tbody>
 </table>

@@ -225,7 +225,7 @@ flowchart TD
 
 若腕部电机增重 0.2 kg，在肩部的重力力臂为 0.4 m 时，仅新增静态重力矩就约为 $0.2\times9.81\times0.4=0.785\ \mathrm{N\cdot m}$，还没有计入运动时的惯性影响。因此，更换电机后需要重新检查上游关节。
 
-本章完成静态初选并建立这条迭代思路，完整动力学计算见[第八章](chapt8_dyn.md)。接下来需要把 CAD 中的轴线、质量等信息交给程序，这正是机器人描述文件的作用。
+本章完成静态初选并建立这条迭代思路，完整动力学计算见[第八章](chapt8_dynamics_and_control.md)。接下来需要把 CAD 中的轴线、质量等信息交给程序，这正是机器人描述文件的作用。
 
 
 ## 4 CAD 与 URDF 模型描述
@@ -424,7 +424,7 @@ $$
 | `inertial/origin rpy` | 惯性坐标系相对 link 坐标系的朝向，单位 rad | 报告惯量时采用的坐标轴方向 |
 | `inertia` 的六个分量 | 以质心为中心、在惯性坐标系下表达的惯性张量 | 同一计算中心、同一轴向下的惯量数据 |
 
-这里的 `origin` 位于 `inertial` 内，用于定位质心和惯性坐标系；第 4.5 节的 `joint/origin` 用于描述关节连接。两个标签名称相同，所属对象和用途不同。字段定义可对照 [ROS 官方物理属性教程](https://docs.ros.org/en/humble/Tutorials/URDF/Adding-Physical-and-Collision-Properties-to-a-URDF-Model.html)。
+这里的 `origin` 位于 `inertial` 内，用于定位质心和惯性坐标系；第 4.5 节的 `joint/origin` 用于描述关节连接。两个标签名称相同，所属对象和用途不同。字段定义可对照 [ROS 官方物理属性教程](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/URDF/Adding-Physical-and-Collision-Properties-to-a-URDF-Model.html)。
 
 #### 4.7.4 从 CAD 质量属性到导出参数
 
@@ -434,7 +434,7 @@ CAD 根据零件几何、材料密度或指定质量属性计算这些数据。�
 
 还要检查单位：例如 $1\ \mathrm{kg\cdot mm^2}=10^{-6}\ \mathrm{kg\cdot m^2}$。在前述 `link2` 坐标系方向调整后，应重新导出对应的质心坐标、惯性坐标系与张量分量，保持它们描述的是同一实体质量分布。
 
-第五节操作时，就可以按“零件分组 → 材料与质量 → 质心位置 → 惯量参考系与单位”的顺序检查。具体动力学方程及这些属性如何进入关节转矩计算，见[第八章](chapt8_dyn.md)。
+第五节操作时，就可以按“零件分组 → 材料与质量 → 质心位置 → 惯量参考系与单位”的顺序检查。具体动力学方程及这些属性如何进入关节转矩计算，见[第八章](chapt8_dynamics_and_control.md)。
 
 
 ## 5 本章实践：使用 SolidWorks 导出并验收 JoyArm URDF

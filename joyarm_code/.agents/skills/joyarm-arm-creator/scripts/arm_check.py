@@ -8,13 +8,13 @@
     3. 第②步 backend：cfg 的 backend.name 命中 backend/__init__.py 的 REGISTRY 注册表；
     4. 第③步 robot_model：四路径按序存在（<型号>/、meshes/、urdf/、<型号>.urdf）；
     5. 第④步构造：joyArm(<型号>) 离线构造自检（不触碰任何硬件）并打印整机核心信息；
-    6. 末尾汇总四步 PASS/FAIL 表：任一 FAIL 给出回 config/urdf/backend 对应
+    6. 末尾汇总四步 PASS/FAIL 表：任一 FAIL 给出回 config/model/backend 对应
        creator skill 的修正指引，全 PASS 则打印验收阶梯建议（离线 01、05 →
        真机 02→04→06 → 真机冒烟）。
 
 【原理简介】
     新型号 = 四件套：config yaml（joyarm-config-creator）+ robot_model 模型资产
-    （joyarm-urdf-creator）+ backend 硬件后端（joyarm-backend-creator）+ 注册
+    （joyarm-model-creator）+ backend 硬件后端（joyarm-backend-creator）+ 注册
     与整机自检（本 skill）。joyArm 工厂创建对象前按固定顺序做
     四步校验（见 joyarm_core/joyarm/__init__.py 文件头）：① config 存在且可解析 →
     ② backend 注册名命中 REGISTRY → ③ robot_model 四路径齐全 → ④ JoyArm 构造自检
@@ -41,7 +41,7 @@ from pathlib import Path                        # 组装库内资源路径与脚
 import sys                                      # 注入模块搜索路径 + 控制退出码
 import argparse                                 # 解析 --model 命令行参数
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))  # joyarm_code 根入 path（scripts→skill→skills→.agents→joyarm_code 共 4 级），未安装 joyarm_core 时也可直接运行本脚本
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 import joyarm_core                              # 库包本体：以其所在位置定位 config / robot_model
 from joyarm_core import joyArm, listArm         # 工厂创建入口（第④步）与可用型号列举
 from joyarm_core.joyarm import load_config      # 第①步复用的配置读取（与工厂第①步同一实现）
@@ -138,7 +138,7 @@ def step3_robot_model(model: str) -> bool:
         print("[PASS] 四路径齐全（URDF + meshes 模型资产就位）")   # 全存在分支
         return True
     print("[FAIL] 上表 ✗ 项缺失")                             # 有缺失分支
-    print("      回退指引：回 ../joyarm-urdf-creator skill——按 URDF 格式规范把 urdf/<型号>.urdf")   # 指引一：放置 URDF
+    print("      回退指引：回 ../joyarm-model-creator skill——按 URDF 格式规范把 urdf/<型号>.urdf")   # 指引一：放置 URDF
     print("      与 meshes/*.STL 放入 robot_model/<型号>/ 后重跑本脚本")   # 指引二：放置 mesh
     return False
 
@@ -166,7 +166,7 @@ def step4_construct(model: str) -> bool:
     except Exception as e:                                    # 工厂四步任一失败均汇集到此处
         print(f"[FAIL] {e}")                                  # 打印携带原因的完整报错（含可用型号列表）
         print("      回退指引：按报错前缀定位——config 数值/结构问题回 ../joyarm-config-creator skill，")   # 指引一：config
-        print("      URDF 内容不合规回 ../joyarm-urdf-creator skill，backend 实例化问题回 ../joyarm-backend-creator skill")   # 指引二/三
+        print("      URDF 不合规回 ../joyarm-model-creator skill，backend 实例化问题回 ../joyarm-backend-creator skill")   # 指引二/三
         return False
     return True                                               # with 正常退出 = 构造 + 收尾全部成功
 
@@ -179,8 +179,8 @@ def print_summary(results: dict) -> None:
     rows = [                                                  # (步骤, 检查项, 结果键, 回退 skill)
         ("① config", "config/<型号>.yaml 存在且解析为非空 dict", "s1", "../joyarm-config-creator"),   # 第①步行
         ("② backend", "backend.name 命中 REGISTRY", "s2", "../joyarm-backend-creator"),   # 第②步行
-        ("③ robot_model", "四路径按序存在", "s3", "../joyarm-urdf-creator"),   # 第③步行
-        ("④ 构造自检", "joyArm(<型号>) 离线构造成功", "s4", "按报错定位回 config/urdf skill"),   # 第④步行
+        ("③ robot_model", "四路径按序存在", "s3", "../joyarm-model-creator"),   # 第③步行
+        ("④ 构造自检", "joyArm(<型号>) 离线构造成功", "s4", "按报错定位回 config/model skill"),   # 第④步行
     ]
     print(f"  {disp_pad('步骤', 16)}{disp_pad('检查项', 42)}"
           f"{disp_pad('结果', 6)}不通过时回退")             # 表头（列宽与数据行一致）

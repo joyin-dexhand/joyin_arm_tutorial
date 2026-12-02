@@ -97,15 +97,47 @@ robotics:
     - { name: pin_dynamics_solver }
   trajectory:
     - { name: single_joint_direct_traj_planner, plan_hz: 10.0 } # 首位 = 默认激活（直传）
-    - { name: single_joint_cubic_traj_planner, plan_hz: 10.0 } # 三次多项式（可 set_solver 切换）
+    - { name: single_joint_cubic_traj_planner, plan_hz: 10.0 } # 三次多项式
+    - { name: single_joint_quintic_traj_planner, plan_hz: 10.0 } # 五次多项式
+    - name: single_joint_trapezoid_traj_planner # 梯形速度规划：限加速度 + 限巡航速度
+      plan_hz: 10.0
+      v_max: [0.8, 0.8, 0.8, 1.0, 1.0, 1.0] # 巡航速度上限 rad/s
+      a: [1.0, 1.0, 1.0, 1.5, 1.5, 1.5] # 加速度幅度 rad/s²
+    - { name: multi_joint_cubic_heuristic_traj_planner, plan_hz: 10.0 } # 多路点速度启发式三次拼接
+    - { name: multi_joint_smooth_poly_traj_planner, plan_hz: 10.0 } # 多路点加速度平滑拼接
+    - name: multi_joint_trapezoid_traj_planner # 多路点抛物线过渡线性拼接：限巡航速度 + 限加速度
+      plan_hz: 10.0
+      v_max: [0.8, 0.8, 0.8, 1.0, 1.0, 1.0] # 巡航速度上限 rad/s
+      a: [1.0, 1.0, 1.0, 1.5, 1.5, 1.5] # 加速度幅度 rad/s²
+    - { name: single_cart_ik_cubic_traj_planner, plan_hz: 10.0 } # 位姿 IK + 关节三次多项式
+    - { name: single_cart_line_slerp_traj_planner, plan_hz: 10.0 } # 位置直线 + 姿态球面插值
+    - { name: single_cart_direct_traj_planner, plan_hz: 10.0 } # 单帧位姿直传（无时间律）
+    - { name: multi_cart_ik_heuristic_traj_planner, plan_hz: 10.0 } # 多路点位姿 IK + 速度启发式拼接
+    - { name: multi_cart_polyline_traj_planner, plan_hz: 10.0 } # 多路点位置折线 + 姿态球面插值
+    - { name: multi_cart_arc_slerp_traj_planner, plan_hz: 10.0 } # 三帧位置圆弧 + 姿态球面插值
+    - { name: cart_heart_traj_planner, plan_hz: 10.0, size: 0.30, period: 10.0, pause_time: 1.0 } # 心形轨迹规划（边长 m、周期 s、停顿 s）
   control:
-    - { name: joint_position_direct_controller, ctrl_hz: 200.0 } # 电机模式由控制器 MODE 类属性指定
+    - { name: joint_position_direct_controller, ctrl_hz: 100.0 } # 电机模式由控制器 MODE 类属性指定
     - name: joint_drag_teach_controller # 拖动示教：MIT 重力补偿 + 阻尼/刚度，平衡点缓释跟随
-      ctrl_hz: 200.0
+      ctrl_hz: 100.0
       kd: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0] # 逐关节阻尼系数
       kp: [10.0, 10.0, 10.0, 10.0, 10.0, 10.0] # 逐关节刚度系数（维持平衡点防漂移）
       threshold: [0.05, 0.05, 0.05, 0.05, 0.05, 0.05] # 平衡点更新阈值 rad
       step_rate: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1] # 平衡点步进率（0~1）
+    - name: cart_pose_direct_controller # 笛卡尔位姿逐拍逆解：每拍对参考位姿 IK（种子=当前状态）发关节位置
+      ctrl_hz: 100.0
+      tol: 1.0e-4 # 逆解位姿残差容差（m / rad）
+      iters: 50 # 单次逆解迭代上限（限制最坏拍耗时）
+    - name: cart_pose_pinv_controller # 笛卡尔位姿微分逆解：阻尼伪逆雅可比速度级伺服（twist 前馈 + K·e 反馈）
+      ctrl_hz: 100.0
+      kp: [2.0, 2.0, 2.0, 2.0, 2.0, 2.0] # 末端速度增益 1/s（前 3 线速度、后 3 角速度）
+      damping: 1.0e-3 # 雅可比广义逆阻尼 λ
+      dq_max: 1.0 # 逐拍关节速度限幅 rad/s
+    - name: cart_impedance_controller # 笛卡尔阻抗：MIT 力矩域 tau=Jᵀ(Kx·e+Dx·ė)+G(q)，真机使用前须整定
+      ctrl_hz: 100.0
+      kx: [100.0, 100.0, 100.0, 10.0, 10.0, 10.0] # 末端刚度（前 3 线 N/m、后 3 角 N·m/rad）
+      dx: [20.0, 20.0, 20.0, 4.0, 4.0, 4.0] # 末端阻尼（前 3 线 N·s/m、后 3 角 N·m·s/rad）
+      kd: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0] # 电机阻尼系数
 
 # ===================================================================
 # 电机硬件层（backend）：arm与end的硬件通讯

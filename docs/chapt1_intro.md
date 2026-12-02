@@ -175,7 +175,7 @@
 | 速度运动学 | Velocity Kinematics | 描述**关节速度与末端速度**之间的映射关系 | 用于平滑的速度控制与雅可比分析 |
 | 雅可比 | Jacobian | 末端速度与关节速度之间的**线性变换矩阵** | 速度运动学和静力学关系的关键，揭示机械臂在各姿态下的运动灵敏度，也是奇异性分析的工具 |
 | 静力学 | Statics | 研究机械臂在**静止平衡**状态下力与力矩的传递 | 由末端受力反推各关节应输出多大的力矩，是力控与结构校核的基础 |
-| 动力学 | Dynamics | 研究关节力矩与**运动（加速度）**之间的关系，考虑质量与惯量 | 用于高动态场景下的精确前馈控制与仿真，是进阶篇[第八章](chapt8_dyn.md)的核心 |
+| 动力学 | Dynamics | 研究关节力矩与**运动（加速度）**之间的关系，考虑质量与惯量 | 用于高动态场景下的精确前馈控制与仿真，是进阶篇[第八章](chapt8_dynamics_and_control.md)的核心 |
 | 轨迹生成 | Trajectory Generation | 在时间轴上**规划末端或关节的运动路径**（位置随时间变化） | 让机械臂"平滑、连续、不越界"地从 A 点到 B 点 |
 | 运动控制 | Motion Control | 让各关节**实际运动跟踪**规划好的轨迹 | 消除误差、抵抗干扰，保证机械臂精准执行预定动作 |
 | 力控制 | Force Control | 不再只追位置，而是**控制末端与外界接触的力** | 用于装配、打磨、擦拭等需要"柔顺接触"的任务 |
@@ -191,11 +191,11 @@
 | 类别 | 直观解释 | 功能作用 | 常见工具 | 教程推荐 |
 |:---:|:---:|:---:|:---:|:---:|
 | 计算设备 | 运行程序、跑算法的硬件载体 | 承担机械臂的运动学解算、规划控制与可视化等功能 | 笔记本、台式机、Jetson、RDK、树莓派 | 笔记本电脑（部署阶段可选 Jetson / RDK） |
-| 操作系统 | 管理硬件、调度程序的底层基础 | 提供文件、进程、驱动与开发工具运行环境 | Ubuntu、Windows、macOS | [Ubuntu 24.04 LTS（jammy）](https://releases.ubuntu.com/jammy/)（Linux 发行版） |
+| 操作系统 | 管理硬件、调度程序的底层基础 | 提供文件、进程、驱动与开发工具运行环境 | Ubuntu、Windows、macOS | [Ubuntu 24.04 LTS（noble）](https://releases.ubuntu.com/noble/)（Linux 发行版） |
 | 编程语言 | 人与机械臂"对话"的语言 | 编写运动学、控制、通信与可视化代码 | Python、C++、MATLAB | Python（科学计算与原型验证）+ C++（性能敏感模块） |
 | 环境管理 | 隔离不同项目依赖的工具 | 防止库版本冲突，让代码可复现、易迁移 | conda、uv、venv、Docker | [uv](https://docs.astral.sh/uv/)（Python 虚拟环境与依赖管理） |
 | 编辑器 | 写代码、调试、看运行的"工作台" | 提供文件阅读编辑、语法高亮、自动补全、断点调试与终端等 | VS Code、PyCharm、CLion、Jupyter | [VS Code](https://code.visualstudio.com/Download?_exp_download=fb315fc982)（GitHub生态 + 丰富的插件） |
 | AI 编程辅助 | 帮你写、读、改代码的智能码农助手 | 加速学习与排错，尤其适合初学者理解陌生 API | Cursor、Copilot、Codex、Claude Code、ZCode、Kimi Code | 按需选择 |
 | 其他工具 | 串口调试、版本管理、仿真等辅助软件 | 解决通信联调、代码备份、离线仿真等具体需求 | Git、URDF Studio、Serial Studio、RViz、Gazebo、MATLAB/Simulink | [Git（版本管理）](https://git-scm.com/book/zh/v2/%E8%B5%B7%E6%AD%A5-%E5%AE%89%E8%A3%85-Git)、[URDF Studio](https://urdf.d-robotics.cc/)等，按需选择 |
 
-> 📌 **最小化起步组合推荐**：一台 JoyArm 机械臂 + 一台装有 **Ubuntu 24.04 LTS（jammy）** 系统的笔记本电脑 + **VS Code** + **uv** 管理的 **Python** 环境 + 一个熟悉的 **AI Agent 工具**。对于其他工具，无需过度了解，学习实践的过程中再逐步丰富工具栈即可。
+> 📌 **最小化起步组合推荐**：一台 JoyArm 机械臂 + 一台装有 **Ubuntu 24.04 LTS（noble）** 系统的笔记本电脑 + **VS Code** + **uv** 管理的 **Python** 环境 + 一个熟悉的 **AI Agent 工具**。对于其他工具，无需过度了解，学习实践的过程中再逐步丰富工具栈即可。

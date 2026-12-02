@@ -1,11 +1,12 @@
 """FkineSolver —— 正运动学求解器基类接口（ABC）
 
-已知：各关节角 q ；求解：末端位姿 pose（xyz+四元数）。
+已知：各关节角 q ；
+求解：末端位姿 pose（xyz+四元数）。
 
 外部调用：
     - :meth:`solve(arm, q, frame)` —— `q` 为 `(n,)` ，返回 `Pose`（xyz+四元数）。
 
-子类需实现：
+子类须实现：
     - :meth:`solve(arm, q, frame)` —— 正运动学位姿求解。
 """
 from __future__ import annotations

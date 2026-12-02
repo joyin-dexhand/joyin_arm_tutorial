@@ -21,7 +21,7 @@ MotionFSM 状态表：
 DISABLE  失能停机   disable→清错→再 disable                              每拍失能；确知已失能则静默不发帧                     —
 ZERO     零位失能   自愈 POSITION/使能→发零位指令                          每拍重发零位；到位后失能并转失能维持                 清 _zero_moving（状态迁移成功后）
 HOME     中转状态   自愈 POSITION/使能；清到位标志                          每拍重发 home 位形并刷新到位标志（转出门槛）         —
-MOTION   正常运控   启动 plan/ctrl 两线程（模式随控制器 MODE）               两线程逐拍“规划”+“控制”下发；线程死亡则重建          撤除下发许可→停两线程（确认退出后才提交）
+MOTION   正常运控   启动 plan/ctrl 两线程（模式随控制器 MODE）               两线程逐拍“规划”+“控制”下发；线程死亡则重建          撤除下发许可→停两线程→清目标帧（确认退出后才提交）
 HOLD     原位锁定   读新鲜状态 q→自愈→同拍发锁定位置帧                       每拍重发锁定的位置                                清 _hold_q（状态迁移成功后）
 DAMP     阻尼防护   自愈 MIT/使能；dyn 缺失且 k_gravity>0 时 warn 纯阻尼    每拍 MIT q=dq=kp=0/kd/tau=k_gravity·G(q)        —
 =======  ========  ==================================================  ============================================  =====================================
@@ -1131,7 +1131,7 @@ class JoyArm:
         self._plan_hz_by_name: dict = {}                 # {traj 注册名: plan_hz}
         self._ctrl_hz_by_name: dict = {}                 # {ctrl 注册名: ctrl_hz}
 
-        # ---- 轨迹目标帧（外部应用线程写，规划线程每拍整体重读）----
+        # ---- 轨迹目标帧（外部应用线程写入，规划线程每拍整体重读；状态机退出 MOTION 时清空）----
         self._target_trajframe: Union[TrajFrame, List[TrajFrame], None] = None  # 轨迹目标帧（单帧或帧序列）
 
         # ---- 运动状态机 MotionFSM ----
@@ -1829,6 +1829,14 @@ class JoyArm:
         if domain == "traj":
             # 与 plan/sample/step 串行：试规划成功后才替换，不共享可被他处提前清除的暂停事件。
             with self._motion_lock:
+                if new is not self._activated_traj_solver:
+                    # 被换出期间它的轨迹不是下发参考：试规划改从实时状态起步，不沿用、不续接旧参考
+                    forget = getattr(new, "_forget_reference", None)
+                    if callable(forget):
+                        try:
+                            forget()
+                        except Exception as e:
+                            logger.warning("joyarm.py - set_traj_solver：作废换入规划器的旧参考轨迹失败（忽略，继续试规划）：%s", e)
                 try:
                     ok = bool(new.plan(self, self._target_trajframe))
                 except Exception as e:
@@ -1908,7 +1916,7 @@ class JoyArm:
     def _stop_motion_thread(self) -> None:
         """撤销下发许可并停 plan/ctrl（先 ctrl 后 plan，join 不持运动锁）。
 
-        超时保留线程句柄与 ctrl 豁免句柄，确认退出前不允许另起新线程；目标帧保留。
+        超时保留线程句柄与 ctrl 豁免句柄，确认退出前不允许另起新线程。停止后作废激活规划器的已发布参考轨迹。
         """
         self._motion_ready = None
         for attr in ("_ctrl_periodic", "_plan_periodic"):
@@ -1923,6 +1931,13 @@ class JoyArm:
             setattr(self, attr, None)
         if self._ctrl_periodic is None:
             self._ctrl_thread = None
+        # 作废激活规划器的已发布参考轨迹
+        forget = getattr(self._activated_traj_solver, "_forget_reference", None)
+        if callable(forget):
+            try:
+                forget()
+            except Exception as e:
+                logger.warning("joyarm.py - _stop_motion_thread：作废已发布参考轨迹失败（忽略，继续收尾）：%s", e)
 
     def _tick_plan(self) -> None:
         """与规划器切换及采样串行；单拍失败不修改事件，异常由周期线程记录。"""
@@ -2117,9 +2132,10 @@ class JoyArm:
             return True
 
     def _exit_motion_state(self, state: MotionState) -> None:
-        """MOTION 先撤销许可、停线程；ZERO/HOLD 缓存仅在迁移成功后清理。"""
+        """MOTION：先撤销许可、停线程，随后清空目标帧（下次进入重设）"""
         if state is MotionState.MOTION:
             self._stop_motion_thread()       # join 不得持运动锁
+            self._target_trajframe = None    # 清空目标帧：下次进入重设
 
     def _maintain_motion_state(self, state: MotionState, event: SafetyEvent) -> bool:
         """每拍先确认模式/使能再维持；ZERO 到位与 DISABLE 只保持失能（确知已失能则静默不发帧）。"""
@@ -3233,7 +3249,7 @@ class JoyArm:
         """切换 traj 域激活规划器（新规划器先 plan 成功才替换）
 
         :param name: 注册名（必填）。
-        :return: 成功 `True`；名称不在已加载成员中 warn 并保持原激活，返回 `False`。
+        :return: 成功 `True`；名称不在已加载成员中，或试规划失败/抛错时 warn 并保持原激活，返回 `False`。
         """
         return self._switch_solver("traj", name)
 
@@ -3778,7 +3794,7 @@ class JoyArm:
         self._hold_q = None
         self._zero_moving = False
         self._home_arrived = False
-        self._target_trajframe = None                     # 目标帧缓存仅在 FSM start/stop 边界清理
+        self._target_trajframe = None                     # 目标帧缓存兜底清理
         with self._event_lock:
             self._current_motion_state = MotionState.DISABLE
             self.set_event(SafetyEvent.DISABLE)

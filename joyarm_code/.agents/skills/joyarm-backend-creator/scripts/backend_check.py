@@ -18,14 +18,13 @@
     TypeError）；backend_template.py 把 29 个方法全部定义成 NotImplementedError
     桩——既满足抽象方法强制，又让未实现的能力经基类转 warn 优雅降级。本脚本
     不接硬件：第一级验证「注册 + 继承 + 离线构造」链路，第二级验证模板桩的
-    完备性，是 config → urdf → backend 三步创建流程（joyarm-config-creator →
-    joyarm-urdf-creator → joyarm-backend-creator）的离线自检工具。
+    完备性，是 config → model → backend 三步创建流程（joyarm-config-creator →
+    joyarm-model-creator → joyarm-backend-creator）的离线自检工具。
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
     curl -LsSf https://astral.sh/uv/install.sh | sh            # Linux
-    # Windows PowerShell:  irm https://astral.sh/uv/install.ps1 | iex
-
+    # irm https://astral.sh/uv/install.ps1 | iex               # Windows PowerShell
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
     source .venv/bin/activate
@@ -47,7 +46,7 @@ import sys                             # sys.path 注入与进程退出码
 import unicodedata                     # 判定全角字符宽度（表格列对齐用）
 from pathlib import Path               # 路径定位（模板文件 / 型号 yaml）
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))  # joyarm_code 入 path（scripts→backend-creator→skills→.agents→joyarm_code 共 4 级），未安装 joyarm_core 也可运行
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import yaml                            # 解析型号 yaml 的 backend 段（path 注入后导入）
 
@@ -55,8 +54,10 @@ from joyarm_core.backend import REGISTRY, Backend  # # 后端注册表与抽象�
 from joyarm_core.utils.types import ControlMode    # # 控制模式枚举（设模式桩的示例入参用）
 
 # ---- 路径常量（第二级检查对象与型号配置目录） ----
-TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "assets" / "backend_template.py"   # Backend 子类实现模板（本 skill 的 assets/ 下）
-JOYARM_CODE = Path(__file__).resolve().parents[4]                 # 代码库根 joyarm_code（scripts→backend-creator→skills→.agents→joyarm_code 共 4 级）
+# Backend 子类实现模板（本 skill 的 assets/ 下）
+TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "assets" / "backend_template.py"
+# 代码库根 joyarm_code（scripts→backend-creator→skills→.agents→joyarm_code 共 4 级）
+JOYARM_CODE = Path(__file__).resolve().parents[4]
 CONFIG_DIR = JOYARM_CODE / "joyarm_core" / "config"               # 型号 yaml 配置目录
 
 # ---- 结果三态标记（与 backend_verify.py 的能力三分法一致） ----
@@ -74,7 +75,8 @@ KERNEL_ARGS = {
     "_write_joint_param_arm": (0, "pos_kp", 1.0), "_write_joint_param_end": (0, "pos_kp", 1.0),   # 写参数：下标 + 键 + 值
     "_set_joint_mode_arm": (0, ControlMode.MIT), "_set_joint_mode_end": (0, ControlMode.MIT),   # 设模式：下标 + 枚举
     "_set_joint_zero_arm": (0,), "_set_joint_zero_end": (0,),                              # 设零：关节下标
-    "_send_joint_mit_arm": (0, 0.0, 0.0, 0.0, 0.0, 0.0), "_send_joint_mit_end": (0, 0.0, 0.0, 0.0, 0.0, 0.0),   # MIT 五元组
+    "_send_joint_mit_arm": (0, 0.0, 0.0, 0.0, 0.0, 0.0),                                   # MIT 五元组（臂）
+    "_send_joint_mit_end": (0, 0.0, 0.0, 0.0, 0.0, 0.0),                                   # MIT 五元组（末端）
     "_send_joint_position_arm": (0, 0.0, 0.0, 0.0), "_send_joint_position_end": (0, 0.0, 0.0, 0.0),   # 位置：q + vlim/flim
     "_send_joint_velocity_arm": (0, 0.0), "_send_joint_velocity_end": (0, 0.0),                      # 速度：下标 + dq
     "_send_action_end": ("open",),                                                          # 离散动作：动作名
@@ -93,7 +95,8 @@ KERNEL_GROUPS = (
      ("_write_joint_param_arm", "_write_joint_param_end", "_set_joint_mode_arm", "_set_joint_mode_end",   # 写参数与设模式 4 桩
       "_set_joint_zero_arm", "_set_joint_zero_end")),             # 设零 2 桩
     ("第四部分：发送（7 个）",                                     # 分组四标题
-     ("_send_joint_mit_arm", "_send_joint_mit_end", "_send_joint_position_arm", "_send_joint_position_end",   # MIT 与位置 4 桩
+     ("_send_joint_mit_arm", "_send_joint_mit_end",                                # MIT 2 桩
+      "_send_joint_position_arm", "_send_joint_position_end",                      # 位置 2 桩
       "_send_joint_velocity_arm", "_send_joint_velocity_end", "_send_action_end")),   # 速度与离散动作 3 桩
     ("第五部分：清错（2 个）",                                     # 分组五标题
      ("_clear_joint_error_arm", "_clear_joint_error_end")),       # 清错 2 桩
@@ -232,7 +235,9 @@ def check_template() -> tuple:
             ok_init = (t.n_joints_arm == 0 and t.n_joints_end == 0     # 空 cfg 两族关节数为 0
                        and t.is_connected_arm is None and t.is_enabled_end is None)  # 生命周期标志初值未知（None）
             rows.append(("空 cfg 实例化与属性初值", PASS if ok_init else FAIL,   # 实例化与初值行
-                         f"n_joints: arm={t.n_joints_arm}, end={t.n_joints_end}, is_connected_arm={fmt(t.is_connected_arm)}"))   # 证据
+                         # 证据
+                         f"n_joints: arm={t.n_joints_arm}, end={t.n_joints_end}, "
+                         f"is_connected_arm={fmt(t.is_connected_arm)}"))
         finally:
             t.close()                                        # 停刷新线程收尾（逐桩调用不依赖刷新线程）
     except Exception as exc:                                 # 实例化异常（概要记 FAIL）

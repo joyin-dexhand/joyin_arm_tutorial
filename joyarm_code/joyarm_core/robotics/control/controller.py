@@ -8,7 +8,7 @@
 外部调用：
     - :meth:`step(arm, target, jointstate)` —— 算一步控制指令并经 arm 下发。
 
-子类需实现：
+子类须实现：
     - :meth:`step(arm, target, jointstate)` —— 计算并下发一步控制指令。
 """
 from __future__ import annotations
