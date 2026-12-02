@@ -676,6 +676,7 @@ REGISTRY = {
     "multi_cart_ik_heuristic_traj_planner": MultiCartIkHeuristicTrajPlanner, # 5.1 位姿 IK 速度启发式拼接
     "multi_cart_polyline_traj_planner": MultiCartPolylineTrajPlanner,        # 5.2 折线 + 4.3 姿态插值
     "multi_cart_arc_slerp_traj_planner": MultiCartArcSlerpTrajPlanner,       # 5.3 圆弧 + 4.3 姿态插值
+    "cart_heart_traj_planner": CartHeartTrajPlanner,                         # 7 本章实践：心形轨迹
 }
 ```
 
@@ -760,124 +761,104 @@ uv run python chapt/chapt5/chapt5_traj_planner_demo.py <型号>   # 如：rebot_
 
 ## 7 本章实践："心形"轨迹规划
 
-前六节的方法与实现，最后落到一个有趣又完整的任务上：让机械臂末端在空中**画一颗心**。它用一条整体的参数曲线同时管住形状与节奏：先用直线过渡把末端送到心形起点（切入），再用循环采样逐圈画下去（跟踪）。配套的官方子类 `CartHeartTrajPlanner` 与演示脚本 `chapt5_heart_demo.py` 待实现，本节先按设计口径讲解。
+前面小节中实现了机械臂常见的各类轨迹规划功能。然而规划器的功能能力远不止以上类别轨迹，它几乎能支持各类自定义的轨迹。本节以“**绘制一颗心形**”的任务为本章实践，展示新规划器的构建流程以及规划器对各类型轨迹的强大兼容性。
 
 ### 7.1 简介与原理
 
-心形轨迹由三件事构成：**参数曲线（Parametric Curve）**定形状，**位姿映射（Pose Mapping）**定空间摆放，**循环相位（Cyclic Phase）**定跟踪节奏。
+**心形轨迹规划（Heart Trajectory Planning）**时，首先需要确定心形图案的中心点和绘制平面大小（指定平面的**中心点位姿**和外接正方形平面的**边长** $L$），然后在中心点位姿系 $\mathcal{F}_c$ 的 **$yz$ 平面**内绘制心形。
 
-形状由经典参数方程给出——相位 $\varphi$ 从 $0$ 转到 $2\pi$ 扫出整颗心：
+#### 1. 平面参数曲线与等比例缩放
+
+经典心形参数方程由相位 $\varphi \in [0, 2\pi]$ 扫出整颗心形图案：
 
 $$
 \left\{
 \begin{aligned}
-u &= 16\sin^3\varphi \\
-v &= 13\cos\varphi-5\cos 2\varphi-2\cos 3\varphi-\cos 4\varphi
+u(\varphi) &= 16\sin^3\varphi \\
+v(\varphi) &= 13\cos\varphi - 5\cos 2\varphi - 2\cos 3\varphi - \cos 4\varphi
 \end{aligned}
 \right.
 $$
 
-$(u,v)$ 先放在与机械臂基座系平行的 **yz 平面**内（点为 $(0,u,v)$，心形正对 $\hat{\bm x}$ 方向）。原始曲线的坐标范围数值不整（横向半宽 16、纵向从 $-17$ 到约 11.9），直接使用会让"宽高"失去直观含义，故先归一化再缩放：
+上述曲线 $u \in [-16, 16]$（跨度 $32$，中点 $0$）、$v \in [-17, 11.9]$（跨度约 $28.9$，中点 $v_{\mathrm{mid}}=-2.55$）。为使心形居中且长宽不失真地落在 $L \times L$ 的正方形内，取缩放因子 $k = \frac{L}{32}$，将平面坐标映射为中心点位姿系下的三维点：
 
-| 坐标 | 原始范围 | 归一化 |
-|:---:|:---:|:---:|
-| $u$ | $[-16,\ 16]$ | 线性归一到 $[-1,\ 1]$ |
-| $v$ | $[-17,\ 11.9]$ | 线性归一到 $[-1,\ 1]$ |
+$$
+\left\{
+\begin{aligned}
+y(\varphi) &= k\,u(\varphi) \\
+z(\varphi) &= k\,\bigl(v(\varphi) - v_{\mathrm{mid}}\bigr)
+\end{aligned}
+\right. \qquad
+\bm p(\varphi) = \bm p_c + \bm R_c \begin{bmatrix} 0 \\ y(\varphi) \\ z(\varphi) \end{bmatrix}
+$$
 
-归一化后分别乘宽度的一半与高度的一半，整颗心即缩放为指定的总宽度与总高度。
+其中 $\bm R_c$ 为中心点姿态四元数 $\bm q_c$ 对应的旋转矩阵；绘制过程中末端姿态全程保持 $\bm q_c$（角速度为 $\bm 0$），线速度由 $\dot{\bm p}(\varphi) = \bm R_c [0, \dot y, \dot z]^T$ 求得。
 
-接着把平面心形摆到空间中期望的位置与朝向：先绕 $\hat{\bm x}$ 轴俯仰（上下倾斜）、再绕 $\hat{\bm z}$ 轴偏航（左右转向）、最后平移到中心 $\bm c$：
+#### 2. 三阶段轨迹拼接
 
-$$\bm x_e(\varphi)=\bm c+\bm{R}_Z(\alpha_{\mathrm{yaw}})\,\bm{R}_X(\beta_{\mathrm{pitch}})\begin{bmatrix}0\\u\\v\end{bmatrix}$$
+规划器在收到一次中心点目标 $(\bm p_c, \bm q_c, t_{\text{goal}})$ 后，自动串联三个阶段，绘制完毕后静止停在终点 $\bm p(2\pi)=\bm p(0)$：
 
-俯仰角与偏航角都取零时，心形竖直立在中心 $\bm c$ 处、正对基座系 $\hat{\bm x}$ 方向。
+| 阶段 | 路径与时间规律 | 耗时 | 备注 |
+|:---:|:---:|:---:|:---:|
+| ① 到心形起点 | 当前位姿 $\to (\bm p(0), \bm q_c)$，位置直线 + 姿态 SLERP | $T_1 = t_{\text{goal}} - t_0$ | 复用 4.2 / 4.3 节方法，末速为 0 |
+| ② 起点停顿 | 静止保持在 $(\bm p(0), \bm q_c)$，速度为 0 | $T_2$（默认 1 s） | 当前位姿与起点位姿重合则连同 ① 一起跳过，直接绘制 ③ |
+| ③ 绘制心形 | $\varphi(t) = 2\pi\cdot\frac{t - t_2}{T_3}$ 沿心形曲线扫完一圈，姿态保持 $\bm q_c$ | $T_3$（默认 10 s） | $t \ge t_3$ 后停在终点、速度为 0（终点与起点重合） |
 
-节奏上，心形是闭合曲线，适合**周期性循环跟踪**——相位随时间均匀推进、按周期 $T$ 取小数部分循环：
-
-$$\varphi(t)=2\pi\cdot\mathrm{frac}\!\left(\frac{t-t_0}{T}\right)$$
-
-$t_0$ 为规划起始时刻，$\mathrm{frac}(\cdot)$ 取小数部分——每过 $T$ 秒回到心形起点，无缝进入下一圈。曲线首尾相接、相位连续推进，中途没有停顿，正好与第 5 节的"停-走"形成对照；不过速度在心形顶部凹点（每圈接缝处）与底部尖端会瞬时为零——这是参数曲线的固有性质，相位照常推进、不停留，与第 5 节策略表里"两段共享非零速度"的"连续"含义略有差异。
-
-从参数方程到末端轨迹，完整的数据流为：
-
-| 步骤 | 操作 | 得到 |
-|:---:|:---:|:---:|
-| 1 | 相位 $\varphi(t)$ 按周期循环推进 | 当前相位 |
-| 2 | 代入参数方程得 $(u,v)$ | 平面心形点 |
-| 3 | 归一化 + 按宽度高度缩放 | 标准尺寸心形点 |
-| 4 | 俯仰、偏航旋转后平移到中心 | 基座系末端位置 $\bm x_e$ |
-| 5 | 逐点 IK（[第三章](chapt3_ikine.md)） | 关节参考角 |
-
-![图片占位：心形参数曲线与位姿映射示意（yz 平面、俯仰偏航、中心位置）]()
-
-> 📌 **解耦思想的运用**：心形 = 几何路径 $\bm x_e(\varphi)$（第 4 节的 $\bm x_e(s)$ 换成参数 $\varphi$）+ 时间规律 $\varphi(t)$（匀相位推进）。形状由参数方程定、节奏由周期定——同一条心形换个周期就是另一档快慢，与第 4 节开篇的解耦框架完全一致。
-
-> 💡 **轨迹特点**：末端路径为闭合心形，宽度、高度与摆放（中心、俯仰、偏航）均可配置；形状与节奏由参数方程直接给出，规划时无需求解方程组；相位匀速推进、逐圈无缝衔接，速度在顶部凹点与底部尖端瞬时为零。整颗心形须落在工作空间内并远离奇异位形。
-
-### 7.2 规划器的实现与测试
-
-遵循 1.4 节的规划器基类接口要求，核心库官方子类 `CartHeartTrajPlanner`（待实现）——参数曲线式笛卡尔规划器：把 7.1 节的归一化、缩放与映射固化在类内，循环相位随采样时刻自动推进：
+`plan` 与 `sample` 流程如下：
 
 | 环节 | 做法 | 备注 |
 |:---:|:---:|:---:|
-| 规划前 | 构造时读 config 的心形参数（中心、俯仰、偏航、宽、高、周期） | 归一化、缩放与映射条件 |
-| 轨迹计算 | `_plan` 在目标变更时记录起始时刻 $t_0$（周期 $T$ 已由 config 给出） | 相位基准 |
-| 轨迹采样 | `sample` 按 $\varphi(t)$ 取曲线点、映射到空间位置并逐点 IK | 位置 + 关节角的轨迹帧 |。
+| 规划前 | 构造时读取正方形边长 `size`、单圈周期 `period` 与起点停顿时长 `pause_time` | 经型号 YAML 配置 |
+| 轨迹计算 | `_plan` 校验中心点目标位姿，计算阶段 ① 的直线/SLERP 系数、判定当前位姿与起点是否重合（重合则跳过 ①②） | 目标无效时保持当前位姿；过期时直发心形终点（同一心形绘制途中触发则保留，防跳变） |
+| 轨迹采样 | `sample` 按时刻 $t$ 落入的阶段计算末端位姿与速度，返回笛卡尔轨迹帧 `TrajFrame(pose, twist)` | 笛卡尔末端直传控制器逐拍逆解控制运动 |
 
-实现文件规划为 `joyarm_code/joyarm_core/robotics/trajectory/traj_planner_cart_heart.py`（待实现），实现后在 `robotics/trajectory/__init__.py` 的注册表 `REGISTRY` 中登记 `"cart_heart_traj_planner": CartHeartTrajPlanner`（同 6.1 节）。
+![图片占位：心形参数曲线与中心点 yz 平面映射示意]()
 
-六个参数（中心、俯仰、偏航、宽、高、循环周期）不写死在代码里，经型号 config 的 `robotics:` 段传入构造函数：
+### 7.2 规划器的实现与测试
+
+遵循 1.4 节的规划器基类接口，核心库目录 `joyarm_code/joyarm_core/robotics/trajectory/` 中的实现如下：
+
+| 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
+|:---:|:---:|:---:|:---:|:---:|
+| 心形轨迹规划 | `traj_planner_cart_heart.py` | `CartHeartTrajPlanner` | `cart_heart_traj_planner` | 末端位姿 + 速度 |
+
+在型号配置文件 `joyarm_code/joyarm_core/config/rebot_arm_b601_dm.yaml` 的 `robotics.trajectory` 段中按名选配参数：
 
 ```yaml
 robotics:
   trajectory:
-    # ……其余规划器逐行选配（此处省略）
-    - name: cart_heart_traj_planner   # 心形规划器：六参数经 yaml 配置
-      plan_hz: 10.0
-      center: [0.40, 0.00, 0.30]      # 心形中心位置（m）
-      pitch: 0.0                      # 上下俯仰角（绕 x 轴，rad）
-      yaw: 0.0                        # 左右偏航角（绕 z 轴，rad）
-      width: 0.20                     # 心形总宽度（m）
-      height: 0.24                    # 心形总高度（m）
-      period: 12.0                    # 循环周期（s）
+    # ……其余规划器（此处省略）
+    - { name: cart_heart_traj_planner, plan_hz: 10.0, size: 0.30, period: 10.0, pause_time: 1.0 } # 心形轨迹规划（边长 m、周期 s、停顿 s）
 ```
 
-**测试验证脚本**仍为 `joyarm_code/test/traj_test.py`，无需另写：`cart_heart_traj_planner` 一经注册，脚本遍历全部注册名时即自动把它纳入测试（按上述 yaml 选配过的成员用条目参数构造，未选配的用缺省值），通用契约与数学性质检查随全量一起执行，使用说明见脚本头部注释。
+**测试验证脚本**为 `joyarm_code/test/traj_test.py`（使用说明见脚本头部注释）。
 
-![图片占位：traj_test 运行截图（心形共一张图）（结论表与轨迹曲线）]()
+![图片占位：traj_test 运行截图（心形轨迹曲线与结论）]()
 
 ### 7.3 演示与运行
 
-演示脚本（待实现）把心形的切入与跟踪串成一次完整的实机演示，流程为"先切换、再切入、后跟踪、最后可视化"：
+演示脚本 `joyarm_code/chapt/chapt5/chapt5_heart_demo.py` 配合笛卡尔末端直传控制器（`cart_pose_direct_controller`）在真机上完成心形绘制，流程如下：
 
 | 步骤 | 操作 | 说明 |
 |:---:|:---:|:---:|
-| ① | 创建机械臂对象并切换激活规划器 | 切至 4.2 节直线 + 4.3 节姿态插值的规划器：`set_traj_solver("single_cart_line_slerp_traj_planner")` |
-| ② | 用 4.2 节的位置直线过渡到心形起点 | 起点速率取速度的切向投影、末速为 0，停稳在心形起点再进入循环跟踪 |
-| ③ | 切换到心形规划器循环跟踪 | `set_traj_solver("cart_heart_traj_planner")`；循环相位持续输出，逐圈画心 |
-| ④ | 可视化末端轨迹与关节曲线 | 末端轨迹画心形 + 关节三要素随时间曲线 |
+| ① | 连接机械臂并启动运动状态机 | 输入 `yes` 确认后自动经 home 进入 `MOTION` 状态 |
+| ② | 切换控制器与规划器 | `set_ctrl_solver("cart_pose_direct_controller")` + `set_traj_solver("cart_heart_traj_planner")` |
+| ③ | 循环发送平面中心点位姿，重复绘制心形 | 首次时走三段轨迹（直线到起点 → 停顿 → 画心）；此后每次重发同一中心点目标，跳过直线与停顿直接重画心形 |
+| ④ | 按 `Ctrl+C` 结束循环并安全收尾 | with 退出时自动停 FSM、失能并断连 |
 
-脚本顶部的可调常量如下（型号经命令行参数传入，不写死）：
+脚本顶部可调常量如下（心形外接正方形边长 `size`、心形绘制周期 `period` 与起点处停顿时长 `pause_time` 在位于型号 YAML 文件中配置）：
 
 | 常量 | 含义 | 单位 |
 |:---:|:---:|:---:|
-| `CENTER` | 心形中心位置 | m |
-| `PITCH` | 上下俯仰角 | rad |
-| `YAW` | 左右偏航角 | rad |
-| `WIDTH` | 心形总宽度 | m |
-| `HEIGHT` | 心形总高度 | m |
-| `PERIOD` | 循环周期 | s |
+| `MOVE_TO_START_TIME` | 当前位姿运动到心形起点的耗时 | s |
+| `POSE_CENTER` | 心形平面中心点位姿 | m（位置） |
+| `HEART_PAUSE_TIME` | 心形起点停顿时长（与 YAML 同步，用于估算等待时长） | s |
+| `HEART_PERIOD` | 单次绘制周期（与 YAML 同步，用于估算等待时长） | s |
 
-这些常量不直接传给规划器：脚本在创建机械臂对象之前，先把它们覆写进型号 config 的 `cart_heart_traj_planner` 条目（效果等同手改 yaml，调参不必动配置文件），再按 6.1 节的选配机制生效。
-
-脚本实现后，运行时须指定型号，如：
+运行命令（需连接机械臂并指定型号，完整配置见脚本头部注释）：
 
 ```bash
 uv run python chapt/chapt5/chapt5_heart_demo.py rebot_arm_b601_dm
 ```
 
-对应脚本规划为 `joyarm_code/chapt/chapt5/chapt5_heart_demo.py`（待实现），使用说明（新建环境、激活环境、安装依赖、切换目录、运行命令）见脚本头部注释。
-
-![图片占位：chapt5_heart_demo 运行画面（末端心形轨迹 + 关节曲线）]()
-
-> 💡 **工程习惯**：实际工程常"**复杂轨迹 + 简单过渡**"混合使用——用参数曲线等复杂规划保证作业段的路径形状，用直线、关节空间等简单规划做切入、切出的平滑衔接（本实践步骤 ② 就是这个套路），兼顾直观与稳妥。
+![图片占位：chapt5_heart_demo 真机运行画面]()

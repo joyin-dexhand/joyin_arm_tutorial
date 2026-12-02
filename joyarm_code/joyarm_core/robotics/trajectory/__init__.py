@@ -23,6 +23,7 @@ from .traj_planner_single_cart_direct import SingleCartDirectTrajPlanner
 from .traj_planner_multi_cart_ik_heuristic import MultiCartIkHeuristicTrajPlanner
 from .traj_planner_multi_cart_polyline import MultiCartPolylineTrajPlanner
 from .traj_planner_multi_cart_arc_slerp import MultiCartArcSlerpTrajPlanner
+from .traj_planner_cart_heart import CartHeartTrajPlanner
 
 REGISTRY: dict = {
     "single_joint_direct_traj_planner": SingleJointDirectTrajPlanner,
@@ -38,6 +39,7 @@ REGISTRY: dict = {
     "multi_cart_ik_heuristic_traj_planner": MultiCartIkHeuristicTrajPlanner,
     "multi_cart_polyline_traj_planner": MultiCartPolylineTrajPlanner,
     "multi_cart_arc_slerp_traj_planner": MultiCartArcSlerpTrajPlanner,
+    "cart_heart_traj_planner": CartHeartTrajPlanner,
 }
 
 __all__ = ["TrajPlanner", "REGISTRY",
@@ -48,4 +50,4 @@ __all__ = ["TrajPlanner", "REGISTRY",
            "SingleCartIkCubicTrajPlanner", "SingleCartLineSlerpTrajPlanner",
            "SingleCartDirectTrajPlanner",
            "MultiCartIkHeuristicTrajPlanner", "MultiCartPolylineTrajPlanner",
-           "MultiCartArcSlerpTrajPlanner"]
+           "MultiCartArcSlerpTrajPlanner", "CartHeartTrajPlanner"]
