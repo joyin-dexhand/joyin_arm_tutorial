@@ -83,7 +83,6 @@ IKINE_SOLVER, IKINE_IS_PRACTICE = PinIkineSolver(), False  # 官方实现
 
 # 第四章：雅可比 -------------------------------------------------------------
 JACOBIAN_SOLVER, JACOBIAN_IS_PRACTICE = PinJacobianSolver(), False  # 官方实现
-# from chapt.chapt4.chapt4_jacobian_exercise import PracticeJacobianSolver
 # JACOBIAN_SOLVER, JACOBIAN_IS_PRACTICE = PracticeJacobianSolver(), True
 
 # 第五章：轨迹规划 -----------------------------------------------------------
