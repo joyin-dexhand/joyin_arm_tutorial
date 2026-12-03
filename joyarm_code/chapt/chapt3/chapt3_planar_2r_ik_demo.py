@@ -18,7 +18,7 @@
     # Windows PowerShell:  .venv/Scripts/Activate.ps1
 
     # 2. 运行本脚本
-    uv run python chapt/chapt3/chapt3_2r_demo.py
+    uv run python chapt/chapt3/chapt3_planar_2r_ik_demo.py
 
 【命令行参数】
     无。用窗口下方的滑块调节 x、y、l1、l2，左下角切换肘形。

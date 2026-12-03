@@ -17,7 +17,7 @@ JoyArm 位置逆运动学三维演示  (第三章 §3)
     cd <仓库路径>/joyarm_code && uv sync
 
     # 2. 运行本脚本
-    uv run python chapt/chapt3/chapt3_ikine_demo.py
+    uv run python chapt/chapt3/chapt3_analytic_ik_solutions_demo.py
 
 【命令行参数】
     --speed 0.5   以 0.5 倍速度播放
