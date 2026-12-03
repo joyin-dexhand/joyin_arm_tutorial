@@ -1,0 +1,3917 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://joyin-dexhand.github.io/joyin_arm_tutorial/chapt5_trajectory/">
+      
+      
+        <link rel="prev" href="../chapt4_jacobian/">
+      
+      
+        <link rel="next" href="../chapt6_control/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>第五章 轨迹生成 - JoyArm 机械臂教程</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/mermaid.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="JoyArm 机械臂教程" class="md-header__button md-logo" aria-label="JoyArm 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            JoyArm 机械臂教程
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              第五章 轨迹生成
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至暗色模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换至暗色模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至亮色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换至亮色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="JoyArm 机械臂教程" class="md-nav__button md-logo" aria-label="JoyArm 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    JoyArm 机械臂教程
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quick_start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../motor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关节电机
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    机械臂整臂
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../end/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    基础篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    基础篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt1_intro/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一章 机器人与机械臂初识
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt2_fkine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第二章 空间位姿与位置正运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt3_ikine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三章 位置逆运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt4_jacobian/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第四章 速度运动学与静力学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第五章 轨迹生成
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第五章 轨迹生成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 轨迹与轨迹规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1 轨迹与轨迹规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 什么是轨迹
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.1 什么是轨迹">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.1 轨迹 = 路径 + 时间规律
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2 轨迹三要素
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#113" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.3 为什么不能直接发目标角度
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 关节空间与笛卡尔空间
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2 关节空间与笛卡尔空间">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1 运动描述的两个空间
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#122" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.2 笛卡尔规划存在的问题
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 单目标点与多目标点
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 规划器接口
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 单目标点关节空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 单目标点关节空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 三次多项式插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 五次多项式插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 抛物线过渡的线性插值（梯形速度）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 多目标点关节空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 多目标点关节空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 速度启发式三次多项式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 加速度平滑多项式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 抛物线过渡线性拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 单目标点笛卡尔空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 单目标点笛卡尔空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-ik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 位姿 IK + 关节三次多项式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 位置直线
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 姿态球面插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 多目标点笛卡尔空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5 多目标点笛卡尔空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-ik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 位姿 IK + 速度启发式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 位置折线
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 位置圆弧
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 四类规划器的注册、调用与横向对比
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6 四类规划器的注册、调用与横向对比">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 注册与配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 调用方式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 四类方法的全部对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7 本章实践："心形"轨迹规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7 本章实践：&#34;心形&#34;轨迹规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#71" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1 简介与原理
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1 简介与原理">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 平面参数曲线与等比例缩放
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 三阶段轨迹拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.2 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#73" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.3 演示与运行
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt6_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第六章 运动控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../joyarm_core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    joyarm_core 库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    进阶篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    进阶篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt7_urdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第七章 构型结构设计与URDF导出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt8_dynamics_and_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第八章 动力学及控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt9_force_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第九章 力控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt10_ros2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十章 ROS2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    应用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    应用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt11_state_viz_and_monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十一章 状态监测与安全软防护
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt12_teleoperation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十二章 示教和遥操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt13_user_interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十三章 用户接口
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt14_end_effector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十四章 末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt15_comprehensive_project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十五章 JoyArm 综合实践项目
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 轨迹与轨迹规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1 轨迹与轨迹规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 什么是轨迹
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.1 什么是轨迹">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.1 轨迹 = 路径 + 时间规律
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2 轨迹三要素
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#113" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.3 为什么不能直接发目标角度
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 关节空间与笛卡尔空间
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2 关节空间与笛卡尔空间">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1 运动描述的两个空间
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#122" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.2 笛卡尔规划存在的问题
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 单目标点与多目标点
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 规划器接口
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 单目标点关节空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 单目标点关节空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 三次多项式插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 五次多项式插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 抛物线过渡的线性插值（梯形速度）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 多目标点关节空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 多目标点关节空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 速度启发式三次多项式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 加速度平滑多项式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 抛物线过渡线性拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 单目标点笛卡尔空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 单目标点笛卡尔空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-ik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 位姿 IK + 关节三次多项式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 位置直线
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 姿态球面插值
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 多目标点笛卡尔空间规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5 多目标点笛卡尔空间规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-ik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 位姿 IK + 速度启发式拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 位置折线
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 位置圆弧
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 三种方法对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 四类规划器的注册、调用与横向对比
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6 四类规划器的注册、调用与横向对比">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 注册与配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 调用方式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 四类方法的全部对比
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7 本章实践："心形"轨迹规划
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7 本章实践：&#34;心形&#34;轨迹规划">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#71" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1 简介与原理
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1 简介与原理">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 平面参数曲线与等比例缩放
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 三阶段轨迹拼接
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.2 规划器的实现与测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#73" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.3 演示与运行
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">第五章 轨迹生成</h1>
+<blockquote>
+<p>📌 <strong>概述</strong>：本章将实现机械臂从“当前点”平稳运动至期望"目标点"的<strong>轨迹</strong>规划与生成（位置随时间变化的曲线，同时还可包括其速度与加速度）。首先介绍“轨迹”的概念、关节空间（各关节构成的空间）与笛卡尔空间（末端位置姿态构成的空间）两类规划入口，以及"规划 + 采样"的规划器工作方式；然后依次进行单目标点关节空间的规划、多目标点关节空间的规划、单目标点笛卡尔空间的规划以及多目标点笛卡尔空间的规划；最后本章实践案例以"心形"图案为例进行轨迹的规划和执行，体现“规划器”对更多个性化轨迹的支持能力。</p>
+</blockquote>
+<h2 id="1">1 轨迹与轨迹规划</h2>
+<p><a href="../chapt2_fkine/">第二章</a>和<a href="../chapt3_ikine/">第三章</a>的正逆运动学都只回答了静态"在哪"，而真实任务里机械臂需要<strong>动起来</strong>：从当前构型平稳地运动到目标构型。本章将以机械臂当前状态和期望的目标状态作为输入，输出一条随时间平滑变化的参考曲线，然后交由<a href="../chapt6_control/">第六章</a>的控制器执行，从而实现机械臂的平滑运动。</p>
+<blockquote>
+<p>📌 <strong>记号约定</strong>：<span class="arithmatex">\(\bm\theta\in\mathbb{R}^n\)</span> 为关节角向量（<span class="arithmatex">\(n\)</span> 为关节数），<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span> 为其对时间的导数；<span class="arithmatex">\(t\)</span> 为绝对时间（Unix 秒），<span class="arithmatex">\(t_0\)</span> 为规划起始时刻，<span class="arithmatex">\(T\)</span> 为该段时长，<strong>归一化时间</strong> <span class="arithmatex">\(\tau=\frac{t-t_0}{T}\in[0,1]\)</span>（规划式以 <span class="arithmatex">\(\tau\)</span> 为自变量）；<span class="arithmatex">\(s\in[0,1]\)</span> 为路径参数（走到路径的百分比）；<span class="arithmatex">\(\bm x_e\)</span> 为末端位姿（位置规划时特指位置），<span class="arithmatex">\(\dot{\bm x}_e\)</span>、<span class="arithmatex">\(\ddot{\bm x}_e\)</span> 为其对时间的导数；姿态四元数 <span class="arithmatex">\(\bm{q}=(w,x,y,z)\)</span>；多项式系数记 <span class="arithmatex">\(a_i\)</span>；位移增量记 <span class="arithmatex">\(\Delta\theta=\theta_1-\theta_0\)</span>。</p>
+</blockquote>
+<h3 id="11">1.1 什么是轨迹</h3>
+<h4 id="111">1.1.1 轨迹 = 路径 + 时间规律</h4>
+<p>想象开车从 A 地前往 B 地（何时何地出发、何时途径何地、何时到何终点地）。机械臂运动同样由几何路径和时间关系共同决定：</p>
+<ul>
+<li><strong>路径（Path）</strong>：纯几何概念，只描述"经过哪些点、连成什么线"，不含任何时间信息；</li>
+<li><strong>时间规律（Time Law）</strong>：规定"何时走到路径的哪个位置"，决定运动的快慢与起停节奏。</li>
+</ul>
+<p><strong>路径 + 时间规律 = 轨迹（Trajectory）</strong>。同样的路径配不同的时间规律，是不同的轨迹。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">概念</th>
+<th style="text-align: center;">英文</th>
+<th style="text-align: center;">回答的问题</th>
+<th style="text-align: center;">数学描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">路径</td>
+<td style="text-align: center;">Path</td>
+<td style="text-align: center;">走哪条线？</td>
+<td style="text-align: center;">几何曲线 <span class="arithmatex">\(\bm x_e(s)\)</span>，<span class="arithmatex">\(s\in[0,1]\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">时间规律</td>
+<td style="text-align: center;">Time Law</td>
+<td style="text-align: center;">何时走到哪？</td>
+<td style="text-align: center;"><span class="arithmatex">\(s(\tau)\)</span>：时刻到路径百分比的对应</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹</td>
+<td style="text-align: center;">Trajectory</td>
+<td style="text-align: center;">怎么动？</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm x_e(t)=\bm x_e(s(\tau(t)))\)</span> 完整规律</td>
+</tr>
+</tbody>
+</table>
+<h4 id="112">1.1.2 轨迹三要素</h4>
+<p>一条完整的轨迹通常不只包括位置曲线，还包括它的一、二阶导数：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">要素</th>
+<th style="text-align: center;">曲线</th>
+<th style="text-align: center;">物理意义</th>
+<th style="text-align: center;">重要作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">位置</td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(t)\)</span></td>
+<td style="text-align: center;">各时刻在哪儿</td>
+<td style="text-align: center;">任务的几何目标</td>
+</tr>
+<tr>
+<td style="text-align: center;">速度</td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta(t)\)</span></td>
+<td style="text-align: center;">各时刻走多快</td>
+<td style="text-align: center;">须在速度上限内，超速很危险</td>
+</tr>
+<tr>
+<td style="text-align: center;">加速度</td>
+<td style="text-align: center;"><span class="arithmatex">\(\ddot\theta(t)\)</span></td>
+<td style="text-align: center;">速度变化多快</td>
+<td style="text-align: center;">正比于力矩，突变会造成力冲击</td>
+</tr>
+</tbody>
+</table>
+<h4 id="113">1.1.3 为什么不能直接发目标角度</h4>
+<p>把目标关节角直接发给电机，这在位置曲线上是一个<strong>阶跃</strong>，位置瞬间从 <span class="arithmatex">\(\theta_0\)</span> 跳到 <span class="arithmatex">\(\theta_1\)</span>。而位置对时间的导数是速度，跳变意味着<strong>瞬间速度无穷大</strong>，会使电机以最大能力猛冲，带来冲击、超调、到位振动，容易损伤机械臂和工件。</p>
+<p>轨迹规划就是把"一步到位"的阶跃目标，改成一条位置连续、速度连续、加速度尽量连续的平滑过渡曲线。评价一条轨迹通常看如下几点：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">标准</th>
+<th style="text-align: center;">含义</th>
+<th style="text-align: center;">不满足的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">位置连续且过点</td>
+<td style="text-align: center;">曲线无断点，精确经过起终点</td>
+<td style="text-align: center;">运动不连贯、任务位置错误</td>
+</tr>
+<tr>
+<td style="text-align: center;">速度连续</td>
+<td style="text-align: center;">速度曲线无跳变</td>
+<td style="text-align: center;">电机转速突变，跟踪失真</td>
+</tr>
+<tr>
+<td style="text-align: center;">加速度尽量连续</td>
+<td style="text-align: center;">力矩尽量不突变</td>
+<td style="text-align: center;">启停冲击、机身振动</td>
+</tr>
+<tr>
+<td style="text-align: center;">起终点速度可控</td>
+<td style="text-align: center;">起点衔接实时速度、终点按目标给定（缺省为零）</td>
+<td style="text-align: center;">起步时猛冲、到位时刹不住</td>
+</tr>
+<tr>
+<td style="text-align: center;">满足限位与限速</td>
+<td style="text-align: center;">全程在关节限位、速度上限内</td>
+<td style="text-align: center;">触发保护急停或运动失控</td>
+</tr>
+<tr>
+<td style="text-align: center;">计算量小</td>
+<td style="text-align: center;">计算的实时性好</td>
+<td style="text-align: center;">规划或控制周期内算不完，无法在线使用</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>📌 本章后续方法，本质上都是在这些标准间做取舍：约束越多曲线越平滑，但表达式和计算也越复杂。</p>
+</blockquote>
+<h3 id="12">1.2 关节空间与笛卡尔空间</h3>
+<h4 id="121">1.2.1 运动描述的两个空间</h4>
+<ul>
+<li><strong>关节空间（Joint Space）规划</strong>：直接以各关节角为坐标规划 <span class="arithmatex">\(\bm\theta(t)\)</span>（维度为关节数），给定期望的目标关节角，轨迹曲线在关节空间内生成；</li>
+<li><strong>笛卡尔空间（Cartesian Space）规划</strong>：以末端位姿为坐标规划 <span class="arithmatex">\(\bm x_e(t)\)</span>（维度为六），先让末端走出期望的几何路径，再经逆运动学逐点换算成关节参考。</li>
+</ul>
+<p>两者的差异如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">对比维度</th>
+<th style="text-align: center;">关节空间规划</th>
+<th style="text-align: center;">笛卡尔空间规划</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划对象</td>
+<td style="text-align: center;">各关节角 <span class="arithmatex">\(\bm\theta(t)\)</span></td>
+<td style="text-align: center;">末端位姿 <span class="arithmatex">\(\bm x_e(t)\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">末端路径形状</td>
+<td style="text-align: center;"><strong>不受控</strong>，由构型间接决定</td>
+<td style="text-align: center;"><strong>可控</strong>，可指定直线、圆弧等</td>
+</tr>
+<tr>
+<td style="text-align: center;">是否依赖逆运动学</td>
+<td style="text-align: center;">否</td>
+<td style="text-align: center;">是</td>
+</tr>
+<tr>
+<td style="text-align: center;">奇异与不可达风险</td>
+<td style="text-align: center;">无</td>
+<td style="text-align: center;">有</td>
+</tr>
+<tr>
+<td style="text-align: center;">计算量</td>
+<td style="text-align: center;">小</td>
+<td style="text-align: center;">较大</td>
+</tr>
+<tr>
+<td style="text-align: center;">典型场景</td>
+<td style="text-align: center;">点到点搬运、快速转位</td>
+<td style="text-align: center;">涂胶、擦拭等有路径形状要求的任务</td>
+</tr>
+</tbody>
+</table>
+<h4 id="122">1.2.2 笛卡尔规划存在的问题</h4>
+<p>笛卡尔空间规划虽然"末端路径可控"，但也具有如下问题和风险需时刻关注：</p>
+<ul>
+<li><strong>无法到达点</strong>：目标点落在工作空间（<a href="../chapt2_fkine/">第二章</a>）之外或其边界上时，<strong>逆运动学无解</strong>，导致无法规划。规划前应先做可达性检查或无解时视为不可达；</li>
+<li><strong>奇异点关节速度过大</strong>：轨迹穿过或靠近<strong>奇异位形</strong>时，末端速度需要极大的关节速度才能达到，电机急速运动且难以准确跟踪；</li>
+<li><strong>多解问题</strong>：同一末端位姿往往对应多组关节逆解。通常取<strong>最近解</strong>（离当前关节角最近的一组逆解，避免大幅翻转）。</li>
+</ul>
+<p>反之，关节空间内的规划则天然没有这三类风险——<strong>关节空间规划最稳妥</strong>。</p>
+<h3 id="13">1.3 单目标点与多目标点</h3>
+<p>按目标点的数量，规划问题可分为：</p>
+<ul>
+<li><strong>单目标点</strong>：只有一个终点，整条轨迹是<strong>一段</strong>曲线，从当前状态直接运动到目标点；</li>
+<li><strong>多目标点</strong>：有一串<strong>路点</strong>（Waypoint），轨迹由多段曲线<strong>拼接</strong>而成。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">目标点数量</th>
+<th style="text-align: center;">轨迹形态</th>
+<th style="text-align: center;">关键问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">单目标点</td>
+<td style="text-align: center;">一段曲线</td>
+<td style="text-align: center;">用多少约束、什么曲线连接起点和终点</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点</td>
+<td style="text-align: center;">多段拼接</td>
+<td style="text-align: center;">除了起点终点约束，还需考虑拼接点前后的速度与加速度</td>
+</tr>
+</tbody>
+</table>
+<p>把"单/多目标点"与"关节/笛卡尔空间"两个维度交叉，可将规划器的实现分为四类：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划空间</th>
+<th style="text-align: center;">目标点数</th>
+<th style="text-align: center;">所在节</th>
+<th style="text-align: center;">实现的规划方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">关节空间</td>
+<td style="text-align: center;">单目标点</td>
+<td style="text-align: center;">第 2 节</td>
+<td style="text-align: center;">三次多项式（2.1）、五次多项式（2.2）、梯形速度（2.3）</td>
+</tr>
+<tr>
+<td style="text-align: center;">关节空间</td>
+<td style="text-align: center;">多目标点</td>
+<td style="text-align: center;">第 3 节</td>
+<td style="text-align: center;">速度启发式三次拼接（3.1）、加速度平滑拼接（3.2）、抛物线过渡线性拼接（3.3）</td>
+</tr>
+<tr>
+<td style="text-align: center;">笛卡尔空间</td>
+<td style="text-align: center;">单目标点</td>
+<td style="text-align: center;">第 4 节</td>
+<td style="text-align: center;">位姿 IK 三次（4.1）、位置直线（4.2）、姿态球面插值（4.3）</td>
+</tr>
+<tr>
+<td style="text-align: center;">笛卡尔空间</td>
+<td style="text-align: center;">多目标点</td>
+<td style="text-align: center;">第 5 节</td>
+<td style="text-align: center;">位姿 IK 速度启发式拼接（5.1）、位置折线（5.2）、位置圆弧（5.3）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="14">1.4 规划器接口</h3>
+<p>核心库 <code>joyarm_core.robotics</code> 中的规划器基类 <code>TrajPlanner</code> 接口分为两层：外部公共入口 <code>plan</code> 与 <code>sample</code>；子类实现规划内核 <code>_plan</code> 与采样 <code>sample</code>。</p>
+<p><code>TrajFrame</code> 是"关节-笛卡尔"混合的轨迹帧容器，子成员如下（未使用到的字段取为 <code>None</code>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">字段</th>
+<th style="text-align: center;">含义</th>
+<th style="text-align: center;">单位/类型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>time</code></td>
+<td style="text-align: center;">绝对时间戳</td>
+<td style="text-align: center;">Unix 秒</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>pose</code></td>
+<td style="text-align: center;">末端位姿</td>
+<td style="text-align: center;">m、<code>(3,)</code>；<code>(4,)</code> (w,x,y,z)</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>twist</code></td>
+<td style="text-align: center;">末端线速度/角速度</td>
+<td style="text-align: center;">m/s、rad/s，各 <code>(3,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>accel</code></td>
+<td style="text-align: center;">末端线加速度/角加速度</td>
+<td style="text-align: center;">m/s²、rad/s²，各 <code>(3,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>wrench</code></td>
+<td style="text-align: center;">末端力/力矩参考</td>
+<td style="text-align: center;">N、N·m，各 <code>(3,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>q</code>/<code>dq</code>/<code>ddq</code></td>
+<td style="text-align: center;">关节位置/速度/加速度</td>
+<td style="text-align: center;">rad、rad/s、rad/s²，各 <code>(n,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>tau</code></td>
+<td style="text-align: center;">前馈力矩</td>
+<td style="text-align: center;">N·m，<code>(n,)</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>规划器约定</strong>：</p>
+<ul>
+<li>规划结果<strong>缓存于子类对象内部</strong>，打包为单一对象、一次性<strong>原子发布</strong>，避免读到混合状态的轨迹；</li>
+<li>采样时按<strong>绝对时间</strong>求值，若t超出轨迹终点则保持为末状态；</li>
+<li><strong>规划起点</strong>由基类统一求取：<code>_plan</code> 调 <code>_start_joint</code> 或 <code>_start_pose</code>，依次取 ① 已有轨迹在当前时刻的采样（机械臂运动未偏离参考轨迹时）；② 机械臂的实时状态（机械臂运动偏离参考轨迹时）。两级都取不到则本次规划失败：告警并保留之前的结果，本拍跳过。</li>
+<li><strong>空目标与无效目标</strong>：保持当前状态；</li>
+<li><strong>已规划轨迹的有效期</strong>：状态机退出 MOTION、停机时，或规划器被切换后，该规划器的已规划轨迹作废；</li>
+<li><strong>轨迹终点</strong>由目标帧给定，速度与加速度缺省取 0。</li>
+</ul>
+<h2 id="2">2 单目标点关节空间规划</h2>
+<h3 id="21">2.1 三次多项式插值</h3>
+<p>起点和终点处须满足位置与速度共 4 个约束，求能同时满足它们的最低次数多项式——<strong>三次多项式（Cubic Polynomial）</strong> 的系数。</p>
+<p>取归一化时间 <span class="arithmatex">\(\tau=\frac{t-t_0}{T}=\frac{t-t_0}{t_1-t_0}\)</span>，则<strong>轨迹关系式</strong>及其对 <span class="arithmatex">\(t\)</span> 的一、二阶导数（速度与加速度参考）为：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\theta(\tau) &amp;= a_0+a_1\tau+a_2\tau^2+a_3\tau^3,\qquad \tau\in[0,1] \\
+\dot\theta(\tau) &amp;= \frac{1}{T}\left(a_1+2a_2\tau+3a_3\tau^2\right) \\
+\ddot\theta(\tau) &amp;= \frac{1}{T^2}\left(2a_2+6a_3\tau\right)
+\end{aligned}
+\right.
+\]</div>
+<p>四个<strong>边界约束</strong>为：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">边界点</th>
+<th style="text-align: center;">位置约束</th>
+<th style="text-align: center;">速度约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">起点 <span class="arithmatex">\(\tau=0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(0)=\theta_0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta(0)=\dot\theta_0\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">终点 <span class="arithmatex">\(\tau=1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(1)=\theta_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta(1)=\dot\theta_1\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>代入约束，解得<strong>系数式</strong>：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+a_0 &amp;= \theta_0 \\
+a_1 &amp;= T\dot\theta_0 \\
+a_2 &amp;= 3(\theta_1-\theta_0)-T(2\dot\theta_0+\dot\theta_1) \\
+a_3 &amp;= T(\dot\theta_0+\dot\theta_1)-2(\theta_1-\theta_0)
+\end{aligned}
+\right.
+\]</div>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：三次多项式是"刚好够用"的最佳选择——满足了起点和终点位置与速度要求。但加速度在端点处存在突变（在中间段时是连续的）。</p>
+</blockquote>
+<h3 id="22">2.2 五次多项式插值</h3>
+<p>三次多项式方法在启停瞬间有加速度跳变，存在起停的冲击。若把两端的加速度也纳入约束，则多项式轨迹有 6 个约束、 6 个系数——<strong>五次多项式（Quintic Polynomial）</strong> 恰为满足该要求的最低次多项式。</p>
+<p>归一化时间取法同 2.1 节，<strong>轨迹关系式</strong>及其对 <span class="arithmatex">\(t\)</span> 的一、二阶导数（速度与加速度）为：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\theta(\tau) &amp;= a_0+a_1\tau+a_2\tau^2+a_3\tau^3+a_4\tau^4+a_5\tau^5,\qquad \tau\in[0,1] \\
+\dot\theta(\tau) &amp;= \frac{1}{T}\left(a_1+2a_2\tau+3a_3\tau^2+4a_4\tau^3+5a_5\tau^4\right) \\
+\ddot\theta(\tau) &amp;= \frac{1}{T^2}\left(2a_2+6a_3\tau+12a_4\tau^2+20a_5\tau^3\right)
+\end{aligned}
+\right.
+\]</div>
+<p>六个<strong>边界约束</strong>为：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">边界点</th>
+<th style="text-align: center;">位置约束</th>
+<th style="text-align: center;">速度约束</th>
+<th style="text-align: center;">加速度约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">起点 <span class="arithmatex">\(\tau=0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(0)=\theta_0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta(0)=\dot\theta_0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\ddot\theta(0)=\ddot\theta_0\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">终点 <span class="arithmatex">\(\tau=1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(1)=\theta_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta(1)=\dot\theta_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\ddot\theta(1)=\ddot\theta_1\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>代入约束，解得<strong>系数式</strong>：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+a_0 &amp;= \theta_0 \\
+a_1 &amp;= T\dot\theta_0 \\
+a_2 &amp;= \frac{T^2}{2}\ddot\theta_0 \\
+a_3 &amp;= 10(\theta_1-\theta_0)-T(6\dot\theta_0+4\dot\theta_1)+\frac{T^2}{2}(\ddot\theta_1-3\ddot\theta_0) \\
+a_4 &amp;= -15(\theta_1-\theta_0)+T(8\dot\theta_0+7\dot\theta_1)+\frac{T^2}{2}(3\ddot\theta_0-2\ddot\theta_1) \\
+a_5 &amp;= 6(\theta_1-\theta_0)-3T(\dot\theta_0+\dot\theta_1)+\frac{T^2}{2}(\ddot\theta_1-\ddot\theta_0)
+\end{aligned}
+\right.
+\]</div>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：位置、速度、加速度全程连续，端点力矩无跳变、平滑爬升，是单段运动里"最平顺"的经典选择；代价是计算略繁、曲线中段的速度峰值略高。</p>
+</blockquote>
+<p>同时，多项式的次数并非越高越好，更高次多项式会出现<strong>龙格现象</strong>（区间内振荡、端点附近隆起），实际应用上单段多项式很少超过五次。</p>
+<h3 id="23">2.3 抛物线过渡的线性插值（梯形速度）</h3>
+<p>许多场景对"极致平滑"没有严格要求，但对<strong>速度上限</strong>有要求。此时位置曲线可由"两段抛物线夹一段直线"拼成，即<strong>抛物线过渡的线性插值（Linear Interpolation with Parabolic Blends）</strong>。曲线共分为三段：速度先由 <span class="arithmatex">\(\dot\theta_0\)</span> 匀变速至 <span class="arithmatex">\(V\)</span>，再以 <span class="arithmatex">\(V\)</span> 匀速巡航，最后匀变速到 <span class="arithmatex">\(\dot\theta_1\)</span>。速度曲线呈<strong>阶梯形</strong>，起末速度为零时呈等腰梯形，故又常被称为<strong>梯形速度（Trapezoidal Velocity）</strong>。</p>
+<p>在给定加速度 <span class="arithmatex">\(a\)</span>、最大巡航速度 <span class="arithmatex">\(V_{\max}\)</span>、关节起末位置 <span class="arithmatex">\(\theta_0\)</span> 、<span class="arithmatex">\(\theta_1\)</span> 与起末速度 <span class="arithmatex">\(\dot\theta_0\)</span>、<span class="arithmatex">\(\dot\theta_1\)</span>，期望总运动时长 <span class="arithmatex">\(T\)</span> 的前提下，记 <span class="arithmatex">\(\tau_1\)</span>、<span class="arithmatex">\(\tau_3\)</span> 为首末匀变速段归一化时长、<span class="arithmatex">\(V\)</span> 为匀速段速度，则<strong>轨迹关系式</strong>为分段函数：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">区段</th>
+<th style="text-align: center;">位置 <span class="arithmatex">\(\theta(\tau)\)</span></th>
+<th style="text-align: center;">速度 <span class="arithmatex">\(\dot\theta(\tau)\)</span></th>
+<th style="text-align: center;">加速度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">首匀变速段 <span class="arithmatex">\(\tau\in[0,\tau_1]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta_0+T\dot\theta_0\tau+\frac{1}{2}a_1T^2\tau^2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta_0+a_1T\tau\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(a_1=a\)</span>（<span class="arithmatex">\(V\geq\dot\theta_0\)</span>）或 <span class="arithmatex">\(-a\)</span>（<span class="arithmatex">\(V&lt;\dot\theta_0\)</span>）</td>
+</tr>
+<tr>
+<td style="text-align: center;">中间巡航段 <span class="arithmatex">\(\tau\in[\tau_1,1-\tau_3]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta_0+T\left[\frac{\dot\theta_0+V}{2}\,\tau_1+V(\tau-\tau_1)\right]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(0\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">末匀变速段 <span class="arithmatex">\(\tau\in[1-\tau_3,1]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta_1-T\dot\theta_1(1-\tau)+\frac{1}{2}a_3T^2(1-\tau)^2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta_1-a_3T(1-\tau)\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(a_3=a\)</span>（<span class="arithmatex">\(\dot\theta_1\geq V\)</span>）或 <span class="arithmatex">\(-a\)</span>（<span class="arithmatex">\(\dot\theta_1&lt;V\)</span>）</td>
+</tr>
+</tbody>
+</table>
+<p>由首末匀变速段的速度关系和整体位移关系可得：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+V &amp;=\dot\theta_0 + a_1T\tau_1 \\
+\dot\theta_1 &amp;= V + a_3T\tau_3 \\
+\Delta\theta &amp;= V\,T-\frac{(V-\dot\theta_0)\,\lvert V-\dot\theta_0\rvert}{2a}-\frac{(V-\dot\theta_1)\,\lvert V-\dot\theta_1\rvert}{2a}
+\end{aligned}
+\right.
+\]</div>
+<p>由前两式可解出首末匀变速段的时长 <span class="arithmatex">\(\tau_1=\dfrac{\lvert V-\dot\theta_0\rvert}{aT}\)</span>、<span class="arithmatex">\(\tau_3=\dfrac{\lvert V-\dot\theta_1\rvert}{aT}\)</span>，其中的 <span class="arithmatex">\(V\)</span> 可由第三式解出——按 <strong><span class="arithmatex">\(V\)</span> 与 <span class="arithmatex">\(\dot\theta_0\)</span>、<span class="arithmatex">\(\dot\theta_1\)</span> 的大小关系</strong>分四种情形求解（记 <span class="arithmatex">\(S=\dot\theta_0+\dot\theta_1\)</span>、<span class="arithmatex">\(Q=\dfrac{\dot\theta_0^2+\dot\theta_1^2}{2}\)</span>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">情形</th>
+<th style="text-align: center;">第三式方程</th>
+<th style="text-align: center;">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(V\)</span> 最大</td>
+<td style="text-align: center;"><span class="arithmatex">\(V^2-(aT+S)\,V+(a\Delta\theta+Q)=0\)</span></td>
+<td style="text-align: center;">二次方程，有效解通常为<strong>小根</strong></td>
+</tr>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(V\)</span> 最小</td>
+<td style="text-align: center;"><span class="arithmatex">\(V^2+(aT-S)\,V+(Q-a\Delta\theta)=0\)</span></td>
+<td style="text-align: center;">二次方程，有效解通常为<strong>大根</strong></td>
+</tr>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta_0\leq V\leq\dot\theta_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V=\dfrac{2a\Delta\theta-(\dot\theta_1-\dot\theta_0)\,S}{2\left(aT-(\dot\theta_1-\dot\theta_0)\right)}\)</span></td>
+<td style="text-align: center;">相消为<strong>一次方程</strong>，速度全程单调升</td>
+</tr>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta_1\leq V\leq\dot\theta_0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V=\dfrac{2a\Delta\theta-(\dot\theta_0-\dot\theta_1)\,S}{2\left(aT-(\dot\theta_0-\dot\theta_1)\right)}\)</span></td>
+<td style="text-align: center;">相消为<strong>一次方程</strong>，速度全程单调降</td>
+</tr>
+</tbody>
+</table>
+<p>最终解取：落入上述情形区间、<span class="arithmatex">\(\lvert V\rvert\leq V_{\max}\)</span> 且 <span class="arithmatex">\(\tau_1+\tau_3\leq 1\)</span>（巡航段非负）的解。</p>
+<p>若 <span class="arithmatex">\(T\)</span> 过短，上述四类情形均无法求得可行解。此时只能放大 <span class="arithmatex">\(T\)</span> 到准许的最短时限 <span class="arithmatex">\(T_{\min}\)</span>，然后再重解 <span class="arithmatex">\(V\)</span>。</p>
+<p>时限 <span class="arithmatex">\(T_{\min}\)</span> 时，巡航段长度为零，两个变速段首尾相接，速度图像为<strong>三角形</strong>。它的时间关系满足 <span class="arithmatex">\(\tau_1+\tau_3=1\)</span>，位移等于速度曲线下的面积（以 <span class="arithmatex">\(V^{*}\geq\max(\dot\theta_0,\dot\theta_1)\)</span> 的情况为例），得到：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+T &amp;= \frac{V^{*}-\dot\theta_0}{a}+\frac{V^{*}-\dot\theta_1}{a} \\
+\Delta\theta &amp;= V^{*}\,T-\frac{(V^{*}-\dot\theta_0)^2}{2a}-\frac{(V^{*}-\dot\theta_1)^2}{2a}
+\end{aligned}
+\right.
+\]</div>
+<p>把第一式代入第二式化简，得：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+V^{*} &amp;= \sqrt{a\,\Delta\theta+Q} \\
+T_{\min} &amp;= \frac{2V^{*}-S}{a}
+\end{aligned}
+\right.
+\]</div>
+<p><span class="arithmatex">\(V^{*}\leq\min(\dot\theta_0,\dot\theta_1)\)</span> 时的推导完全对称，最终求得：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">情况类别</th>
+<th style="text-align: center;">临界速度</th>
+<th style="text-align: center;">最短时限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(V^{*}\geq\max(\dot\theta_0,\dot\theta_1)\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V^{*}=\sqrt{a\Delta\theta+Q}\)</span>（须 <span class="arithmatex">\(a\Delta\theta+Q\geq0\)</span>）</td>
+<td style="text-align: center;"><span class="arithmatex">\(T_{\min}=\dfrac{2V^{*}-S}{a}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;"><span class="arithmatex">\(V^{*}\leq\min(\dot\theta_0,\dot\theta_1)\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V^{*}=-\sqrt{Q-a\Delta\theta}\)</span>（须 <span class="arithmatex">\(Q-a\Delta\theta\geq0\)</span>）</td>
+<td style="text-align: center;"><span class="arithmatex">\(T_{\min}=\dfrac{S-2V^{*}}{a}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>若 <span class="arithmatex">\(V^{*}\)</span> 超出速度上限 <span class="arithmatex">\(V_{\max}\)</span>，三角形剖面不再可用。此时改令 <span class="arithmatex">\(V=\pm V_{\max}\)</span>（符号随 <span class="arithmatex">\(V^{*}\)</span>），代入位移约束反解 <span class="arithmatex">\(T_{\min}\)</span>。</p>
+<p>最后将新求得的 <span class="arithmatex">\(V^{*}\)</span> 和 <span class="arithmatex">\(T_{\min}\)</span> 回代至四类情形中的 <span class="arithmatex">\(V\)</span> 最大和 <span class="arithmatex">\(V\)</span> 最小的情形便可得到最终的轨迹。</p>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：加速度分段恒定，在特定时刻存在力的突变，但<strong>可指定速度上限</strong>。</p>
+</blockquote>
+<h3 id="24">2.4 规划器的实现与测试</h3>
+<p>遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下：</p>
+<p>三个求解器的注册名、实现与输入输出汇总如下（完整实现均位于 <code>joyarm_code/joyarm_core/robotics/trajectory/</code>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划方法</th>
+<th style="text-align: center;">代码实现</th>
+<th style="text-align: center;">类名</th>
+<th style="text-align: center;">注册名</th>
+<th style="text-align: center;">采样结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">三次多项式</td>
+<td style="text-align: center;"><code>traj_planner_single_joint_cubic.py</code></td>
+<td style="text-align: center;"><code>SingleJointCubicTrajPlanner</code></td>
+<td style="text-align: center;"><code>single_joint_cubic_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（代入三次多项式求值）</td>
+</tr>
+<tr>
+<td style="text-align: center;">五次多项式</td>
+<td style="text-align: center;"><code>traj_planner_single_joint_quintic.py</code></td>
+<td style="text-align: center;"><code>SingleJointQuinticTrajPlanner</code></td>
+<td style="text-align: center;"><code>single_joint_quintic_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（代入五次多项式求值）</td>
+</tr>
+<tr>
+<td style="text-align: center;">梯形速度</td>
+<td style="text-align: center;"><code>traj_planner_single_joint_trapezoid.py</code></td>
+<td style="text-align: center;"><code>SingleJointTrapezoidTrajPlanner</code></td>
+<td style="text-align: center;"><code>single_joint_trapezoid_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（按三区段分段求值）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试验证脚本</strong>位于 <code>joyarm_code/test/traj_test.py</code>，使用说明见脚本头部注释。</p>
+<p><img alt="图片占位：traj_test 运行截图（三次、五次、梯形共三张图）（结论表与轨迹曲线）" src="" /></p>
+<h3 id="25">2.5 三种方法对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">方法</th>
+<th style="text-align: center;">约束数</th>
+<th style="text-align: center;">速度连续</th>
+<th style="text-align: center;">加速度连续</th>
+<th style="text-align: center;">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">三次多项式</td>
+<td style="text-align: center;">4（两端位置、速度）</td>
+<td style="text-align: center;">✔</td>
+<td style="text-align: center;">✘（端点跳变、中间连续）</td>
+<td style="text-align: center;">单段点到点的运动</td>
+</tr>
+<tr>
+<td style="text-align: center;">五次多项式</td>
+<td style="text-align: center;">6（两端位置、速度、加速度）</td>
+<td style="text-align: center;">✔</td>
+<td style="text-align: center;">✔</td>
+<td style="text-align: center;">平稳性要求高的单段运动</td>
+</tr>
+<tr>
+<td style="text-align: center;">梯形速度</td>
+<td style="text-align: center;">加速度 <span class="arithmatex">\(a\)</span> + 速度上限 <span class="arithmatex">\(V_{\max}\)</span> + 起末点位置和速度</td>
+<td style="text-align: center;">✔</td>
+<td style="text-align: center;">✘（分段恒定、边界跳变）</td>
+<td style="text-align: center;">速度受限制的单段运动</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>关节空间规划天然没有奇异与不可达问题</strong>：关节空间的规划不经过末端位姿与逆运动学计算，天然没有奇异性等笛卡尔规划存在的问题。当没有路径形状要求时，优先选关节空间规划是最稳妥的方式。</p>
+</blockquote>
+<h2 id="3">3 多目标点关节空间规划</h2>
+<p>多目标点关节空间规划要求机械臂轨迹在关节空间内能够依次经过路点序列 <span class="arithmatex">\(\bm\theta_0\to\bm\theta_1\to\cdots\to\bm\theta_{N-1}\)</span>，最终到达终点 <span class="arithmatex">\(\bm\theta_{N-1}\)</span> 。共 <span class="arithmatex">\(N-1\)</span> 段轨迹。</p>
+<h3 id="31">3.1 速度启发式三次多项式拼接</h3>
+<p><strong>速度启发式三次多项式拼接（Cubic Concatenation with Heuristic Velocities）</strong> 的每个轨迹段都为 2.1 的三次多项式，两端的位置速度约束齐备后可解析求解。</p>
+<p>用<strong>启发式（Heuristic，按经验规则快速估算、不保证最优）</strong> 公式直接定出路点处的速度，能够同时兼顾左右两段的位移大小与时长（哪段又长又快，路点速度就偏向哪段）。对中间路点 <span class="arithmatex">\(k\)</span>，记左段位移 <span class="arithmatex">\(\Delta\theta_1=\theta_k-\theta_{k-1}\)</span>、时长 <span class="arithmatex">\(T_1\)</span>，右段位移 <span class="arithmatex">\(\Delta\theta_2=\theta_{k+1}-\theta_k\)</span>、时长 <span class="arithmatex">\(T_2\)</span>，则：</p>
+<div class="arithmatex">\[\dot\theta_k=\frac{2\,\Delta\theta_1\,\Delta\theta_2}{(\Delta\theta_1+\Delta\theta_2)(T_1+T_2)}\]</div>
+<p>该式隐含"前后位移同向"的前提，若左右两段位移<strong>反号</strong>或<strong>任一段位移为零</strong>时，直接取 <span class="arithmatex">\(\dot\theta_k=0\)</span>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">两侧位移情形</th>
+<th style="text-align: center;">路点速度取值</th>
+<th style="text-align: center;">直觉效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">左右两段位移同号</td>
+<td style="text-align: center;">启发式公式给出非零值，方向与位移一致</td>
+<td style="text-align: center;">顺路加速滑过</td>
+</tr>
+<tr>
+<td style="text-align: center;">左右两段位移反号（折返点）</td>
+<td style="text-align: center;">置 0</td>
+<td style="text-align: center;">先停稳、再折返</td>
+</tr>
+<tr>
+<td style="text-align: center;">任一段位移为零</td>
+<td style="text-align: center;">置 0</td>
+<td style="text-align: center;">路点与前一点重合，停一下最稳</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：每段独立，均为三次多项式，简单直接。全程速度连续、<strong>无需求解方程组</strong>，路点多时依旧轻快；缺点和代价是加速度在拼接点存在跳变、速度分配非最优。</p>
+</blockquote>
+<h3 id="32">3.2 加速度平滑多项式拼接</h3>
+<p>要使拼接点的加速度也须由左右两段轨迹相等，须<strong>整体联立</strong>，这正是<strong>加速度平滑多项式拼接（Acceleration-Smooth Polynomial Concatenation）</strong>的做法。</p>
+<p><strong>多项式的次数</strong>：中间路点贡献的是"两个位置约束 + 一个速度连续约束 + 一个加速度连续约束"共 4 个条件（连续约束视为左右两段共享，单侧为0.5），三次多项式 4 个自由系数恰好满足；而起点与终点处要求"位置、速度、加速度"三个约束，多出一个约束，故首段和末段升为具有 5 个系数的<strong>四次多项式</strong>。</p>
+<p>设轨迹共 <span class="arithmatex">\(N\)</span> 个路点、<span class="arithmatex">\(N-1\)</span> 段，约束与未知数如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">位置</th>
+<th style="text-align: center;">约束内容</th>
+<th style="text-align: center;">约束数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">起点</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span> 给定</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td style="text-align: center;">终点</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span> 给定</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td style="text-align: center;">中间点</td>
+<td style="text-align: center;">左段末端位置 = 路点、右段首端位置 = 路点、速度连续、加速度连续</td>
+<td style="text-align: center;"><span class="arithmatex">\(4(N-2)\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>清点的结果是：全部多项式待定系数共 <span class="arithmatex">\(5+5+4(N-3)=4N-2\)</span> 个，等式约束共 <span class="arithmatex">\(6+4(N-2)=4N-2\)</span> 条，两者<strong>恰好相等</strong>，方程组有唯一解。</p>
+<p>求解的关键一步是确认：<strong>每条约束都是待定系数的线性方程</strong>。把第 <span class="arithmatex">\(i\)</span> 段（<span class="arithmatex">\(i=1\cdots N-1\)</span>，连接路点 <span class="arithmatex">\(\theta_{i-1}\to\theta_i\)</span>、时长 <span class="arithmatex">\(T_i\)</span>）的多项式统一写为 <span class="arithmatex">\(\theta^{(i)}(\tau)=\sum_{j=0}^{n_i}a_{i,j}\tau^j\)</span>（次数 <span class="arithmatex">\(n_1=n_{N-1}=4\)</span>、其余段为 3）。其中 <span class="arithmatex">\(\tau=0\)</span> 处只有前三项系数出席——<span class="arithmatex">\(a_{i,0}\)</span>、<span class="arithmatex">\(a_{i,1}/T_i\)</span>、<span class="arithmatex">\(2a_{i,2}/T_i^2\)</span>；<span class="arithmatex">\(\tau=1\)</span> 处是全体系数的组合。三类约束的方程通式为：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">约束</th>
+<th style="text-align: center;">约束方程式</th>
+<th style="text-align: center;">条数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">起点</td>
+<td style="text-align: center;"><span class="arithmatex">\(a_{1,0}=\theta_0\)</span>，<span class="arithmatex">\(a_{1,1}/T_1=\dot\theta_0\)</span>，<span class="arithmatex">\(2a_{1,2}/T_1^2=\ddot\theta_0\)</span></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td style="text-align: center;">中间点 <span class="arithmatex">\(k\)</span>（<span class="arithmatex">\(k=1\cdots N-2\)</span>）</td>
+<td style="text-align: center;"><span class="arithmatex">\(\sum_{j=0}^{n_k}a_{k,j}=\theta_k\)</span>，<span class="arithmatex">\(a_{k+1,0}=\theta_k\)</span>，<span class="arithmatex">\(\frac{1}{T_k}\sum_{j=0}^{n_k}j\,a_{k,j}=\frac{a_{k+1,1}}{T_{k+1}}\)</span>，<span class="arithmatex">\(\frac{1}{T_k^2}\sum_{j=0}^{n_k}j(j-1)\,a_{k,j}=\frac{2a_{k+1,2}}{T_{k+1}^2}\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(4(N-2)\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">终点</td>
+<td style="text-align: center;"><span class="arithmatex">\(\sum_{j=0}^4a_{N-1,j}=\theta_{N-1}\)</span>，<span class="arithmatex">\(\frac{1}{T_{N-1}}\sum_{j=0}^4j\,a_{N-1,j}=\dot\theta_{N-1}\)</span>，<span class="arithmatex">\(\frac{1}{T_{N-1}^2}\sum_{j=0}^4j(j-1)\,a_{N-1,j}=\ddot\theta_{N-1}\)</span></td>
+<td style="text-align: center;">3</td>
+</tr>
+</tbody>
+</table>
+<p>按"起点 → 各中间点 → 终点"的顺序把上表各行写成方程组 <span class="arithmatex">\(\bm M\bm a=\bm c\)</span>，三个成员的表达式如下：</p>
+<p><strong>未知向量 <span class="arithmatex">\(\bm a\)</span></strong>：把各段系数顺次串接（首末段各 5 个、中间段各 4 个，总维度 <span class="arithmatex">\(4N-2\)</span>）：</p>
+<div class="arithmatex">\[\bm a=\left(a_{1,0},\ \cdots,\ a_{1,4},\ a_{2,0},\ \cdots,\ a_{2,3},\ \cdots,\ a_{N-1,0},\ \cdots,\ a_{N-1,4}\right)^{\top}\]</div>
+<p><strong>右端项 <span class="arithmatex">\(\bm c\)</span></strong>：起点三项、中间点四项、终点三项：</p>
+<div class="arithmatex">\[\bm c=\left(\theta_0,\ \dot\theta_0,\ \ddot\theta_0,\ \theta_1,\ \theta_1,\ 0,\ 0,\ \cdots,\ \theta_{N-2},\ \theta_{N-2},\ 0,\ 0,\ \theta_{N-1},\ \dot\theta_{N-1},\ \ddot\theta_{N-1}\right)^{\top}\]</div>
+<p><strong>系数矩阵 <span class="arithmatex">\(\bm M\)</span></strong>：仅主对角与次对角线上有非零块：</p>
+<div class="arithmatex">\[\bm M=\begin{pmatrix}
+\bm S_1 &amp; &amp; &amp; &amp; \\
+\bm E_1 &amp; \bm B_2 &amp; &amp; &amp; \\
+&amp; \bm E_2 &amp; \bm B_3 &amp; &amp; \\
+&amp; &amp; \ddots &amp; \ddots &amp; \\
+&amp; &amp; &amp; \bm E_{N-2} &amp; \bm B_{N-1} \\
+&amp; &amp; &amp; &amp; \bm L_{N-1}
+\end{pmatrix}\]</div>
+<p><span class="arithmatex">\(\bm S_1\)</span>、<span class="arithmatex">\(\bm L_{N-1}\)</span> 为首、末段在起点、终点处的位置、速度、加速度约束的取值；<span class="arithmatex">\(\bm E_k\)</span>、<span class="arithmatex">\(\bm B_{k+1}\)</span> 为中间点 <span class="arithmatex">\(k\)</span> 在其左侧、右侧段的部分（速度、加速度连续方程移项后右段项自带负号）：</p>
+<div class="arithmatex">\[\bm S_1=\begin{pmatrix}1&amp;0&amp;0&amp;0&amp;0\\0&amp;\frac{1}{T_1}&amp;0&amp;0&amp;0\\0&amp;0&amp;\frac{2}{T_1^2}&amp;0&amp;0\end{pmatrix},
+\qquad
+\bm L_{N-1}=\begin{pmatrix}1&amp;1&amp;1&amp;1&amp;1\\0&amp;\frac{1}{T_{N-1}}&amp;\frac{2}{T_{N-1}}&amp;\frac{3}{T_{N-1}}&amp;\frac{4}{T_{N-1}}\\0&amp;0&amp;\frac{2}{T_{N-1}^2}&amp;\frac{6}{T_{N-1}^2}&amp;\frac{12}{T_{N-1}^2}\end{pmatrix}\]</div>
+<div class="arithmatex">\[\bm E_k=\begin{pmatrix}1&amp;1&amp;1&amp;\cdots&amp;1\\0&amp;0&amp;0&amp;\cdots&amp;0\\0&amp;\frac{1}{T_k}&amp;\frac{2}{T_k}&amp;\cdots&amp;\frac{n_k}{T_k}\\0&amp;0&amp;\frac{2}{T_k^2}&amp;\cdots&amp;\frac{n_k(n_k-1)}{T_k^2}\end{pmatrix},
+\qquad
+\bm B_{k+1}=\begin{pmatrix}0&amp;0&amp;0&amp;\cdots&amp;0\\1&amp;0&amp;0&amp;\cdots&amp;0\\0&amp;-\frac{1}{T_{k+1}}&amp;0&amp;\cdots&amp;0\\0&amp;0&amp;-\frac{2}{T_{k+1}^2}&amp;\cdots&amp;0\end{pmatrix}\]</div>
+<p><span class="arithmatex">\(\bm M\)</span> 稀疏且非奇异，一次数值求解（如高斯消元）便可求得全部系数 <span class="arithmatex">\(\bm a\)</span>。系数被确定后，各段多项式采样时独立计算，各段不再耦合。</p>
+<p>适用范围须 <span class="arithmatex">\(N\geq 3\)</span>。当只有两个点（<span class="arithmatex">\(N=2\)</span>）时，需退回至五次多项式单段。</p>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：位置、速度、加速度全程连续；但代价是要解一个规模随路点数增长的线性方程组。</p>
+</blockquote>
+<h3 id="33">3.3 抛物线过渡线性拼接</h3>
+<p>加速度平滑多项式拼接方法在路点数较多时的计算开销较大。若任务允许加速度跳变，还可把 2.3 节的"抛物线 + 直线"结构推广至多段拼接形式，得到<strong>抛物线过渡线性拼接（Linear Interpolation with Parabolic Blends）</strong>。</p>
+<p>该方法的每段轨迹中间段匀速运动，路点附近以加速度 <span class="arithmatex">\(a\)</span> 由上一段均速匀变速至下一段均速。在起点和终点处只有单侧过渡：起点侧由当前速度 <span class="arithmatex">\(\dot\theta_0\)</span> 匀变速进入首段巡航，终点侧匀变速到给定末速 <span class="arithmatex">\(\dot\theta_{N-1}\)</span>（缺省取 0）停止。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">区段类型</th>
+<th style="text-align: center;">位置曲线形态</th>
+<th style="text-align: center;">速度形态</th>
+<th style="text-align: center;">出现位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">过渡区（抛物线）</td>
+<td style="text-align: center;">匀加速抛物线段</td>
+<td style="text-align: center;">线性</td>
+<td style="text-align: center;">每个路点两侧、起终点</td>
+</tr>
+<tr>
+<td style="text-align: center;">匀速区（直线）</td>
+<td style="text-align: center;">线性线段</td>
+<td style="text-align: center;">恒为巡航速度</td>
+<td style="text-align: center;">轨迹段中间巡航过渡区</td>
+</tr>
+</tbody>
+</table>
+<p>给定路点 <span class="arithmatex">\(\theta_0\cdots\theta_{N-1}\)</span>、各段时长 <span class="arithmatex">\(T_k\)</span>（路点到达时刻 <span class="arithmatex">\(t_j\)</span>）、起点速度 <span class="arithmatex">\(\dot\theta_0\)</span>、终点速度 <span class="arithmatex">\(\dot\theta_{N-1}\)</span> 与加速度 <span class="arithmatex">\(a\)</span>，分四步求解轨迹：</p>
+<p><strong>① 算巡航速度</strong>：中间段（<span class="arithmatex">\(k=2\cdots N-2\)</span>）取直线斜率 <span class="arithmatex">\(V_k=\Delta\theta_k/T_k\)</span> 作为巡航速度。首末段只有单侧过渡，单侧匀变速段相对巡航直线少走（或多走）<span class="arithmatex">\(\frac{(V-\dot\theta_0)\lvert V-\dot\theta_0\rvert}{2a}\)</span>，巡航速度由位移方程解出：</p>
+<div class="arithmatex">\[V_1T_1-\frac{(V_1-\dot\theta_0)\,\lvert V_1-\dot\theta_0\rvert}{2a}=\Delta\theta_1\]</div>
+<p>按 <span class="arithmatex">\(V_1\)</span> 与 <span class="arithmatex">\(\dot\theta_0\)</span> 的大小关系分两个情形选根（与 2.3 节相同）：<span class="arithmatex">\(V_1\)</span> 居大时有效解为<strong>小根</strong>，<span class="arithmatex">\(V_1\)</span> 居小时有效解为<strong>大根</strong>。末段方程完全对称（以 <span class="arithmatex">\(\dot\theta_{N-1}\)</span> 为末速、<span class="arithmatex">\(\Delta\theta_{N-1}\)</span>、<span class="arithmatex">\(T_{N-1}\)</span> 代入同一式），分别解得 <span class="arithmatex">\(V_1\)</span>、<span class="arithmatex">\(V_{N-1}\)</span>。</p>
+<p><strong>② 求过渡时长</strong>：速度在相邻巡航速度间线性渐变，加速度幅值恒为 <span class="arithmatex">\(a\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">过渡区</th>
+<th style="text-align: center;">速度变化</th>
+<th style="text-align: center;">时间窗口</th>
+<th style="text-align: center;">时长</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">起点过渡</td>
+<td style="text-align: center;"><span class="arithmatex">\(\dot\theta_0\to V_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\([t_0,\ t_0+\lambda_0]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_0=\lvert V_1-\dot\theta_0\rvert/a\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">中间点 <span class="arithmatex">\(j\)</span> 过渡</td>
+<td style="text-align: center;"><span class="arithmatex">\(V_j\to V_{j+1}\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\([t_j-\lambda_j/2,\ t_j+\lambda_j/2]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_j=\lvert V_{j+1}-V_j\rvert/a\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">终点过渡</td>
+<td style="text-align: center;"><span class="arithmatex">\(V_{N-1}\to\dot\theta_{N-1}\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\([t_{N-1}-\lambda_{N-1},\ t_{N-1}]\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_{N-1}=\lvert V_{N-1}-\dot\theta_{N-1}\rvert/a\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><strong>③ 各段三子段</strong>：段首过渡 + 匀速段 + 段尾过渡</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">类别</th>
+<th style="text-align: center;">段首过渡时长</th>
+<th style="text-align: center;">巡航速度</th>
+<th style="text-align: center;">段尾过渡时长</th>
+<th style="text-align: center;">匀速段时长</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">首段</td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_0\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_1/2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(T_1-\lambda_0-\lambda_1/2\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">中间段 <span class="arithmatex">\(k\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_{k-1}/2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V_k\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_k/2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(T_k-\dfrac{\lambda_{k-1}+\lambda_k}{2}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">末段</td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_{N-2}/2\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(V_{N-1}\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\lambda_{N-1}\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(T_{N-1}-\lambda_{N-2}/2-\lambda_{N-1}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><strong>④ 校验与求值</strong>：③中各匀速段时长非负、①中二次方程判别式非负、<span class="arithmatex">\(\lvert V_k\rvert\leq V_{\max}\)</span>，上述条件任一不满足时视为规划失败，回退至2.3的单段求解。各段参数全部求解完毕后，按各轨迹段的三子段表达式采样生成关节轨迹。</p>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：与 2.3 节同理，加速度分段恒定但端点处跳变，每段只是直线加抛物线的解析计算，<strong>计算量小</strong>，且速度上限可控。缺点和代价是不严格途经路点、加速度不连续。适合"路点不是停靠点"的任务。</p>
+</blockquote>
+<h3 id="34">3.4 规划器的实现与测试</h3>
+<p>遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 <code>joyarm_code/joyarm_core/robotics/trajectory/</code>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划方法</th>
+<th style="text-align: center;">代码实现</th>
+<th style="text-align: center;">类名</th>
+<th style="text-align: center;">注册名</th>
+<th style="text-align: center;">采样结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">速度启发式三次拼接</td>
+<td style="text-align: center;"><code>traj_planner_multi_joint_cubic_heuristic.py</code></td>
+<td style="text-align: center;"><code>MultiJointCubicHeuristicTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_joint_cubic_heuristic_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（逐段代入三次多项式求值）</td>
+</tr>
+<tr>
+<td style="text-align: center;">加速度平滑拼接</td>
+<td style="text-align: center;"><code>traj_planner_multi_joint_smooth_poly.py</code></td>
+<td style="text-align: center;"><code>MultiJointSmoothPolyTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_joint_smooth_poly_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（按绝对时间定位段、段内求值）</td>
+</tr>
+<tr>
+<td style="text-align: center;">抛物线过渡线性拼接</td>
+<td style="text-align: center;"><code>traj_planner_multi_joint_trapezoid.py</code></td>
+<td style="text-align: center;"><code>MultiJointTrapezoidTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_joint_trapezoid_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（直线 + 抛物线区段分段求值）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试验证脚本</strong>位于 <code>joyarm_code/test/traj_test.py</code>，使用说明见脚本头部注释。</p>
+<p><img alt="图片占位：traj_test 运行截图（速度启发式拼接、加速度平滑拼接、抛物线过渡拼接共三张图）（结论表与轨迹曲线）" src="" /></p>
+<h3 id="35">3.5 三种方法对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">方法</th>
+<th style="text-align: center;">平滑性</th>
+<th style="text-align: center;">精确过点</th>
+<th style="text-align: center;">求解方式</th>
+<th style="text-align: center;">加速度形态</th>
+<th style="text-align: center;">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">速度启发式三次拼接</td>
+<td style="text-align: center;">位置、速度连续</td>
+<td style="text-align: center;">精确经过</td>
+<td style="text-align: center;">逐段三次闭式，免解方程组</td>
+<td style="text-align: center;">拼接点跳变</td>
+<td style="text-align: center;">路点多、追求简单连续的运动</td>
+</tr>
+<tr>
+<td style="text-align: center;">加速度平滑拼接</td>
+<td style="text-align: center;">位置、速度、加速度连续</td>
+<td style="text-align: center;">精确经过</td>
+<td style="text-align: center;">整体联立 <span class="arithmatex">\(4N-2\)</span> 阶线性方程组</td>
+<td style="text-align: center;">全程连续</td>
+<td style="text-align: center;">平稳性要求高的多路点运动（<span class="arithmatex">\(N\geq 3\)</span>）</td>
+</tr>
+<tr>
+<td style="text-align: center;">抛物线过渡线性拼接</td>
+<td style="text-align: center;">位置、速度连续</td>
+<td style="text-align: center;">滑过，不途经</td>
+<td style="text-align: center;">全程闭式（首末段含二次方程）</td>
+<td style="text-align: center;">分段恒定、边界跳变</td>
+<td style="text-align: center;">速度受限（<span class="arithmatex">\(V_{\max}\)</span> 可控）的运动</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4">4 单目标点笛卡尔空间规划</h2>
+<p>关节空间规划直接得到 <span class="arithmatex">\(\bm\theta(t), \dot{\bm\theta}(t),\ddot{\bm\theta}(t)\)</span>，简单可靠且避免了奇异性等问题，但末端轨迹形状无从控制。若任务要求“末端走直线”，就得在<strong>笛卡尔空间</strong>里规划。</p>
+<p>本节笛卡尔位置和姿态规划方法采用<strong>路径-时间解耦（Path-Time Decoupling）</strong>框架：<strong>几何路径</strong> <span class="arithmatex">\(\bm x_e(s)\)</span> 描述轨迹的“形状”，<strong>时间律</strong> <span class="arithmatex">\(s(\tau)\)</span> 描述运动“快慢”，两者复合得到 <span class="arithmatex">\(\bm x_e(\tau)=\bm x_e(s(\tau))\)</span>。由<strong>链式法则</strong>，末端速度是几何项与时间项之积：<span class="arithmatex">\(\dot{\bm x}_e=\bm x_e\,'(s)\cdot\dot s\)</span>，其中 <span class="arithmatex">\(\dot s=\frac{\mathrm{d}s}{\mathrm{d}t}=\frac{1}{T}\,s\,'(\tau)\)</span>。</p>
+<p><strong>起点状态</strong>：路径的起点位姿由关节位置经正运动学解出、速度由关节速度经雅可比换算得到。固定的几何路径只容纳<strong>沿路径切向</strong>的速度分量，初始速度取其切向投影。</p>
+<h3 id="41-ik">4.1 位姿 IK + 关节三次多项式</h3>
+<p><strong>位姿 IK + 关节三次多项式（Pose IK + Cubic Polynomial）</strong> 的求解步骤：先用逆运动学把目标末端位姿求解为关节角，再在关节空间进行三次多项式规划。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">环节</th>
+<th style="text-align: center;">做法</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划前</td>
+<td style="text-align: center;">目标位姿 → IK → 目标关节角</td>
+<td style="text-align: center;">逆解不存在时恒定保持当前 θ₀</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹计算</td>
+<td style="text-align: center;">关节空间三次多项式</td>
+<td style="text-align: center;">复用 2.1 节</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹采样</td>
+<td style="text-align: center;">关节参考轨迹</td>
+<td style="text-align: center;">-</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：实现最简单、计算消耗最小的笛卡尔空间规划，但末端路径形状不受控制。适合“须到达目标位姿但不要求末端轨迹形状”的任务场景。</p>
+</blockquote>
+<h3 id="42">4.2 位置直线</h3>
+<p><strong>位置直线（Line）</strong>负责规划末端的<strong>直线</strong>位置路径。<span class="arithmatex">\(\bm x_e(s)\)</span> 可直接线性插值：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\bm x_e(s) &amp;= \bm x_{e,0}+s\,(\bm x_{e,1}-\bm x_{e,0}) \\
+\bm x_e\,'(s) &amp;= \frac{\mathrm{d}\bm x_e}{\mathrm{d}s}=\bm x_{e,1}-\bm x_{e,0}
+\end{aligned}
+\right.
+\]</div>
+<p>几何项 <span class="arithmatex">\(\bm x_e\,'(s)\)</span> 是常向量（沿直线方向），复合上时间律后末端速度 <span class="arithmatex">\(\dot{\bm x}_e=(\bm x_{e,1}-\bm x_{e,0})\,\dot s\)</span>：方向恒定、大小平滑变化。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">求解项</th>
+<th style="text-align: center;">求解方式与取值</th>
+<th style="text-align: center;">效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">几何路径 <span class="arithmatex">\(\bm x_e(s)\)</span></td>
+<td style="text-align: center;">两点间线性插值</td>
+<td style="text-align: center;">形状：一条线段</td>
+</tr>
+<tr>
+<td style="text-align: center;">时间律 <span class="arithmatex">\(s(\tau)\)</span></td>
+<td style="text-align: center;">三次多项式（起点速度取切向投影）</td>
+<td style="text-align: center;">节奏：平滑衔接与停止</td>
+</tr>
+<tr>
+<td style="text-align: center;">合成速度 <span class="arithmatex">\(\dot{\bm x}_e\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\((\bm x_{e,1}-\bm x_{e,0})\,\dot s\)</span></td>
+<td style="text-align: center;">方向恒定、大小平滑</td>
+</tr>
+</tbody>
+</table>
+<p>起点处的归一化初始速率取起始速度在该直线上的投影：</p>
+<div class="arithmatex">\[\dot s(0)=\frac{\dot{\bm x}_{e,0}\cdot(\bm x_{e,1}-\bm x_{e,0})}{\lVert\bm x_{e,1}-\bm x_{e,0}\rVert^{2}}\]</div>
+<p>例如直线全长 0.5 m、起点时的机械臂实时速度 0.1 m/s 且速度方向和直线共线，则 <span class="arithmatex">\(\dot s(0)=0.2\)</span>。</p>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：末端路径精确控制为两点间的直线段；速度方向恒定沿直线、大小平滑衔接与停止。方法简单、计算快，但当起始的实时速度与直线的夹角较大时速度存在明显突变，故而建议从静止状态开始走直线。</p>
+</blockquote>
+<h3 id="43">4.3 姿态球面插值</h3>
+<p><strong>末端姿态</strong>通常表示为旋转群，不能像位置那样直接做插值。<strong>姿态球面插值</strong>用<strong>四元数</strong>表示姿态：两个单位四元数 <span class="arithmatex">\(\bm q_0\)</span>、<span class="arithmatex">\(\bm q_1\)</span> 之间的“<strong>直线</strong>”是单位四维球面上的<strong>高维圆弧（大圆）</strong>，沿大圆的<strong>球面线性插值（Spherical Linear Interpolation，SLERP）</strong> 便是姿态的最短转动路径。</p>
+<p>由于具体推导涉及更深的非欧几何的数学知识，此处直接给出 SLERP 式：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\bm q(s) &amp;= \frac{\sin\!\bigl((1-s)\,\Omega\bigr)}{\sin\Omega}\,\bm q_0+\frac{\sin(s\,\Omega)}{\sin\Omega}\,\bm q_1 \\
+\Omega &amp;= \arccos(\bm q_0\cdot\bm q_1)
+\end{aligned}
+\right.
+\]</div>
+<p>它仍是 <span class="arithmatex">\(\bm q_0\)</span>、<span class="arithmatex">\(\bm q_1\)</span> 的线性组合，只是权重换成了两个正弦。当 <span class="arithmatex">\(s=0\)</span> 或 <span class="arithmatex">\(s=1\)</span> 时，权重分别退化为 <span class="arithmatex">\((1,0)\)</span> 或 <span class="arithmatex">\((0,1)\)</span>，能够精确通过起点和终点处的姿态。</p>
+<p>四元数球心角 <span class="arithmatex">\(\Omega\)</span> 与姿态转角是“半角”关系（四元数双覆盖：<span class="arithmatex">\(\bm q\)</span> 与 <span class="arithmatex">\(-\bm q\)</span> 表示同一姿态），故两姿态间的等效转角为 <span class="arithmatex">\(2\Omega\)</span>；当 <span class="arithmatex">\(\bm q_0\cdot\bm q_1&lt;0\)</span> 时先将 <span class="arithmatex">\(\bm q_1\)</span> 取负，以确保 <span class="arithmatex">\(\Omega\leq\pi/2\)</span> 走最短弧。SLERP 全程绕固定的等效转轴 <span class="arithmatex">\(\hat{\bm e}\)</span> 匀速转动，轴与角由相对旋转四元数给出（<span class="arithmatex">\(\bm q_1\otimes\bm q_0^{-1}=(\cos\Omega,\ \sin\Omega\,\hat{\bm e})\)</span>，<span class="arithmatex">\(\otimes\)</span> 为四元数乘法），故角速度：</p>
+<div class="arithmatex">\[\bm\omega=2\,\Omega\,\dot s\,\hat{\bm e}\]</div>
+<p><span class="arithmatex">\(s\)</span> 仍采用三次多项式 <span class="arithmatex">\(s(\tau)\)</span>，起点和终点的速率由上式解得：</p>
+<div class="arithmatex">\[\dot s(0)=\frac{\bm\omega_0\cdot\hat{\bm e}}{2\Omega},
+\qquad
+\dot s(1)=\frac{\bm\omega_1\cdot\hat{\bm e}}{2\Omega}\]</div>
+<p>将上式和 <span class="arithmatex">\(s(0)=0\)</span>、<span class="arithmatex">\(s(1)=1\)</span> 代入到 <span class="arithmatex">\(s(\tau)\)</span>，即可解得三次时间律。</p>
+<p>相较于直接插值的方式，三种方式对比如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">插值方式</th>
+<th style="text-align: center;">走的路径</th>
+<th style="text-align: center;">速率</th>
+<th style="text-align: center;">问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">RPY 分量线性插值</td>
+<td style="text-align: center;">分量空间直线，映射到姿态歪斜</td>
+<td style="text-align: center;">各分量独立、不协调</td>
+<td style="text-align: center;">万向锁</td>
+</tr>
+<tr>
+<td style="text-align: center;">四元数线性插值</td>
+<td style="text-align: center;">四维球面的弦线（穿过球内）</td>
+<td style="text-align: center;">不均匀</td>
+<td style="text-align: center;">路径不是最短转动</td>
+</tr>
+<tr>
+<td style="text-align: center;">球面线性插值 SLERP</td>
+<td style="text-align: center;">单位球面<strong>大圆</strong></td>
+<td style="text-align: center;">角速度均匀可控</td>
+<td style="text-align: center;">无（工程标准做法）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：姿态角速度方向恒定、大小平滑衔接与停止；计算简单，是姿态插值的工程标准做法。缺点不足是垂直于转轴的初始角速度分量被直接舍弃，此时具有一定冲击。</p>
+</blockquote>
+<h3 id="44">4.4 规划器的实现与测试</h3>
+<p>遵循 1.4 节的规划器基类接口要求，本节实现的<strong>两个</strong>规划器（完整实现均位于 <code>joyarm_code/joyarm_core/robotics/trajectory/</code>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划方法</th>
+<th style="text-align: center;">代码实现</th>
+<th style="text-align: center;">类名</th>
+<th style="text-align: center;">注册名</th>
+<th style="text-align: center;">采样结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">位姿 IK + 关节三次</td>
+<td style="text-align: center;"><code>traj_planner_single_cart_ik_cubic.py</code></td>
+<td style="text-align: center;"><code>SingleCartIkCubicTrajPlanner</code></td>
+<td style="text-align: center;"><code>single_cart_ik_cubic_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">位置直线 + 姿态球面插值</td>
+<td style="text-align: center;"><code>traj_planner_single_cart_line_slerp.py</code></td>
+<td style="text-align: center;"><code>SingleCartLineSlerpTrajPlanner</code></td>
+<td style="text-align: center;"><code>single_cart_line_slerp_traj_planner</code></td>
+<td style="text-align: center;">位姿、速度角速度</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试验证脚本</strong>位于 <code>joyarm_code/test/traj_test.py</code>，使用说明见脚本头部注释。</p>
+<p><img alt="图片占位：traj_test 运行截图（位姿 IK 三次、位置直线 + 姿态插值共两张图）（结论表与轨迹曲线）" src="" /></p>
+<h2 id="5">5 多目标点笛卡尔空间规划</h2>
+<p>多目标点的笛卡尔任务需要依次经过一系列路点，相邻两点连成一条轨迹段并依次前后衔接。此时，拼接点处的速度具有两种可选策略：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">策略</th>
+<th style="text-align: center;">拼接点速度</th>
+<th style="text-align: center;">轨迹特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">停</td>
+<td style="text-align: center;">置 0（先停再走）</td>
+<td style="text-align: center;">每段起停平稳、精确、独立，实现简单、最稳妥</td>
+</tr>
+<tr>
+<td style="text-align: center;">连续</td>
+<td style="text-align: center;">两轨迹段共享非零速度</td>
+<td style="text-align: center;">整体流畅不停顿，但可能须多段联立求解，计算较复杂</td>
+</tr>
+</tbody>
+</table>
+<h3 id="51-ik">5.1 位姿 IK + 速度启发式拼接</h3>
+<p><strong>位姿 IK + 速度启发式拼接（Pose IK + Heuristic Cubic Concatenation）</strong> 先用逆运动学把每个位姿路点换算成关节角得到关节序列，再用 3.1 节的速度启发式三次多项式拼接方法得到最终的轨迹（关节空间内）。若某路点 IK 无解（不可达），则剔除该路点并用其余路点继续拼接。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">环节</th>
+<th style="text-align: center;">做法</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划前</td>
+<td style="text-align: center;">逐路点 IK → 关节路点序列</td>
+<td style="text-align: center;">每路点一次，取距离上个路点最近的解；无解则剔除并跳过该点</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹计算</td>
+<td style="text-align: center;">速度启发式三次拼接</td>
+<td style="text-align: center;">3.1节方法，全程关节速度连续、免解方程组</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹采样</td>
+<td style="text-align: center;">关节 $\bm\theta, \bm{\dot\theta}, \bm{\ddot\theta} $</td>
+<td style="text-align: center;">仅关节轨迹参考，不含末端参考</td>
+</tr>
+</tbody>
+</table>
+<p>其中，首段起点的 <span class="arithmatex">\((\bm\theta_0,\dot{\bm\theta}_0)\)</span> 取自规划起点、终点 <span class="arithmatex">\(\dot{\bm\theta}_{N-1}\)</span> 由目标帧给定。</p>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：全程关节速度连续、逐段解析求解；代价是加速度在拼接点跳变、段间的轨迹形状不受控。它是笛卡尔空间多路点任务里最接近关节空间规划、简单可靠的方法。</p>
+</blockquote>
+<h3 id="52">5.2 位置折线</h3>
+<p><strong>位置折线（Polyline）</strong> 先把规划起点的末端位姿与各路点依次串成首尾相接的序列，再对每段复用 4.2 节的 <span class="arithmatex">\(\bm x_e(s)=\bm x_{e,k}+s(\bm x_{e,k+1}-\bm x_{e,k})\)</span> 与三次时间律，逐段得到最终的位置轨迹。姿态部分复用 4.3 节的球面插值，每段各规划一次 <span class="arithmatex">\(\bm q_k\to\bm q_{k+1}\)</span> 的 SLERP，时间律与位置的一致。整条轨迹的起点速度与角速度均取规划起点速度与角速度的投影；其余各端点处（路点与终点）的速度均为零。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">环节</th>
+<th style="text-align: center;">做法</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划前</td>
+<td style="text-align: center;">获取起点位姿，确定路点位姿序列</td>
+<td style="text-align: center;">各轨迹段相互独立</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹计算</td>
+<td style="text-align: center;">逐段直线 + SLERP</td>
+<td style="text-align: center;">4.2、4.3 节方法，各路点与终点处的速度角速度为 0</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹采样</td>
+<td style="text-align: center;">位姿、速度与角速度</td>
+<td style="text-align: center;">仅末端参考，不含关节参考</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>轨迹特点</strong>：末端逐段走直线，速度角速度方向恒定、大小平滑变化；代价是“先停再走”的节奏牺牲了整体流畅性与运动速度。</p>
+</blockquote>
+<h3 id="53">5.3 位置圆弧</h3>
+<p><strong>位置圆弧（Circular Arc）</strong> 先沿直线轨迹从当前位置 <span class="arithmatex">\(\bm x_{e,0}\)</span> 移动到第一个点 <span class="arithmatex">\(\bm x_{e,1}\)</span>，再沿圆弧移动到终点 <span class="arithmatex">\(\bm x_{e,3}\)</span>，得到最终的轨迹。<span class="arithmatex">\(t_0\to t_1\)</span> 直线移动到第一点，末速度为 0；<span class="arithmatex">\(t_1\to t_3\)</span> 走圆弧段，初速度与末速度均为 0；中间点负责确定轨迹但不参与计时。若 <span class="arithmatex">\(t_1\)</span> 与 <span class="arithmatex">\(t_0\)</span> 在时间上已十分邻近，则跳过直线段的规划，$t \le t_1 $ 时直接采样 <span class="arithmatex">\(\bm x_{e,1}\)</span> 位置与零速度，$t\ge t_1 $ 时采样圆弧段轨迹。</p>
+<p><strong>三点定圆弧</strong>：记两条连线 <span class="arithmatex">\(\bm u=\bm x_{e,2}-\bm x_{e,1}\)</span>、<span class="arithmatex">\(\bm v=\bm x_{e,3}-\bm x_{e,1}\)</span>，法向取其叉积并归一化。圆心 <span class="arithmatex">\(\bm c\)</span> 为到三点等距、且落在三点平面内的点，满足如下约束关系：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\bm u\cdot\left(\bm c-\frac{\bm x_{e,1}+\bm x_{e,2}}{2}\right) &amp;= 0 \\
+\bm v\cdot\left(\bm c-\frac{\bm x_{e,1}+\bm x_{e,3}}{2}\right) &amp;= 0 \\
+\hat{\bm n}\cdot(\bm c-\bm x_{e,1}) &amp;= 0
+\end{aligned}
+\right.
+\]</div>
+<p>求出圆心 <span class="arithmatex">\(\bm c\)</span> 后，记矢径 <span class="arithmatex">\(\bm r_i=\bm x_{e,i}-\bm c\)</span>，则半径 <span class="arithmatex">\(r=\lVert\bm r_1\rVert\)</span>。圆心角<strong>分两段进行有向角的求和</strong>（和为负时加 <span class="arithmatex">\(2\pi\)</span>），轨迹关系式为：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+\hat{\bm n} &amp;= \frac{\bm u\times\bm v}{\lVert\bm u\times\bm v\rVert} \\
+\gamma &amp;= \operatorname{atan2}\bigl(\hat{\bm n}\cdot(\bm r_1\times\bm r_2),\ \bm r_1\cdot\bm r_2\bigr)+\operatorname{atan2}\bigl(\hat{\bm n}\cdot(\bm r_2\times\bm r_3),\ \bm r_2\cdot\bm r_3\bigr) \\
+\bm x_e(s) &amp;= \bm c+\bm{R}(\hat{\bm n},\,\gamma s)\,\bm r_1 \\
+\frac{\mathrm{d}\bm x_e}{\mathrm{d}s} &amp;= \gamma\,\hat{\bm n}\times\bigl(\bm x_e(s)-\bm c\bigr)
+\end{aligned}
+\right.
+\]</div>
+<p>其中 <span class="arithmatex">\(\bm{R}(\hat{\bm n},\alpha)\)</span> 为绕轴 <span class="arithmatex">\(\hat{\bm n}\)</span> 转 <span class="arithmatex">\(\alpha\)</span> 的旋转矩阵（罗德里格斯公式），<span class="arithmatex">\(s\)</span> 从 0 到 1，圆心角同步从 0 转到 <span class="arithmatex">\(\gamma\)</span>。直线段复用 4.2 节的规律，圆弧段时间律 <span class="arithmatex">\(s(\tau)=3\tau^2-2\tau^3\)</span>（由 <span class="arithmatex">\(s(0)=0\)</span>、<span class="arithmatex">\(s(1)=1\)</span>、<span class="arithmatex">\(\dot s(0)=\dot s(1)=0\)</span> 代入 2.1 节系数式求得），复合后末端速度 <span class="arithmatex">\(\dot{\bm x}_e=\gamma\,\dot s\,\hat{\bm n}\times\bigl(\bm x_e(s)-\bm c\bigr)\)</span>的方向沿切向、模长 <span class="arithmatex">\(\gamma r\,\dot s\)</span> 平滑变化。</p>
+<p>姿态部分则在直线段与圆弧段各进行一次 SLERP 规划，前者从姿态 <span class="arithmatex">\(\bm q_0\)</span> 运动到姿态 <span class="arithmatex">\(\bm q_1\)</span>，后者从 <span class="arithmatex">\(\bm q_1\)</span> 运动到姿态 <span class="arithmatex">\(\bm q_3\)</span>，时间律为三次多项式。若跳过了直线段的规划，则 <span class="arithmatex">\(t\le t_1\)</span> 时直接采样为 <span class="arithmatex">\(\bm q_1\)</span> 姿态与零角速度，<span class="arithmatex">\(t\ge t_1\)</span> 时走圆弧段的 SLERP。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">环节</th>
+<th style="text-align: center;">做法</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划前</td>
+<td style="text-align: center;">三点定圆</td>
+<td style="text-align: center;">定出法向 <span class="arithmatex">\(\hat{\bm n}\)</span>、圆心 <span class="arithmatex">\(\bm c\)</span>、半径 <span class="arithmatex">\(r\)</span> 与圆心角 <span class="arithmatex">\(\gamma\)</span></td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹计算</td>
+<td style="text-align: center;">位置：直线过渡段（4.2 节方法，起点速度取切向投影）+ 圆弧段；姿态：直线段与圆弧段各一次 SLERP（4.3 节方法）</td>
+<td style="text-align: center;">位置与姿态均在 <span class="arithmatex">\(\bm x_{e,1}\)</span> 处停稳后再走圆弧段</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹采样</td>
+<td style="text-align: center;">位姿、速度与角速度</td>
+<td style="text-align: center;">仅末端参考，不含关节参考</td>
+</tr>
+</tbody>
+</table>
+<p>其中，直线过渡段起点的位姿与速度取规划起点——线速度按 4.2 节投影到直线方向、角速度按 4.3 节投影到直线段转轴；第一个轨迹点处的线速度与角速度以及圆弧段终点的线速度均取为 0。</p>
+<blockquote>
+<p>⚠️ 三点近乎共线或重合时，<span class="arithmatex">\(\bm u\times\bm v\)</span> 模长趋零，法向与圆心都对数值误差敏感；完全共线时圆不存在，此时可让圆弧退化为直线、直接移动到终点。</p>
+<p>💡 <strong>轨迹特点</strong>：末端路径精确控制为圆弧、姿态平滑转动，速度方向沿切向、大小平滑变化；三个位置点即可确定圆弧、无需额外配置，计算量较小。</p>
+</blockquote>
+<h3 id="54">5.4 规划器的实现与测试</h3>
+<p>遵循 1.4 节的规划器基类接口要求，本节的<strong>三个</strong>规划器如下（完整实现均位于 <code>joyarm_code/joyarm_core/robotics/trajectory/</code>）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划方法</th>
+<th style="text-align: center;">代码实现</th>
+<th style="text-align: center;">类名</th>
+<th style="text-align: center;">注册名</th>
+<th style="text-align: center;">采样结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">位姿 IK + 速度启发式拼接</td>
+<td style="text-align: center;"><code>traj_planner_multi_cart_ik_heuristic.py</code></td>
+<td style="text-align: center;"><code>MultiCartIkHeuristicTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_cart_ik_heuristic_traj_planner</code></td>
+<td style="text-align: center;">关节三要素 <span class="arithmatex">\(\bm\theta\)</span>、<span class="arithmatex">\(\dot{\bm\theta}\)</span>、<span class="arithmatex">\(\ddot{\bm\theta}\)</span>（3.1 节方法，不含末端参考）</td>
+</tr>
+<tr>
+<td style="text-align: center;">位置折线 + 姿态球面插值</td>
+<td style="text-align: center;"><code>traj_planner_multi_cart_polyline.py</code></td>
+<td style="text-align: center;"><code>MultiCartPolylineTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_cart_polyline_traj_planner</code></td>
+<td style="text-align: center;">位姿、速度与角速度（逐段直线与 SLERP；不含关节参考）</td>
+</tr>
+<tr>
+<td style="text-align: center;">位置圆弧 + 姿态球面插值</td>
+<td style="text-align: center;"><code>traj_planner_multi_cart_arc_slerp.py</code></td>
+<td style="text-align: center;"><code>MultiCartArcSlerpTrajPlanner</code></td>
+<td style="text-align: center;"><code>multi_cart_arc_slerp_traj_planner</code></td>
+<td style="text-align: center;">位姿、速度与角速度（三点定圆+直线过渡；姿态 SLERP；不含关节参考）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试验证脚本</strong>位于 <code>joyarm_code/test/traj_test.py</code>，使用说明见脚本头部注释。</p>
+<p><img alt="图片占位：traj_test 运行截图（位姿 IK 速度启发式拼接、位置折线 + 姿态插值、位置圆弧 + 姿态插值共三张图）（结论表与轨迹曲线）" src="" /></p>
+<h3 id="55">5.5 三种方法对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">方法</th>
+<th style="text-align: center;">位置路径</th>
+<th style="text-align: center;">姿态路径</th>
+<th style="text-align: center;">拼接点衔接</th>
+<th style="text-align: center;">轨迹采样</th>
+<th style="text-align: center;">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">位姿 IK + 速度启发式拼接</td>
+<td style="text-align: center;">不受控（关节空间插值）</td>
+<td style="text-align: center;">不受控</td>
+<td style="text-align: center;">关节速度连续（启发式）</td>
+<td style="text-align: center;">关节位置速度加速度</td>
+<td style="text-align: center;">多路点、追求简单连续到达</td>
+</tr>
+<tr>
+<td style="text-align: center;">位置折线 + 姿态球面插值</td>
+<td style="text-align: center;">逐段直线</td>
+<td style="text-align: center;">逐段 SLERP</td>
+<td style="text-align: center;">速度角速度均为 0</td>
+<td style="text-align: center;">位姿、速度角速度</td>
+<td style="text-align: center;">空间折线轮廓</td>
+</tr>
+<tr>
+<td style="text-align: center;">位置圆弧 + 姿态球面插值</td>
+<td style="text-align: center;">三点定圆弧（先直线过渡到第一点）</td>
+<td style="text-align: center;">两段 SLERP（直线段 + 圆弧段）</td>
+<td style="text-align: center;">第一点处速度角速度均为 0</td>
+<td style="text-align: center;">位姿、速度角速度</td>
+<td style="text-align: center;">圆弧轮廓、转角须贴合的轨迹</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 三个方法的主要区别：5.1 先IK再在关节空间规划和拼接、5.2 规划末端走折线轨迹（或称直线段轨迹）、5.3 通过三位置点规划末端走圆弧轨迹。</p>
+</blockquote>
+<h2 id="6">6 四类规划器的注册、调用与横向对比</h2>
+<h3 id="61">6.1 注册与配置</h3>
+<p>子类实现完成后，在 <code>robotics/trajectory/__init__.py</code> 的注册表 <code>REGISTRY</code> 中显式登记（<strong>注册名 = 类名小写 + 下划线</strong>）：</p>
+<div class="highlight"><pre><span></span><code><span class="n">REGISTRY</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"single_joint_direct_traj_planner"</span><span class="p">:</span> <span class="n">SingleJointDirectTrajPlanner</span><span class="p">,</span>        <span class="c1"># 关节直传</span>
+    <span class="s2">"single_cart_direct_traj_planner"</span><span class="p">:</span> <span class="n">SingleCartDirectTrajPlanner</span><span class="p">,</span>          <span class="c1"># 笛卡尔直传</span>
+    <span class="s2">"single_joint_cubic_traj_planner"</span><span class="p">:</span> <span class="n">SingleJointCubicTrajPlanner</span><span class="p">,</span>          <span class="c1"># 2.1 三次多项式</span>
+    <span class="s2">"single_joint_quintic_traj_planner"</span><span class="p">:</span> <span class="n">SingleJointQuinticTrajPlanner</span><span class="p">,</span>      <span class="c1"># 2.2 五次多项式</span>
+    <span class="s2">"single_joint_trapezoid_traj_planner"</span><span class="p">:</span> <span class="n">SingleJointTrapezoidTrajPlanner</span><span class="p">,</span>  <span class="c1"># 2.3 梯形速度</span>
+    <span class="s2">"multi_joint_cubic_heuristic_traj_planner"</span><span class="p">:</span> <span class="n">MultiJointCubicHeuristicTrajPlanner</span><span class="p">,</span>  <span class="c1"># 3.1 速度启发式拼接</span>
+    <span class="s2">"multi_joint_smooth_poly_traj_planner"</span><span class="p">:</span> <span class="n">MultiJointSmoothPolyTrajPlanner</span><span class="p">,</span>          <span class="c1"># 3.2 加速度平滑拼接</span>
+    <span class="s2">"multi_joint_trapezoid_traj_planner"</span><span class="p">:</span> <span class="n">MultiJointTrapezoidTrajPlanner</span><span class="p">,</span>             <span class="c1"># 3.3 抛物线过渡拼接</span>
+    <span class="s2">"single_cart_ik_cubic_traj_planner"</span><span class="p">:</span> <span class="n">SingleCartIkCubicTrajPlanner</span><span class="p">,</span>       <span class="c1"># 4.1 位姿 IK 三次</span>
+    <span class="s2">"single_cart_line_slerp_traj_planner"</span><span class="p">:</span> <span class="n">SingleCartLineSlerpTrajPlanner</span><span class="p">,</span>   <span class="c1"># 4.2 直线 + 4.3 姿态插值</span>
+    <span class="s2">"multi_cart_ik_heuristic_traj_planner"</span><span class="p">:</span> <span class="n">MultiCartIkHeuristicTrajPlanner</span><span class="p">,</span> <span class="c1"># 5.1 位姿 IK 速度启发式拼接</span>
+    <span class="s2">"multi_cart_polyline_traj_planner"</span><span class="p">:</span> <span class="n">MultiCartPolylineTrajPlanner</span><span class="p">,</span>        <span class="c1"># 5.2 折线 + 4.3 姿态插值</span>
+    <span class="s2">"multi_cart_arc_slerp_traj_planner"</span><span class="p">:</span> <span class="n">MultiCartArcSlerpTrajPlanner</span><span class="p">,</span>       <span class="c1"># 5.3 圆弧 + 4.3 姿态插值</span>
+    <span class="s2">"cart_heart_traj_planner"</span><span class="p">:</span> <span class="n">CartHeartTrajPlanner</span><span class="p">,</span>                         <span class="c1"># 7 本章实践：心形轨迹</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>登记后在机械臂型号的 config 文件中的 <code>robotics:</code> 段按名选配、运行时切换：</p>
+<div class="highlight"><pre><span></span><code><span class="nt">robotics</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">trajectory</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">single_joint_direct_traj_planner</span><span class="p p-Indicator">,</span><span class="nt"> plan_hz</span><span class="p">:</span><span class="w"> </span><span class="nv">10.0</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w">  </span><span class="c1"># 首个默认激活</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">single_joint_cubic_traj_planner</span><span class="p p-Indicator">,</span><span class="nt"> plan_hz</span><span class="p">:</span><span class="w"> </span><span class="nv">10.0</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w">   </span><span class="c1"># 三次多项式，可运行时切换</span>
+<span class="w">    </span><span class="c1"># ……其余适配的规划器同样按「注册名 + plan_hz + 其他配置参数」逐行选配（此处省略）</span>
+</code></pre></div>
+<blockquote>
+<p>📌 <code>plan_hz</code> 为启动运动状态机后规划线程的运行频率，每拍检查目标帧是否发生变更、机械臂运动是否偏离现有参考轨迹，任一条件满足时则重新规划，故新目标最迟在一个规划周期内被规划。</p>
+</blockquote>
+<h3 id="62">6.2 调用方式</h3>
+<p>创建对象时的初始化过程自动按 config 配置文件加载全部已配置的规划器。机械臂运动状态机 MOTION 状态时，规划与采样分别由规划线程和控制线程按频率自动进行。示例代码如下：</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">joyarm_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">joyArm</span><span class="p">,</span> <span class="n">TrajFrame</span><span class="p">,</span> <span class="n">MotionState</span>
+
+<span class="n">arm</span> <span class="o">=</span> <span class="n">joyArm</span><span class="p">(</span><span class="s2">"rebot_arm_b601_dm"</span><span class="p">)</span>        <span class="c1"># 创建机械臂对象（按 config 自动加载规划器）</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">connect_arm</span><span class="p">()</span>                        <span class="c1"># 连接 arm 电机总线</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">get_traj_solvers</span><span class="p">())</span>            <span class="c1"># 打印已加载的全部规划器</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">set_traj_solver</span><span class="p">(</span><span class="s2">"single_joint_cubic_traj_planner"</span><span class="p">)</span>  <span class="c1"># 切换规划器</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">get_activated_traj_solver</span><span class="p">())</span>   <span class="c1"># 打印当前被激活的规划器</span>
+
+<span class="n">arm</span><span class="o">.</span><span class="n">start_motion_fsm</span><span class="p">()</span>                   <span class="c1"># 启动运动状态机（自动回 home 再迁入 MOTION）</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">wait_for_motion_state</span><span class="p">(</span><span class="n">MotionState</span><span class="o">.</span><span class="n">MOTION</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>  <span class="c1"># 阻塞等待进入 MOTION</span>
+
+<span class="n">t1</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">+</span> <span class="mf">3.0</span>                   <span class="c1"># 目标到达时刻</span>
+
+<span class="c1"># 1.写关节目标单帧</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">set_target_joint</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span><span class="p">)</span>   <span class="c1"># arm.set_target_trajframe() 的便捷封装</span>
+
+<span class="c1"># # 2.写笛卡尔目标单帧</span>
+<span class="c1"># arm.set_target_cart(t1, pose_goal)     # arm.set_target_trajframe() 的便捷封装</span>
+
+<span class="c1"># # 3.通用方式写单帧或帧序列</span>
+<span class="c1"># frames = [TrajFrame(time=t1, q=q_mid),                        # 多路点帧序列，帧 time 严格递增</span>
+<span class="c1">#           TrajFrame(time=t1 + 4.0, q=arm.home_arm)]</span>
+<span class="c1"># arm.set_target_trajframe(frames)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">get_target_trajframe</span><span class="p">())</span>        <span class="c1"># 读回当前目标帧（深拷贝）</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">stop_motion_fsm</span><span class="p">()</span>                    <span class="c1"># 状态机收尾（回零失能）</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>                              <span class="c1"># 停机，断开连接</span>
+</code></pre></div>
+<p>完整的可运行示例见配套脚本 <code>joyarm_code/chapt/chapt5/chapt5_traj_planner_demo.py</code>。运行方式：</p>
+<div class="highlight"><pre><span></span><code>cd &lt;仓库路径&gt;/joyarm_code &amp;&amp; uv sync
+uv run python chapt/chapt5/chapt5_traj_planner_demo.py &lt;型号&gt;   # 如：rebot_arm_b601_dm
+</code></pre></div>
+<p>默认全部注释，取消对应注释即可运行（一次只跑一段）。</p>
+<p>写目标帧共三种入口：<code>set_target_joint</code> 与 <code>set_target_cart</code> 为<strong>写单帧</strong>的便捷封装；多帧目标（即多路点时）由 <code>set_target_trajframe</code> 写入。每次写入时整体覆盖替换原值，退出 MOTION 状态时目标帧清空，再次进入须重新写入。</p>
+<h3 id="63">6.3 四类方法的全部对比</h3>
+<p>12 个方法按四类分组横向对比如下（关节空间各方法为标量公式、逐关节同构并行，笛卡尔空间各方法为向量式；<span class="arithmatex">\(\tau\in[0,1]\)</span> 为归一化时间、<span class="arithmatex">\(s\in[0,1]\)</span> 为路径参数）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">方法类别</th>
+<th style="text-align: center;">方法名称</th>
+<th style="text-align: center;">方法表达式</th>
+<th style="text-align: center;">求解式</th>
+<th style="text-align: center;">方法特点</th>
+<th style="text-align: center;">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">单目标点·关节</td>
+<td style="text-align: center;">三次多项式</td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(\tau)=a_0+a_1\tau+a_2\tau^2+a_3\tau^3\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(a_0=\theta_0\)</span>，<span class="arithmatex">\(a_1=T\dot\theta_0\)</span>，<span class="arithmatex">\(a_2=3(\theta_1-\theta_0)-T(2\dot\theta_0+\dot\theta_1)\)</span>，<span class="arithmatex">\(a_3=T(\dot\theta_0+\dot\theta_1)-2(\theta_1-\theta_0)\)</span></td>
+<td style="text-align: center;">速度连续、加速度端点跳变、解析求解</td>
+<td style="text-align: center;">单段点到点、带初速接续</td>
+</tr>
+<tr>
+<td style="text-align: center;">单目标点·关节</td>
+<td style="text-align: center;">五次多项式</td>
+<td style="text-align: center;"><span class="arithmatex">\(\theta(\tau)=\sum_{i=0}^{5}a_i\tau^i\)</span></td>
+<td style="text-align: center;">两端位置、速度、加速度六约束代入的通用闭式（2.2 节）</td>
+<td style="text-align: center;">加速度连续（<span class="arithmatex">\(C^2\)</span>）、起停最平顺</td>
+<td style="text-align: center;">平稳性要求高的单段运动</td>
+</tr>
+<tr>
+<td style="text-align: center;">单目标点·关节</td>
+<td style="text-align: center;">梯形速度</td>
+<td style="text-align: center;">抛物线 + 直线 + 抛物线分段（起末速度可任取）</td>
+<td style="text-align: center;">方程组按四情形解 <span class="arithmatex">\(V\)</span>（取满足 <span class="arithmatex">\(\lvert V\rvert\leq V_{\max}\)</span> 且 <span class="arithmatex">\(\tau_1+\tau_3\leq 1\)</span> 的解）；<span class="arithmatex">\(\tau_{1,3}=\frac{\lvert V-\dot\theta_{0,1}\rvert}{aT}\)</span>；<span class="arithmatex">\(T\leftarrow\max(T,T_{\min})\)</span></td>
+<td style="text-align: center;">速度上限可控、加速度分段恒定、计算最简</td>
+<td style="text-align: center;">限速运动、示教回放</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·关节</td>
+<td style="text-align: center;">速度启发式三次拼接</td>
+<td style="text-align: center;">逐段三次多项式串接</td>
+<td style="text-align: center;">中间路点 <span class="arithmatex">\(\dot\theta_k=\frac{2\Delta\theta_1\Delta\theta_2}{(\Delta\theta_1+\Delta\theta_2)(T_1+T_2)}\)</span>（反号或零位移置 0）；起终点速度可非零给定</td>
+<td style="text-align: center;"><span class="arithmatex">\(C^1\)</span> 连续、免解方程组、非最优</td>
+<td style="text-align: center;">路点多的简单连续运动</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·关节</td>
+<td style="text-align: center;">加速度平滑拼接</td>
+<td style="text-align: center;">首末段四次、中间段三次</td>
+<td style="text-align: center;">未知数 = 约束 = <span class="arithmatex">\(4N-2\)</span>，线性方程组唯一解</td>
+<td style="text-align: center;"><span class="arithmatex">\(C^2\)</span> 连续、拼接无冲击（<span class="arithmatex">\(N\geq 3\)</span>）</td>
+<td style="text-align: center;">平稳性要求高的多路点</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·关节</td>
+<td style="text-align: center;">抛物线过渡线性拼接</td>
+<td style="text-align: center;">路点间直线 + 路点附近抛物线过渡</td>
+<td style="text-align: center;">过渡段匀变速抛物线，直线段斜率即巡航速度（首末段按含端速度的补偿方程解出）</td>
+<td style="text-align: center;">计算最简、加速度跳变、平滑滑过路点</td>
+<td style="text-align: center;">导引式路点回放</td>
+</tr>
+<tr>
+<td style="text-align: center;">单目标点·笛卡尔</td>
+<td style="text-align: center;">位姿 IK + 关节三次多项式</td>
+<td style="text-align: center;">目标先 IK，关节空间三次</td>
+<td style="text-align: center;">同三次多项式</td>
+<td style="text-align: center;">实现最简单、计算量最小、末端路径不受控</td>
+<td style="text-align: center;">只管到达不管走线</td>
+</tr>
+<tr>
+<td style="text-align: center;">单目标点·笛卡尔</td>
+<td style="text-align: center;">位置直线</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm x_e(s)=\bm x_{e,0}+s(\bm x_{e,1}-\bm x_{e,0})\)</span></td>
+<td style="text-align: center;">三次时间律 <span class="arithmatex">\(s(\tau)\)</span>（起点速率取速度的切向投影）</td>
+<td style="text-align: center;">末端走直线、速度方向恒定、大小平滑（初速斜入时起点突变）</td>
+<td style="text-align: center;">插入、贴合、涂胶</td>
+</tr>
+<tr>
+<td style="text-align: center;">单目标点·笛卡尔</td>
+<td style="text-align: center;">姿态球面插值</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm q(s)=\frac{\sin\!\bigl((1-s)\,\Omega\bigr)}{\sin\Omega}\,\bm q_0+\frac{\sin(s\,\Omega)}{\sin\Omega}\,\bm q_1\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(\Omega=\arccos(\bm q_0\cdot\bm q_1)\)</span>，三次时间律（起终点速率取角速度的转轴投影）</td>
+<td style="text-align: center;">走最短大圆、角速度两端平滑衔接（垂直转轴的初角速度被舍弃）</td>
+<td style="text-align: center;">工具换向、姿态对正</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·笛卡尔</td>
+<td style="text-align: center;">位姿 IK + 速度启发式拼接</td>
+<td style="text-align: center;">各路点先 IK 成关节序列再拼接</td>
+<td style="text-align: center;">同速度启发式三次拼接（IK 无解路点剔除并跳过）</td>
+<td style="text-align: center;">关节速度连续、路径不受控</td>
+<td style="text-align: center;">多路点、追求简单连续到达</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·笛卡尔</td>
+<td style="text-align: center;">位置折线 + 姿态球面插值</td>
+<td style="text-align: center;">逐段直线 + 逐段 SLERP，路点与终点速度、角速度 0</td>
+<td style="text-align: center;">首段起点衔接速度投影，其余零端速三次时间律 + 段间停-走</td>
+<td style="text-align: center;">逐段走直线与最短大圆、停-走节奏</td>
+<td style="text-align: center;">空间折线轮廓</td>
+</tr>
+<tr>
+<td style="text-align: center;">多目标点·笛卡尔</td>
+<td style="text-align: center;">位置圆弧 + 姿态球面插值</td>
+<td style="text-align: center;"><span class="arithmatex">\(\bm x_e(s)=\bm c+\bm{R}(\hat{\bm n},\gamma s)\,\bm r_1\)</span></td>
+<td style="text-align: center;">目标三帧三点定圆（先直线过渡到第一点，起点速度衔接规划起点的速度投影），圆心角分段求和；姿态直线段与圆弧段各一次 SLERP（起点衔接角速度投影，第一点与终点处为 0）</td>
+<td style="text-align: center;">末端走圆弧、姿态两段最短大圆</td>
+<td style="text-align: center;">圆弧轮廓作业</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>选用顺序建议</strong>：先问"末端路径形状有没有要求"——没有，直接走关节空间（第 2、3 节最稳妥；目标本身是位姿时，单点取 4.1、多点取 5.1）；有，再问"什么形状"——直线、圆弧、姿态各取对应方法，多点作业取折线或圆弧；最后问"平稳还是限速"——平稳取五次与加速度平滑拼接，限速取梯形族。</p>
+</blockquote>
+<h2 id="7">7 本章实践："心形"轨迹规划</h2>
+<p>前面小节中实现了机械臂常见的各类轨迹规划功能。然而规划器的功能能力远不止以上类别轨迹，它几乎能支持各类自定义的轨迹。本节以“<strong>绘制一颗心形</strong>”的任务为本章实践，展示新规划器的构建流程以及规划器对各类型轨迹的强大兼容性。</p>
+<h3 id="71">7.1 简介与原理</h3>
+<p><strong>心形轨迹规划（Heart Trajectory Planning）</strong>时，首先需要确定心形图案的中心点和绘制平面大小（指定平面的<strong>中心点位姿</strong>和外接正方形平面的<strong>边长</strong> <span class="arithmatex">\(L\)</span>），然后在中心点位姿系 <span class="arithmatex">\(\mathcal{F}_c\)</span> 的 <strong><span class="arithmatex">\(yz\)</span> 平面</strong>内绘制心形。</p>
+<h4 id="1_1">1. 平面参数曲线与等比例缩放</h4>
+<p>经典心形参数方程由相位 <span class="arithmatex">\(\varphi \in [0, 2\pi]\)</span> 扫出整颗心形图案：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+u(\varphi) &amp;= 16\sin^3\varphi \\
+v(\varphi) &amp;= 13\cos\varphi - 5\cos 2\varphi - 2\cos 3\varphi - \cos 4\varphi
+\end{aligned}
+\right.
+\]</div>
+<p>上述曲线 <span class="arithmatex">\(u \in [-16, 16]\)</span>（跨度 <span class="arithmatex">\(32\)</span>，中点 <span class="arithmatex">\(0\)</span>）、<span class="arithmatex">\(v \in [-17, 11.9]\)</span>（跨度约 <span class="arithmatex">\(28.9\)</span>，中点 <span class="arithmatex">\(v_{\mathrm{mid}}=-2.55\)</span>）。为使心形居中且长宽不失真地落在 <span class="arithmatex">\(L \times L\)</span> 的正方形内，取缩放因子 <span class="arithmatex">\(k = \frac{L}{32}\)</span>，将平面坐标映射为中心点位姿系下的三维点：</p>
+<div class="arithmatex">\[
+\left\{
+\begin{aligned}
+y(\varphi) &amp;= k\,u(\varphi) \\
+z(\varphi) &amp;= k\,\bigl(v(\varphi) - v_{\mathrm{mid}}\bigr)
+\end{aligned}
+\right. \qquad
+\bm p(\varphi) = \bm p_c + \bm R_c \begin{bmatrix} 0 \\ y(\varphi) \\ z(\varphi) \end{bmatrix}
+\]</div>
+<p>其中 <span class="arithmatex">\(\bm R_c\)</span> 为中心点姿态四元数 <span class="arithmatex">\(\bm q_c\)</span> 对应的旋转矩阵；绘制过程中末端姿态全程保持 <span class="arithmatex">\(\bm q_c\)</span>（角速度为 <span class="arithmatex">\(\bm 0\)</span>），线速度由 <span class="arithmatex">\(\dot{\bm p}(\varphi) = \bm R_c [0, \dot y, \dot z]^T\)</span> 求得。</p>
+<h4 id="2_1">2. 三阶段轨迹拼接</h4>
+<p>规划器在收到一次中心点目标 <span class="arithmatex">\((\bm p_c, \bm q_c, t_{\text{goal}})\)</span> 后，自动串联三个阶段，绘制完毕后静止停在终点 <span class="arithmatex">\(\bm p(2\pi)=\bm p(0)\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">阶段</th>
+<th style="text-align: center;">路径与时间规律</th>
+<th style="text-align: center;">耗时</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">① 到心形起点</td>
+<td style="text-align: center;">当前位姿 <span class="arithmatex">\(\to (\bm p(0), \bm q_c)\)</span>，位置直线 + 姿态 SLERP</td>
+<td style="text-align: center;"><span class="arithmatex">\(T_1 = t_{\text{goal}} - t_0\)</span></td>
+<td style="text-align: center;">复用 4.2 / 4.3 节方法，末速为 0</td>
+</tr>
+<tr>
+<td style="text-align: center;">② 起点停顿</td>
+<td style="text-align: center;">静止保持在 <span class="arithmatex">\((\bm p(0), \bm q_c)\)</span>，速度为 0</td>
+<td style="text-align: center;"><span class="arithmatex">\(T_2\)</span>（默认 1 s）</td>
+<td style="text-align: center;">当前位姿与起点位姿重合则连同 ① 一起跳过，直接绘制 ③</td>
+</tr>
+<tr>
+<td style="text-align: center;">③ 绘制心形</td>
+<td style="text-align: center;"><span class="arithmatex">\(\varphi(t) = 2\pi\cdot\frac{t - t_2}{T_3}\)</span> 沿心形曲线扫完一圈，姿态保持 <span class="arithmatex">\(\bm q_c\)</span></td>
+<td style="text-align: center;"><span class="arithmatex">\(T_3\)</span>（默认 10 s）</td>
+<td style="text-align: center;"><span class="arithmatex">\(t \ge t_3\)</span> 后停在终点、速度为 0（终点与起点重合）</td>
+</tr>
+</tbody>
+</table>
+<p><code>plan</code> 与 <code>sample</code> 流程如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">环节</th>
+<th style="text-align: center;">做法</th>
+<th style="text-align: center;">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">规划前</td>
+<td style="text-align: center;">构造时读取正方形边长 <code>size</code>、单圈周期 <code>period</code> 与起点停顿时长 <code>pause_time</code></td>
+<td style="text-align: center;">经型号 YAML 配置</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹计算</td>
+<td style="text-align: center;"><code>_plan</code> 校验中心点目标位姿，计算阶段 ① 的直线/SLERP 系数、判定当前位姿与起点是否重合（重合则跳过 ①②）</td>
+<td style="text-align: center;">目标无效时保持当前位姿；过期时直发心形终点（同一心形绘制途中触发则保留，防跳变）</td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹采样</td>
+<td style="text-align: center;"><code>sample</code> 按时刻 <span class="arithmatex">\(t\)</span> 落入的阶段计算末端位姿与速度，返回笛卡尔轨迹帧 <code>TrajFrame(pose, twist)</code></td>
+<td style="text-align: center;">笛卡尔末端直传控制器逐拍逆解控制运动</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="图片占位：心形参数曲线与中心点 yz 平面映射示意" src="" /></p>
+<h3 id="72">7.2 规划器的实现与测试</h3>
+<p>遵循 1.4 节的规划器基类接口，核心库目录 <code>joyarm_code/joyarm_core/robotics/trajectory/</code> 中的实现如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">规划方法</th>
+<th style="text-align: center;">代码实现</th>
+<th style="text-align: center;">类名</th>
+<th style="text-align: center;">注册名</th>
+<th style="text-align: center;">采样结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">心形轨迹规划</td>
+<td style="text-align: center;"><code>traj_planner_cart_heart.py</code></td>
+<td style="text-align: center;"><code>CartHeartTrajPlanner</code></td>
+<td style="text-align: center;"><code>cart_heart_traj_planner</code></td>
+<td style="text-align: center;">末端位姿 + 速度</td>
+</tr>
+</tbody>
+</table>
+<p>在型号配置文件 <code>joyarm_code/joyarm_core/config/rebot_arm_b601_dm.yaml</code> 的 <code>robotics.trajectory</code> 段中按名选配参数：</p>
+<div class="highlight"><pre><span></span><code><span class="nt">robotics</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">trajectory</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># ……其余规划器（此处省略）</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> name</span><span class="p">:</span><span class="w"> </span><span class="nv">cart_heart_traj_planner</span><span class="p p-Indicator">,</span><span class="nt"> plan_hz</span><span class="p">:</span><span class="w"> </span><span class="nv">10.0</span><span class="p p-Indicator">,</span><span class="nt"> size</span><span class="p">:</span><span class="w"> </span><span class="nv">0.30</span><span class="p p-Indicator">,</span><span class="nt"> period</span><span class="p">:</span><span class="w"> </span><span class="nv">10.0</span><span class="p p-Indicator">,</span><span class="nt"> pause_time</span><span class="p">:</span><span class="w"> </span><span class="nv">1.0</span><span class="w"> </span><span class="p p-Indicator">}</span><span class="w"> </span><span class="c1"># 心形轨迹规划（边长 m、周期 s、停顿 s）</span>
+</code></pre></div>
+<p><strong>测试验证脚本</strong>为 <code>joyarm_code/test/traj_test.py</code>（使用说明见脚本头部注释）。</p>
+<p><img alt="图片占位：traj_test 运行截图（心形轨迹曲线与结论）" src="" /></p>
+<h3 id="73">7.3 演示与运行</h3>
+<p>演示脚本 <code>joyarm_code/chapt/chapt5/chapt5_heart_demo.py</code> 配合笛卡尔末端直传控制器（<code>cart_pose_direct_controller</code>）在真机上完成心形绘制，流程如下：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">步骤</th>
+<th style="text-align: center;">操作</th>
+<th style="text-align: center;">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">①</td>
+<td style="text-align: center;">连接机械臂并启动运动状态机</td>
+<td style="text-align: center;">输入 <code>yes</code> 确认后自动经 home 进入 <code>MOTION</code> 状态</td>
+</tr>
+<tr>
+<td style="text-align: center;">②</td>
+<td style="text-align: center;">切换控制器与规划器</td>
+<td style="text-align: center;"><code>set_ctrl_solver("cart_pose_direct_controller")</code> + <code>set_traj_solver("cart_heart_traj_planner")</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">③</td>
+<td style="text-align: center;">循环发送平面中心点位姿，重复绘制心形</td>
+<td style="text-align: center;">首次时走三段轨迹（直线到起点 → 停顿 → 画心）；此后每次重发同一中心点目标，跳过直线与停顿直接重画心形</td>
+</tr>
+<tr>
+<td style="text-align: center;">④</td>
+<td style="text-align: center;">按 <code>Ctrl+C</code> 结束循环并安全收尾</td>
+<td style="text-align: center;">with 退出时自动停 FSM、失能并断连</td>
+</tr>
+</tbody>
+</table>
+<p>脚本顶部可调常量如下（心形外接正方形边长 <code>size</code>、心形绘制周期 <code>period</code> 与起点处停顿时长 <code>pause_time</code> 在位于型号 YAML 文件中配置）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">常量</th>
+<th style="text-align: center;">含义</th>
+<th style="text-align: center;">单位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>MOVE_TO_START_TIME</code></td>
+<td style="text-align: center;">当前位姿运动到心形起点的耗时</td>
+<td style="text-align: center;">s</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>POSE_CENTER</code></td>
+<td style="text-align: center;">心形平面中心点位姿</td>
+<td style="text-align: center;">m（位置）</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>HEART_PAUSE_TIME</code></td>
+<td style="text-align: center;">心形起点停顿时长（与 YAML 同步，用于估算等待时长）</td>
+<td style="text-align: center;">s</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>HEART_PERIOD</code></td>
+<td style="text-align: center;">单次绘制周期（与 YAML 同步，用于估算等待时长）</td>
+<td style="text-align: center;">s</td>
+</tr>
+</tbody>
+</table>
+<p>运行命令（需连接机械臂并指定型号，完整配置见脚本头部注释）：</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>chapt/chapt5/chapt5_heart_demo.py<span class="w"> </span>rebot_arm_b601_dm
+</code></pre></div>
+<p><img alt="图片占位：chapt5_heart_demo 真机运行画面" src="" /></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.expand"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/image-viewer.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
