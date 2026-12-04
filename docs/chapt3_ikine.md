@@ -1,6 +1,6 @@
 # 第三章 机械臂逆运动学
 
-> 📌 **概述**：逆运动学就是根据末端目标位姿反求出各关节角度。本章先从解的存在性入手，说明机械臂何时有解，为何多解以及如何筛选出真正可用解，再通过两类构型展示解析求解思路，随后介绍不依赖特殊构型的数值迭代法，最后让机械臂移动至邻近准备位置，并在固定 TCP 位置的条件下平缓改变姿态，验证连续逆解、正运动学回代与离散真机执行。
+> 📌 **概述**：逆运动学就是根据末端目标位姿反求出各关节角度。本章先从解的存在性入手，说明机械臂何时有解，为何多解以及如何筛选出真正可用解，再通过两类构型展示解析求解思路，随后介绍不依赖特殊构型的数值迭代法，最后让机械臂移动至邻近准备位置，并保持 TCP 位置不变，平缓调整姿态，验证连续逆解、正运动学回代与离散真机执行。
 
 ## 1 逆运动学解的存在性
 
@@ -42,13 +42,15 @@ uv run python chapt/chapt3/chapt3_planar_2r_ik_demo.py
 
 解析公式或数值迭代得到的关节角，首先只是候选解。即使它能使末端到达目标位姿，也不一定能够直接用于机械臂运动，还需要检查以下条件：
 
-1. **关节限位**：各关节角必须位于机械臂允许的转动范围内；
-2. **碰撞约束**：机械臂不能与自身、工作台或周围物体发生碰撞；
-3. **奇异性**：应避免机械臂过于接近奇异位形，否则很小的末端运动也可能引起很大的关节运动；
-4. **回代误差**：将候选关节角代入正运动学后，得到的末端位姿必须与目标位姿足够接近；
-5. **运动连续性**：存在多组可用解时，通常选择距离当前关节角较近的一组，避免机械臂突然切换到另一种构型。
+| 检查项 | 要求 |
+|:---:|:---:|
+| 关节限位 | 各关节角必须位于机械臂允许的转动范围内 |
+| 碰撞约束 | 机械臂不能与自身、工作台或周围物体发生碰撞 |
+| 奇异性 | 避免机械臂过于接近奇异位形，否则很小的末端运动也可能引起很大的关节运动 |
+| 回代误差 | 将候选关节角代入正运动学后，得到的末端位姿必须与目标位姿足够接近 |
+| 运动连续性 | 存在多组可用解时，通常选择距离当前关节角较近的一组，避免机械臂突然切换到另一种构型 |
 
-后续解析法负责根据机械臂构型生成多组候选解，数值法通常从给定初值求得一组局部解。无论采用哪种方法，最终结果都需要经过上述检查才能用于轨迹规划和机械臂运动。
+后续解析法根据机械臂构型生成多组候选解，数值法通常从给定初值求得一组局部解。无论采用哪种方法，最终结果都需要经过上述检查才能用于轨迹规划和机械臂运动。
 
 ## 2 末三轴相交构型的解析解法
 
@@ -151,22 +153,25 @@ $$
 将前面的数学步骤写成程序后，`solve_all()` 的核心结构如下。代码先求位置解支，再对每一组前三轴解计算剩余姿态，最后求腕部解支：
 
 ```python
-T_06 = _target_link6(target, T_e6)
+T_06 = _target_link6(target, T_e6)       # 去除 TCP 偏置，得到第 6 坐标系目标
 raw = []
 
-for q1, q2, q3 in _solve_q123(mdh, T_06[:3, 3]):
+for q1, q2, q3 in _solve_q123(mdh, T_06[:3, 3]):  # 位置子问题：求 θ1、θ2、θ3
     T_03 = np.eye(4)
     for row, qi in zip(mdh[:3], (q1, q2, q3)):
         T_03 = T_03 @ _mdh_transform(row, qi)
 
-    R_36 = T_03[:3, :3].T @ T_06[:3, :3]
-    for q4, q5, q6 in _solve_q456(mdh, R_36, q6_ref):
+    R_36 = T_03[:3, :3].T @ T_06[:3, :3]          # R₃₆ = R₀₃ᵀR₀₆
+    for q4, q5, q6 in _solve_q456(mdh, R_36, q6_ref):  # 姿态子问题：求 θ4、θ5、θ6
         raw.append(np.array([q1, q2, q3, q4, q5, q6]))
+
+# 得到 raw 后：
+# 1. _shift_2pi()：调整相差整数圈的等价角
+# 2. _fkine_mdh()、_pose_error()：FK 回代检查
+# 3. 合并重复解
+# 4. solve()：保留软限位内距离 q0 最近的解
+# q0 是选解参考，不是解析法的迭代起点
 ```
-
-这段代码与数学推导一一对应：`_solve_q123()` 实现位置子问题，`R_36` 对应 $({}^0_3\bm R)^\mathsf T{}^0_6\bm R$，`_solve_q456()` 实现姿态子问题。
-
-得到原始候选后，程序用 `_shift_2pi()` 处理相差整数圈的等价角，用 `_fkine_mdh()` 和 `_pose_error()` 完成正运动学回代，并合并重复解。`solve()` 最后保留软限位内、距离参考关节角 $\bm\theta_0$ 最近的一组。因此，$\bm\theta_0$ 对解析法的作用是选解参考，而不是迭代起点；在代码接口中，该变量记为 `q0`。
 
 球形腕求解器只有在对应型号的 MDH 参数确定并写入配置后才能启用。求解器还会检查 MDH 结构条件，避免把球形腕公式用于不匹配的模型。
 
@@ -207,14 +212,9 @@ $\phi$ 表示末段连杆在运动平面内的合成朝向，但它不能单独�
 解析求解前，先根据机械臂的固定几何关系，将目标末端位姿转换为腕部参考点 $O_5$ 的目标位置，记为：
 
 $$
-{}^0\bm p_{O_5}
-=
-\begin{bmatrix}
-x_5\\
-y_5\\
-z_5
-\end{bmatrix}
+{}^{0}\bm p_{O_5}=\begin{bmatrix}x_5\\y_5\\z_5\end{bmatrix}
 $$
+
 第 1 关节转动时，会带动第 2、3、4 关节所在的运动平面绕基座轴旋转。从基座上方观察，$O_5$ 在水平面内的投影方向，就是该运动平面需要转向的方向。
 
 因此，第 1 关节角为
@@ -435,24 +435,29 @@ $$
 上述公式在 `_lm()` 中写成下面的迭代核心。这里省略了循环外的模型、目标帧和参数准备：
 
 ```python
-pin.forwardKinematics(model, data, q)
-M = pin.updateFramePlacement(model, data, fid)
+pin.forwardKinematics(model, data, q)             # 当前关节角 q 的正运动学
+M = pin.updateFramePlacement(model, data, fid)    # 当前末端位姿
 
 e = np.hstack([
-    p_ref - M.translation,
-    pin.log3(R_ref @ M.rotation.T),
-])
+    p_ref - M.translation,                        # 位置误差 e_p
+    pin.log3(R_ref @ M.rotation.T),               # 姿态误差 e_R
+])                                                # 合成六维位姿误差 e
 
 J = pin.computeFrameJacobian(
     model, data, q, fid, pin.LOCAL_WORLD_ALIGNED
-)
-U, sv, Vt = np.linalg.svd(J, full_matrices=False)
+)                                                 # 当前雅可比矩阵 J
+U, sv, Vt = np.linalg.svd(J, full_matrices=False) # 奇异值分解
 
-dq = (Vt.T * (sv / (sv**2 + lam**2))) @ U.T @ e
-q_new = np.clip(q + dq, limits.q_min, limits.q_max)
+dq = (Vt.T * (sv / (sv**2 + lam**2))) @ U.T @ e  # 阻尼伪逆求 Δθ
+q_new = np.clip(q + dq, limits.q_min, limits.q_max)  # 更新并限制关节角
+
+# 完整实现还会限制 dq 的长度：
+# 误差下降 → 接受 q_new，并减小阻尼 lam
+# 误差上升 → 拒绝 q_new，并增大阻尼 lam
+# 代码中的 q 对应正文的 θ
 ```
 
-代码中的 `e` 对应六维位姿误差 $\bm e$，`J` 对应 $\bm J$，`dq` 对应 $\Delta\bm\theta$。实际求解器还会限制 $\Delta\bm\theta$ 的长度，并比较 `q_new` 是否让残差下降：下降时接受本步并减小阻尼，上升时拒绝本步并增大阻尼。代码沿用常见变量名 `q` 表示关节角，含义与正文的 $\bm\theta$ 相同。雅可比的几何含义和奇异性将在[第四章](chapt4_jacobian.md)中展开。
+雅可比的几何含义和奇异性将在[第四章](chapt4_jacobian.md)中展开。
 
 ### 4.4 初值与奇异
 
@@ -464,9 +469,9 @@ q_new = np.clip(q + dq, limits.q_min, limits.q_max)
 
 > 📖 **进一步阅读**：若想详细了解 Pinocchio 数值逆解的完整实现，请阅读 `joyarm_code/joyarm_core/robotics/ikine/ikine_solver_pin.py`。
 
-## 5 本章实践：固定 TCP 位置平缓改变姿态
+## 5 本章实践：保持 TCP 位置不变，平缓调整姿态
 
-参考代码位于 `joyarm_code/chapt/chapt3/chapt3_continuous_pose_ik_demo.py`。本节把第二章的位姿表示、正运动学与本章逆运动学连接起来：机械臂先移动至邻近准备位置，再固定 TCP 位置改变末端姿态，并将一系列目标位姿转换为连续的关节解。
+参考代码位于 `joyarm_code/chapt/chapt3/chapt3_continuous_pose_ik_demo.py`。本节把第二章的位姿表示、正运动学与本章逆运动学连接起来：机械臂先移动至邻近准备位置，再保持 TCP 位置不变，平缓调整末端姿态，并将一系列目标位姿转换为连续的关节解。
 
 > 📖 **章节边界**：本实践只生成离散的目标位姿和关节解，不负责规划速度、加速度和到达时间。完整的轨迹时间参数化将在[第五章](chapt5_trajectory.md)中介绍。
 
@@ -523,7 +528,7 @@ uv run python chapt/chapt3/chapt3_continuous_pose_ik_demo.py rebot_arm_b601_dm
 $$
 \text{移动至邻近位置}
 \longrightarrow
-\text{固定 TCP 位置并平缓改变姿态}
+\text{保持 TCP 位置不变并平缓调整姿态}
 \longrightarrow
 \text{连续逆解}
 \longrightarrow

@@ -48,6 +48,7 @@ $$
 =\bm J(\bm\theta)\dot{\bm\theta}
 }
 $$
+
 式中：
 
 - $\dot{\bm x}_e=\begin{bmatrix}\bm v^T&\bm\omega^T\end{bmatrix}^T$ 表示末端的六维速度，其中 $\bm v$ 为三维线速度；$\bm\omega$ 为三维角速度；
@@ -233,7 +234,11 @@ J_damped = arm.get_jac_pinv_damped(q, damping=1e-3)
 dq = J_damped @ V_d
 ```
 
-> 🧭 **在 Demo 中观察**：运行同一个 Demo （chapt4_jacobian_singularity_statics_demo.py）并选择“奇异”模式，在正常姿态和近奇异姿态之间切换。保持期望末端速度不变，比较最小奇异值以及阻尼处理前后的关节速度。
+下图使用本项目的 URDF 和 STL 模型进行离线计算。左右两侧采用相同构型和末端速度目标：机械臂逐渐接近奇异位形时，普通伪逆计算出的关节速度迅速增大，而阻尼伪逆通过允许少量末端速度误差限制了关节速度。
+
+![接近奇异位形时的关节速度放大](images/chapt4_jacobian/singularity_velocity_amplification.webp)
+
+> 📌 **说明**：动画用于展示未经限速处理的数学结果，不连接真机，也不代表实际控制系统应直接下发这些关节速度。
 
 ## 3 静力学关系与关节负载
 
