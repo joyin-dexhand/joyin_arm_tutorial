@@ -29,10 +29,12 @@ class JointPositionDirectController(Controller):
             raise ValueError(
                 "controller_joint_position_direct.py - JointPositionDirectController."
                 "step：当前轨迹帧缺 q（位置跟随需关节位置参考）")
+
         q_ref = np.asarray(target.q, dtype=float).reshape(-1)
         if not np.all(np.isfinite(q_ref)):
             raise ValueError(                               # NaN 兜底：拒绝下发
                 "controller_joint_position_direct.py - JointPositionDirectController."
                 "step：当前轨迹帧 q 含非有限值（NaN/inf），拒绝下发")
+
         arm.send_position_arm(q_ref)
         return True

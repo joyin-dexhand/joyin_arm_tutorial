@@ -214,13 +214,16 @@ class _DMBus:
         lo, hi = motor.slave_id & 0xFF, (motor.slave_id >> 8) & 0xFF
         frame = _u2can_prefix(_QUERY_HOST_ID) + bytes((lo, hi, 0x33, rid, 0, 0, 0, 0)) + b"\x00"
         with self._tx_lock:
-            for _ in range(_TX_RETRIES):
-                self._tx_motor, self._tx_rid = motor, rid
-                self._tx_event.clear()
-                t0 = time.monotonic()
-                self.write(frame)
-                if self._tx_event.wait(_TX_TIMEOUT) and motor.param_t >= t0 and motor.param_rid == rid:
-                    return motor.param_val
+            try:
+                for _ in range(_TX_RETRIES):
+                    self._tx_motor, self._tx_rid = motor, rid
+                    self._tx_event.clear()
+                    t0 = time.monotonic()
+                    self.write(frame)
+                    if self._tx_event.wait(_TX_TIMEOUT) and motor.param_t >= t0 and motor.param_rid == rid:
+                        return motor.param_val
+            finally:
+                self._tx_motor, self._tx_rid = None, -1
         raise TimeoutError(f"参数 RID{rid} 读取无应答（motor 0x{motor.slave_id:02X}）")
 
     def param_write(self, motor: _DMMotor, rid: int, value) -> None:
@@ -233,14 +236,17 @@ class _DMBus:
         lo, hi = motor.slave_id & 0xFF, (motor.slave_id >> 8) & 0xFF
         frame = _u2can_prefix(_QUERY_HOST_ID) + bytes((lo, hi, 0x55, rid)) + raw + b"\x00"
         with self._tx_lock:
-            for _ in range(_TX_RETRIES):
-                self._tx_motor, self._tx_rid = motor, rid
-                self._tx_event.clear()
-                t0 = time.monotonic()
-                self.write(frame)
-                if self._tx_event.wait(_TX_TIMEOUT) and motor.param_t >= t0:
-                    if _param_echo_ok(motor.param_val, value, is_uint):
-                        return
+            try:
+                for _ in range(_TX_RETRIES):
+                    self._tx_motor, self._tx_rid = motor, rid
+                    self._tx_event.clear()
+                    t0 = time.monotonic()
+                    self.write(frame)
+                    if self._tx_event.wait(_TX_TIMEOUT) and motor.param_t >= t0:
+                        if _param_echo_ok(motor.param_val, value, is_uint):
+                            return
+            finally:
+                self._tx_motor, self._tx_rid = None, -1
         raise TimeoutError(f"参数 RID{rid} 写入未确认（motor 0x{motor.slave_id:02X}，"
                            f"目标 {value}，回显 {motor.param_val}）")
 
@@ -305,17 +311,17 @@ class _DMBus:
         self._rx_buf = buf[i:]
 
     def _dispatch(self, can_id: int, data: bytes) -> None:
-        """按 CAN id 路由（can_id=0 时按 data[0] 低 4 位回退），按 data[2] 判别参数应答（0x33/0x55）与状态帧。
+        """按 CAN id 路由；仅将与当前参数事务的电机、从站 ID、命令和 RID 全匹配的帧视为参数应答。
 
-        状态帧 data[2] 恰为 0x33/0x55 会被判为参数应答（厂商协议歧义，判据同 DM_CAN）：瞬时碰撞仅
-        少一次缓存刷新；位置静止期（如 hold）若 q 低字节恒为 0x33/0x55，该电机状态帧被持续吞掉——
-        快照冻结、在途 cmd_verified 必超时，排障时对比 state[0] 与 param_t 是否单边前进即可坐实。
-        参数应答永不误判为状态帧（反向无污染）。
+        状态帧的位置低字节也可能等于 0x33/0x55，不能只凭该字节区分帧型。
         """
         motor = self._fb_map.get(can_id) if can_id else self._fb_map.get(data[0] & 0x0F)
         if motor is None:
             return
-        if data[2] == 0x33 or data[2] == 0x55:
+        slave_id = data[0] | (data[1] << 8)
+        is_param = (motor is self._tx_motor and slave_id == motor.slave_id
+                    and data[2] in (0x33, 0x55) and data[3] == self._tx_rid)
+        if is_param:
             rid = data[3]
             motor.param_rid = rid
             motor.param_val = struct.unpack("<I" if rid in _UINT_RIDS else "<f", data[4:8])[0]

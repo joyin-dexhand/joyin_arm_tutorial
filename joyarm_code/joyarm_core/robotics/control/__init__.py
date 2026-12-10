@@ -13,6 +13,10 @@ from .controller_joint_drag_teach import JointDragTeachController
 from .controller_cart_pose_direct import CartPoseDirectController
 from .controller_cart_pose_pinv import CartPosePinvController
 from .controller_cart_impedance import CartImpedanceController
+from .controller_joint_position_velocity import JointPositionVelocityController
+from .controller_cart_pose_twist_joint import CartPoseTwistJointController
+from .controller_cart_pose_feedback_position import CartPoseFeedbackPositionController
+from .controller_cart_pose_twist_feedback import CartPoseTwistFeedbackController
 
 REGISTRY: dict = {
     "joint_position_direct_controller": JointPositionDirectController,
@@ -20,7 +24,13 @@ REGISTRY: dict = {
     "cart_pose_direct_controller": CartPoseDirectController,
     "cart_pose_pinv_controller": CartPosePinvController,
     "cart_impedance_controller": CartImpedanceController,
+    "joint_position_velocity_controller": JointPositionVelocityController,
+    "cart_pose_twist_joint_controller": CartPoseTwistJointController,
+    "cart_pose_feedback_position_controller": CartPoseFeedbackPositionController,
+    "cart_pose_twist_feedback_controller": CartPoseTwistFeedbackController,
 }
 
 __all__ = ["Controller", "REGISTRY", "JointPositionDirectController", "JointDragTeachController",
-           "CartPoseDirectController", "CartPosePinvController", "CartImpedanceController"]
+           "CartPoseDirectController", "CartPosePinvController", "CartImpedanceController",
+           "JointPositionVelocityController", "CartPoseTwistJointController",
+           "CartPoseFeedbackPositionController", "CartPoseTwistFeedbackController"]

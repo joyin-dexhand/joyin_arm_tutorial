@@ -1,4 +1,4 @@
-"""CartPoseDirectController —— 笛卡尔位姿逐拍逆解控制器。
+"""CartPoseDirectController —— 笛卡尔位姿逐拍逆解控制器。（IK后关节位置）
 
 1. 位姿参考逐拍绝对逆解：以当前实测关节角为种子调 `arm.solve_ikine` 解出关节位置，经
    `send_position_arm` 下发；逆解无解 warn 一次本拍不下发；
@@ -22,6 +22,7 @@ logger = logging.getLogger("joyarm_core.controller_cart_pose_direct")
 class CartPoseDirectController(Controller):
     """逐拍逆解控制律：位姿参考逐拍 IK 解关节位置下发；关节参考直传。"""
 
+    # 控制器最终输出关节位置 q_cmd，具体的位置闭环由电机驱动器完成。
     MODE = ControlMode.POSITION
 
     def __init__(self, tol: float = 1e-4, iters: int = 50):
@@ -63,10 +64,14 @@ class CartPoseDirectController(Controller):
         **实现**：`target.pose` 非 None 时以实测 q 为种子调 `arm.solve_ikine` 解绝对逆解，
         逆解成功经 `send_position_arm` 下发解得的关节位置；否则按关节参考直传。
         """
+        # ① 读取当前实测关节角。它只作为本拍 IK 的初值，用于优先得到靠近当前构型的解；
+
         q_seed = None if joint_state is None else joint_state.q
         if q_seed is not None:
             q_seed = np.asarray(q_seed, dtype=float).reshape(-1)
-        if target.pose is not None:                       # 位姿参考：逐拍绝对逆解
+
+        # ② 笛卡尔目标分支：pose → IK → q_cmd → 驱动器内部位置环。
+        if target.pose is not None:
             if q_seed is None or not bool(np.all(np.isfinite(q_seed))):
                 if not self._state_warned:
                     logger.warning(
@@ -77,9 +82,10 @@ class CartPoseDirectController(Controller):
             self._state_warned = False
             if not (bool(np.all(np.isfinite(target.pose.position)))
                     and bool(np.all(np.isfinite(target.pose.orientation)))):
-                raise ValueError(                         # 参考非有限：拒绝下发
+                raise ValueError(
                     "controller_cart_pose_direct.py - CartPoseDirectController."
                     "step：目标位姿含非有限值（NaN/inf），拒绝下发")
+            # 真正发送给电机的是求解结果 ik.q。
             ik = arm.solve_ikine(target.pose, q0=q_seed, tol=self._tol, iters=self._iters)
             if not ik.success:
                 if not self._ik_warned:
@@ -89,15 +95,18 @@ class CartPoseDirectController(Controller):
                     self._ik_warned = True
                 return False
             self._ik_warned = False
+            # POSITION 模式只下发位置目标，速度和力矩由驱动器内部位置环处理。
             arm.send_position_arm(ik.q)
             return True
-        if target.q is None:                              # 关节参考分支：两种参考皆缺失
+
+        # ③ 关节目标兼容分支：上游已经给出 q 时无需再次进行 IK，直接下发。
+        if target.q is None:
             raise ValueError(
                 "controller_cart_pose_direct.py - CartPoseDirectController."
                 "step：当前轨迹帧缺 pose 与 q（需位姿或关节位置参考）")
         q_ref = np.asarray(target.q, dtype=float).reshape(-1)
         if not np.all(np.isfinite(q_ref)):
-            raise ValueError(                             # NaN 兜底：拒绝下发
+            raise ValueError(
                 "controller_cart_pose_direct.py - CartPoseDirectController."
                 "step：当前轨迹帧 q 含非有限值（NaN/inf），拒绝下发")
         arm.send_position_arm(q_ref)

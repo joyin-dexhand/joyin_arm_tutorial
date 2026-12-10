@@ -600,6 +600,42 @@ _VIZ_PAGE_HTML = """<!DOCTYPE html>
  #mid-overlay { position: absolute; top: 8px; right: 8px; z-index: 5;
                 background: rgba(30, 30, 30, .72); padding: 4px 8px;
                 border-radius: 4px; }
+ #mid-overlay button, #scope-toolbar button, #scope-toolbar select {
+   color: #ddd; background: #303030; border: 1px solid #666; border-radius: 3px;
+   padding: 3px 8px; margin: 0 2px; cursor: pointer;
+ }
+ #scope-review-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+                     height: 24px; color: #aaa; font-size: 11px; }
+ #scope-review { flex: 1 1 auto; min-width: 0; height: 17px; overflow-x: scroll;
+                 overflow-y: hidden; }
+ #scope-review-track { width: 700%; height: 1px; }
+ #scope-review-value { display: inline-block; min-width: 38px; text-align: right;
+                       color: #aaa; font-family: monospace; }
+ #mid-overlay button.active { color: #111; background: #7fd1ff; border-color: #7fd1ff; }
+ #scope { position: absolute; inset: 0; display: none; box-sizing: border-box;
+          padding: 48px 10px 10px; background: #181818; }
+ #scope.show { display: flex; flex-direction: column; }
+ #scope-toolbar { display: flex; align-items: center; gap: 6px; min-height: 30px;
+                  font-size: 12px; }
+ #scope-status { margin-left: auto; color: #aaa; }
+ #scope-vars { flex: 0 0 auto; margin: 5px 0; display: flex; flex-wrap: wrap;
+               gap: 6px; border: 1px solid #444; padding: 6px;
+               font-family: monospace; color: #ddd; }
+ #scope-vars details { position: relative; margin: 0; }
+ #scope-vars summary { min-width: 88px; padding: 3px 8px; color: #ddd;
+                       background: #303030; border: 1px solid #666;
+                       border-radius: 3px; font-size: 11px; cursor: pointer; }
+ .scope-menu { position: absolute; z-index: 12; top: calc(100% + 3px); left: 0;
+               min-width: 130px; padding: 5px; background: #252525;
+               border: 1px solid #666; box-shadow: 0 3px 10px #000; }
+ #scope-vars label { display: block; white-space: nowrap; color: #ddd;
+                     font-size: 11px; line-height: 23px; padding: 0 5px; }
+ #scope-vars label:hover { background: #383838; }
+ #scope-vars input { vertical-align: middle; margin: 0 5px 0 0; }
+ #scope-plots { flex: 1 1 auto; min-height: 0; display: grid;
+                grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 5px; }
+ .scope-canvas { min-height: 0; width: 100%; height: 100%; background: #111;
+                 border: 1px solid #444; box-sizing: border-box; }
  h2 { font-size: 15px; margin: 12px 0 6px; color: #7fd1ff; }
  h3 { font-size: 13px; margin: 8px 0 2px; color: #7fd1ff; } /* 组内子表标题（控制默认值拆分后四表） */
  table { width: 100%; border-collapse: collapse; font-size: 11px;
@@ -642,7 +678,33 @@ _VIZ_PAGE_HTML = """<!DOCTYPE html>
 <div class="col" id="col-mid">
   <iframe id="mc" src="__MESHCAT_SRC__"></iframe>
   <div id="placeholder" hidden>meshcat 未启用（初始化失败）</div>
-  <div id="mid-overlay"><label><input type="checkbox" id="traj"> 轨迹（MOTION 态）</label></div>
+  <div id="scope">
+    <div id="scope-toolbar">
+      <button id="scope-pause">暂停</button><button id="scope-clear">清屏</button>
+      <label>时间窗 <select id="scope-window">
+        <option value="5">5 s</option><option value="10" selected>10 s</option>
+        <option value="30">30 s</option><option value="60">60 s</option>
+      </select></label>
+      <span id="scope-status">等待数据…</span>
+    </div>
+    <div id="scope-vars"></div>
+    <div id="scope-plots">
+      <canvas id="scope-position" class="scope-canvas"></canvas>
+      <canvas id="scope-velocity" class="scope-canvas"></canvas>
+      <canvas id="scope-effort" class="scope-canvas"></canvas>
+    </div>
+    <div id="scope-review-bar">
+      <span>过去 60 s</span>
+      <div id="scope-review" title="最右侧为实时，向左拖动回看历史波形">
+        <div id="scope-review-track"></div>
+      </div>
+      <span id="scope-review-value">实时</span>
+    </div>
+  </div>
+  <div id="mid-overlay">
+    <button id="view-3d" class="active">3D</button><button id="view-scope">示波器</button>
+    <label><input type="checkbox" id="traj"> 轨迹（MOTION 态）</label>
+  </div>
 </div>
 <div class="col" id="col-right">
   <h2>运行状态</h2>
@@ -838,7 +900,7 @@ async function loadStatic() {
   } catch (e) { STATIC = null; }   // 拉取/渲染失败保持未就绪，随轮询重试
   finally { staticLoading = false; }
 }
-// ---- 右栏动态渲染（/state.json 约 5 Hz）----
+// ---- 右栏动态渲染（/state.json 约 10 Hz）----
 function renderBk(s) {   // 运行状态表1：行=族（arm/end），列=连接/使能/控制/状态快照
   const b = s.backend, nEnd = (s.end && s.end.names) ? s.end.names.length : 0;
   const famRow = (fam, conn, ena, mode, m) => `<tr><td class="lbl">${fam}</td><td>${tri(conn)}</td>`
@@ -883,6 +945,221 @@ function renderSolvers(s) {   // 当前求解器表（traj/ctrl 附频率；目�
     + leafRow("traj", withHz("traj", "plan_hz"))
     + leafRow("ctrl", withHz("ctrl", "ctrl_hz"));
 }
+
+// ---- 实时示波器：只消费 /state.json，不读取串口、不触发控制接口 ----
+const SCOPE_COLORS = ["#7fd1ff", "#ffb86c", "#7fe27f", "#ff7f7f", "#c792ea",
+                      "#ffd97f", "#80cbc4", "#f78c6c", "#82aaff", "#c3e88d"];
+let scopePaused = false, scopeMeta = new Map(), scopeHistory = new Map();
+let scopeSelected = new Set(), scopeLastT = null, scopePickerSignature = "";
+let scopeViewEnd = null;  // null 跟随最新数据；数值表示固定的历史窗口结束时刻。
+let scopeReviewSync = false;
+
+function scopeSetReviewOffset(offset) {
+  const review = $("scope-review"), maxScroll = review.scrollWidth - review.clientWidth;
+  scopeReviewSync = true;
+  review.scrollLeft = maxScroll > 0 ? maxScroll * (1.0 - offset / 60.0) : 0;
+  $("scope-review-value").textContent = offset > 0.05 ? `-${offset.toFixed(1)}s` : "实时";
+  requestAnimationFrame(() => { scopeReviewSync = false; });
+}
+
+function scopeSignals(s) {
+  const out = [];
+  const add = (entity, panel, key, label, unit, value, target = false, pairKey = null) => {
+    if (value === null || value === undefined) return;
+    out.push({entity, panel, key, label, unit, value, target, pairKey});
+  };
+  const arm = s.arm || {}, names = arm.names || [];
+  names.forEach((name, i) => {
+    const entity = `joint.${i}`;
+    add(entity, "position", `q.${name}`, `${name} q`, "rad", arm.q && arm.q[i]);
+    add(entity, "velocity", `dq.${name}`, `${name} dq`, "rad/s", arm.dq && arm.dq[i]);
+    add(entity, "effort", `tau.${name}`, `${name} τ`, "N·m", arm.tau && arm.tau[i]);
+    const target = s.target || {};
+    add(entity, "position", `target.q.${name}`, `${name} q target`, "rad",
+        target.q && target.q[i], true, `q.${name}`);
+    add(entity, "velocity", `target.dq.${name}`, `${name} dq target`, "rad/s",
+        target.dq && target.dq[i], true, `dq.${name}`);
+    add(entity, "effort", `target.tau.${name}`, `${name} τ target`, "N·m",
+        target.tau && target.tau[i], true, `tau.${name}`);
+  });
+  const axes = ["x", "y", "z"], qaxes = ["w", "x", "y", "z"];
+  if (s.tcp) {
+    axes.forEach((axis, i) => add(`tcp.position.${axis}`, "position", `tcp.p.${axis}`, `TCP p.${axis}`, "m",
+                                  s.tcp.position && s.tcp.position[i]));
+    qaxes.forEach((axis, i) => add(`tcp.orientation.${axis}`, "position", `tcp.q.${axis}`, `TCP q.${axis}`, "",
+                                   s.tcp.orientation && s.tcp.orientation[i]));
+    if (s.tcp.twist) {
+      axes.forEach((axis, i) => add(`tcp.position.${axis}`, "velocity", `tcp.v.${axis}`, `TCP v.${axis}`, "m/s",
+                                    s.tcp.twist.linear && s.tcp.twist.linear[i]));
+      axes.forEach((axis, i) => add(`tcp.orientation.${axis}`, "velocity", `tcp.w.${axis}`, `TCP ω.${axis}`, "rad/s",
+                                    s.tcp.twist.angular && s.tcp.twist.angular[i]));
+    }
+  }
+  const target = s.target || {};
+  if (target.pose) {
+    axes.forEach((axis, i) => add(`tcp.position.${axis}`, "position", `target.tcp.p.${axis}`, `TCP p.${axis} target`, "m",
+                                  target.pose.position && target.pose.position[i], true, `tcp.p.${axis}`));
+    qaxes.forEach((axis, i) => add(`tcp.orientation.${axis}`, "position", `target.tcp.q.${axis}`, `TCP q.${axis} target`, "",
+                                   target.pose.orientation && target.pose.orientation[i], true, `tcp.q.${axis}`));
+  }
+  if (target.twist) {
+    axes.forEach((axis, i) => add(`tcp.position.${axis}`, "velocity", `target.tcp.v.${axis}`, `TCP v.${axis} target`, "m/s",
+                                  target.twist.linear && target.twist.linear[i], true, `tcp.v.${axis}`));
+    axes.forEach((axis, i) => add(`tcp.orientation.${axis}`, "velocity", `target.tcp.w.${axis}`, `TCP ω.${axis} target`, "rad/s",
+                                  target.twist.angular && target.twist.angular[i], true, `tcp.w.${axis}`));
+  }
+  if (target.wrench) {
+    axes.forEach((axis, i) => add(`tcp.position.${axis}`, "effort", `target.tcp.f.${axis}`, `TCP F.${axis} target`, "N",
+                                  target.wrench.force && target.wrench.force[i], true));
+    axes.forEach((axis, i) => add(`tcp.orientation.${axis}`, "effort", `target.tcp.m.${axis}`, `TCP M.${axis} target`, "N·m",
+                                  target.wrench.torque && target.wrench.torque[i], true));
+  }
+  return out;
+}
+
+function scopeBuildPicker(signals, names) {
+  for (const sig of signals) {
+    if (!scopeMeta.has(sig.key)) {
+      const paired = sig.pairKey ? scopeMeta.get(sig.pairKey) : null;
+      scopeMeta.set(sig.key, {label: sig.label, unit: sig.unit,
+                              color: paired ? paired.color : SCOPE_COLORS[scopeMeta.size % SCOPE_COLORS.length],
+                              target: !!sig.target, pairKey: sig.pairKey,
+                              entity: sig.entity, panel: sig.panel});
+      scopeHistory.set(sig.key, []);
+    }
+  }
+  const groups = [
+    ["关节", names.map((name, i) => [`joint.${i}`, name])],
+    ["TCP 位置", ["x", "y", "z"].map(axis => [`tcp.position.${axis}`, axis])],
+    ["TCP 姿态", ["w", "x", "y", "z"].map(axis => [`tcp.orientation.${axis}`, `q${axis}`])],
+  ];
+  const entities = groups.flatMap(([, items]) => items);
+  const signature = entities.map(e => e.join(":" )).join("|");
+  if (signature === scopePickerSignature) return;
+  scopePickerSignature = signature;
+  if (!scopeSelected.size && entities.length) scopeSelected.add(entities[0][0]);
+  $("scope-vars").innerHTML = groups.map(([group, items]) =>
+    `<details><summary>${group}</summary><div class="scope-menu">`
+    + items.map(([key, label]) => `<label><input type="checkbox" data-scope-entity="${key}"`
+      + `${scopeSelected.has(key) ? " checked" : ""}>${label}</label>`).join("")
+    + `</div></details>`).join("");
+  for (const box of document.querySelectorAll("[data-scope-entity]")) {
+    box.addEventListener("change", () => {
+      box.checked ? scopeSelected.add(box.dataset.scopeEntity) : scopeSelected.delete(box.dataset.scopeEntity);
+      scopeDraw();
+    });
+  }
+  requestAnimationFrame(scopeDraw);  // 首次建立选择器后立即刷新三图的空数据提示。
+}
+
+function scopePush(s) {
+  const signals = scopeSignals(s);
+  scopeBuildPicker(signals, (s.arm && s.arm.names) || []);
+  if (scopePaused || !signals.length) return;
+  const t = Number(s.t);
+  if (!Number.isFinite(t) || t === scopeLastT) return;
+  scopeLastT = t;
+  const keepAfter = t - 125.0;  // 60 s 时间窗仍可完整回看 60 s。
+  for (const sig of signals) {
+    const hist = scopeHistory.get(sig.key);
+    if (sig.value === null || sig.value === undefined) continue;
+    const value = Number(sig.value);
+    if (!hist || !Number.isFinite(value)) continue;
+    hist.push([t, value]);
+    while (hist.length && hist[0][0] < keepAfter) hist.shift();
+  }
+  if (scopeViewEnd !== null) {
+    // 回看期间继续采集；历史视点到达缓存上限后才缓慢向前移动。
+    scopeViewEnd = Math.max(scopeViewEnd, t - 60.0);
+    const offset = Math.max(0.0, t - scopeViewEnd);
+    scopeSetReviewOffset(offset);
+  }
+  scopeDraw();
+}
+
+function scopeDrawPanel(canvasId, panel, title) {
+  const canvas = $(canvasId), rect = canvas.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * ratio); canvas.height = Math.round(rect.height * ratio);
+  const ctx = canvas.getContext("2d"); ctx.scale(ratio, ratio);
+  const W = rect.width, H = rect.height, L = 58, R = 14, T = 34, B = 30;
+  ctx.fillStyle = "#111"; ctx.fillRect(0, 0, W, H);
+  const configuredSpan = Number($("scope-window").value);
+  const t1 = scopeViewEnd === null ? (scopeLastT || 0) : scopeViewEnd;
+  let earliest = t1;
+  const keys = [...scopeMeta.entries()]
+    .filter(([, m]) => m.panel === panel && scopeSelected.has(m.entity)).map(([key]) => key);
+  for (const key of keys) {
+    const hist = scopeHistory.get(key) || [];
+    if (hist.length) earliest = Math.min(earliest, hist[0][0]);
+  }
+  // 历史尚未积满所选时间窗时，用已有数据铺满横轴，避免曲线全部挤在右侧。
+  const span = Math.min(configuredSpan, Math.max(1.0, t1 - earliest)), t0 = t1 - span;
+  let ymin = Infinity, ymax = -Infinity, count = 0;
+  for (const key of keys) {
+    for (const [t, v] of (scopeHistory.get(key) || [])) {
+      if (t >= t0 && t <= t1) { ymin = Math.min(ymin, v); ymax = Math.max(ymax, v); count++; }
+    }
+  }
+  if (!count) {
+    ctx.fillStyle = "#888"; ctx.font = "14px sans-serif";
+    ctx.fillText(scopeSelected.size ? `${title}：暂无数据` : "请勾选关节或 TCP", L, H / 2);
+    return;
+  }
+  if (Math.abs(ymax - ymin) < 1e-9) { ymin -= 1; ymax += 1; }
+  const pad = 0.08 * (ymax - ymin); ymin -= pad; ymax += pad;
+  const xOf = (t) => L + (t - t0) / span * (W - L - R);
+  const yOf = (v) => T + (ymax - v) / (ymax - ymin) * (H - T - B);
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 1; ctx.fillStyle = "#999"; ctx.font = "11px monospace";
+  ctx.fillText(title, L, 14);
+  for (let i = 0; i <= 5; i++) {
+    const x = L + i / 5 * (W - L - R), y = T + i / 5 * (H - T - B);
+    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, H - B); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+    const tickT = t0 + i * span / 5;
+    ctx.fillText(`${(tickT - (scopeLastT || t1)).toFixed(1)}s`, x - 14, H - 9);
+    ctx.fillText((ymax - i * (ymax - ymin) / 5).toPrecision(4), 4, y + 4);
+  }
+  let legendX = L + ctx.measureText(title).width + 18;
+  for (const key of keys) {
+    const m = scopeMeta.get(key);
+    const hist = (scopeHistory.get(key) || []).filter(p => p[0] >= t0 && p[0] <= t1);
+    if (!m || !hist.length) continue;
+    ctx.strokeStyle = m.color; ctx.lineWidth = 1.6;
+    ctx.setLineDash(m.target ? [6, 4] : []); ctx.beginPath();
+    hist.forEach(([t, v], i) => i ? ctx.lineTo(xOf(t), yOf(v)) : ctx.moveTo(xOf(t), yOf(v)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = m.color; ctx.fillText(m.label, legendX, 18);
+    legendX += ctx.measureText(m.label).width + 16;
+    if (legendX > W - 100) { legendX = L; }
+  }
+}
+
+function scopeDraw() {
+  scopeDrawPanel("scope-position", "position", "位置 / 位姿");
+  scopeDrawPanel("scope-velocity", "velocity", "速度");
+  scopeDrawPanel("scope-effort", "effort", "力 / 力矩");
+  const review = scopeViewEnd === null ? "" : " · 历史回看";
+  $("scope-status").textContent = `${scopePaused ? "已暂停" : "采集中"}${review} · ${scopeSelected.size} 个对象`;
+}
+
+function setMidView(scopeOn) {
+  $("scope").classList.toggle("show", scopeOn);
+  $("mc") && ($("mc").style.display = scopeOn ? "none" : "block");
+  if ($("placeholder")) $("placeholder").style.display = scopeOn ? "none" : "";
+  $("view-3d").classList.toggle("active", !scopeOn);
+  $("view-scope").classList.toggle("active", scopeOn);
+  $("traj").parentElement.style.display = scopeOn ? "none" : "inline";
+  if (scopeOn) requestAnimationFrame(() => {
+    const offset = scopeViewEnd === null || scopeLastT === null
+      ? 0.0 : Math.min(60.0, Math.max(0.0, scopeLastT - scopeViewEnd));
+    scopeSetReviewOffset(offset);
+    scopeDraw();
+  });
+}
+
 async function poll() {
   if (STATIC === null) loadStatic();
   try {
@@ -895,6 +1172,7 @@ async function poll() {
     jointTable($("arm"), "arm", s.arm, "（无关节）");
     jointTable($("end"), "end", s.end, "（无电机）");
     renderSolvers(s);
+    scopePush(s);
     $("traj").checked = !!s.traj_enabled;
     fitTables();
   } catch (e) { /* 下轮重试 */ }
@@ -902,14 +1180,37 @@ async function poll() {
 $("traj").addEventListener("change", async () => {
   try { await fetch("/traj?on=" + ($("traj").checked ? 1 : 0)); } catch (e) {}
 });
-setInterval(poll, 200);   // 约 5 Hz 轮询（fetch /state.json；静态未就绪时顺带重试）
+$("view-3d").addEventListener("click", () => setMidView(false));
+$("view-scope").addEventListener("click", () => setMidView(true));
+$("scope-pause").addEventListener("click", () => {
+  scopePaused = !scopePaused; $("scope-pause").textContent = scopePaused ? "继续" : "暂停"; scopeDraw();
+});
+$("scope-clear").addEventListener("click", () => {
+  for (const hist of scopeHistory.values()) hist.length = 0;
+  scopeLastT = null; scopeViewEnd = null; scopeSetReviewOffset(0); scopeDraw();
+});
+$("scope-window").addEventListener("change", scopeDraw);
+$("scope-review").addEventListener("scroll", () => {
+  if (scopeReviewSync) return;
+  const review = $("scope-review"), maxScroll = review.scrollWidth - review.clientWidth;
+  const offset = maxScroll > 0 ? 60.0 * (1.0 - review.scrollLeft / maxScroll) : 0.0;
+  scopeViewEnd = offset > 0 && scopeLastT !== null ? scopeLastT - offset : null;
+  $("scope-review-value").textContent = scopeViewEnd === null ? "实时" : `-${offset.toFixed(1)}s`;
+  scopeDraw();
+});
+window.addEventListener("resize", () => {
+  if (scopeViewEnd === null) scopeSetReviewOffset(0);
+  scopeDraw();
+});
+if (new URLSearchParams(window.location.search).get("view") === "scope") setMidView(true);
+setInterval(poll, 100);   // 约 10 Hz 轮询；数据来自只读快照，不增加总线报文
 poll();
 </script>
 </body>
 </html>
 """
 
-# _state_viz_worker 的数据刷新频率（Hz；面板 JS 以约 5 Hz 轮询，刷新端取 10 Hz 保证领先）
+# _state_viz_worker 的数据刷新频率（Hz；面板 JS 同频轮询，数据均来自被动快照）
 _VIZ_WORKER_HZ: float = 10.0
 # meshcat 刷新 zmq 收包超时（毫秒）：套接字置 RCVTIMEO，server 死亡时 recv 不永久阻塞
 _VIZ_ZMQ_TIMEOUT_MS: int = 1000
@@ -2295,11 +2596,12 @@ class JoyArm:
                 "enabled_arm": self._viz_bool(self._backend.is_enabled_arm),
                 "connected_end": self._viz_bool(self._backend.is_connected_end),
                 "enabled_end": self._viz_bool(self._backend.is_enabled_end),
-                # 控制模式直读组缓存成员（get_mode_* 是 0x33 总线事务，可视化 5 Hz 轮询须零总线）
+                # 控制模式直读组缓存成员（get_mode_* 是 0x33 总线事务，可视化轮询须零总线）
                 "mode_arm": getattr(getattr(self._backend, "_mode_arm", None), "name", None),
                 "mode_end": getattr(getattr(self._backend, "_mode_end", None), "name", None),
             },
             "solvers": self._viz_solvers(),
+            "target": self._viz_target_frame(),
             "traj_enabled": self._viz_traj_enabled,
         }
         # 末端位姿（激活 fkine 对快照 q 现算，只读）；速度 = 激活雅可比 × 快照关节速度；
@@ -2429,6 +2731,33 @@ class JoyArm:
         else:
             out["target"] = None
         return out
+
+    def _viz_target_frame(self) -> Optional[dict]:
+        """当前目标通道最后一帧 → 示波器目标量（只读、JSON 安全）。"""
+        target = self._target_trajframe
+        if isinstance(target, TrajFrame):
+            frame = target
+        elif target and isinstance(target[-1], TrajFrame):
+            frame = target[-1]
+        else:
+            return None
+        pose = None if frame.pose is None else {
+            "position": _json_arr(frame.pose.position),
+            "orientation": _json_arr(frame.pose.orientation),
+        }
+        twist = None if frame.twist is None else {
+            "linear": _json_arr(frame.twist.linear),
+            "angular": _json_arr(frame.twist.angular),
+        }
+        wrench = None if frame.wrench is None else {
+            "force": _json_arr(frame.wrench.force),
+            "torque": _json_arr(frame.wrench.torque),
+        }
+        return {
+            "q": _json_arr(frame.q), "dq": _json_arr(frame.dq),
+            "tau": _json_arr(frame.tau), "pose": pose, "twist": twist,
+            "wrench": wrench,
+        }
 
     def _viz_display_q(self, state_arm, state_end) -> Optional[np.ndarray]:
         """按可视化模型关节序拼装 display q（快照按关节名映射，无效族沿用缓存）。
@@ -3873,8 +4202,8 @@ class JoyArm:
     def start_state_viz(self, traj_points: int = 200) -> None:
         """启动运行状态可视化（单页面监控网页 + 单一只读 daemon 线程）。
 
-        三栏页面：左侧静态参考 - 中间 meshcat 3D 视图 - 右侧动态状态面板；
-        轻量 HTTP 服务托管页面，面板 JS 定时 `fetch /state.json`（约 5 Hz）。
+        三栏页面：左侧静态参考 - 中间 3D/实时示波器 - 右侧动态状态面板；
+        轻量 HTTP 服务托管页面，面板 JS 定时 `fetch /state.json`（约 10 Hz）。
         启动后默认弹出监控窗口（`_VizWindow` 子进程；`JOYARM_VIZ_NOWINDOW=1`可禁用）。
         `_state_viz_worker` 只调只读接口刷新 meshcat 模型姿态与面板数据。
 
@@ -3994,7 +4323,7 @@ class JoyArm:
         self._viz_periodic = _PeriodicThread(self._state_viz_worker, _VIZ_WORKER_HZ, name="joyarm-viz")
         self._viz_periodic.start()
         url = f"http://127.0.0.1:{port}/"
-        logger.info("joyarm.py - start_state_viz：监控页面已启动 %s（面板 JS 约 5 Hz 轮询 "
+        logger.info("joyarm.py - start_state_viz：监控页面已启动 %s（面板 JS 约 10 Hz 轮询 "
                     "/state.json；轨迹点数 %s；不要求连接——未连接可启动，连接后 backend "
                     "快照自动出数）", url, self._viz_traj_points)
         # ---- 原生监控窗口（PySide6 QtWebEngine 子进程加载面板；失败/无显示器降级回 URL）----

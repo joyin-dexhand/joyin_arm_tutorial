@@ -138,6 +138,27 @@ robotics:
       kx: [100.0, 100.0, 100.0, 10.0, 10.0, 10.0] # 末端刚度（前 3 线 N/m、后 3 角 N·m/rad）
       dx: [20.0, 20.0, 20.0, 4.0, 4.0, 4.0] # 末端阻尼（前 3 线 N·s/m、后 3 角 N·m·s/rad）
       kd: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0] # 电机阻尼系数
+    - name: joint_position_velocity_controller
+      ctrl_hz: 100.0
+      kp: [80.0, 120.0, 120.0, 18.0, 15.0, 15.0]
+      kd: [2.5, 4.0, 4.0, 1.5, 1.5, 1.5]
+    - name: cart_pose_twist_joint_controller
+      ctrl_hz: 100.0
+      kp: [80.0, 120.0, 120.0, 18.0, 15.0, 15.0]
+      kd: [3.0, 3.0, 3.0, 1.5, 1.5, 1.5]
+      damping: 1.0e-3
+      ik_tol: 1.0e-4
+      ik_iters: 50
+    - { name: cart_pose_feedback_position_controller, ctrl_hz: 100.0, pose_gain: 1.0, damping: 1.0e-3, q_step_max: 0.05 }
+    - name: cart_pose_twist_feedback_controller
+      ctrl_hz: 100.0
+      joint_kp: [80.0, 120.0, 120.0, 18.0, 15.0, 15.0]
+      joint_kd: [3.0, 3.0, 3.0, 1.5, 1.5, 1.5]
+      pose_gain: 1.8
+      twist_gain: 0.5
+      damping: 1.0e-3
+      q_step_max: 0.05
+      velocity_filter_alpha: 0.2
 
 # ===================================================================
 # 电机硬件层（backend）：arm与end的硬件通讯
