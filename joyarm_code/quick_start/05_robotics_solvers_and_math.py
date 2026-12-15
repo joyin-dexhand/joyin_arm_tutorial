@@ -44,7 +44,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from joyarm_core import ControlMode, JointLimits, joyArm, listArm 
+from joyarm_core import ControlMode, joyArm, listArm
 
 
 # ================= 命令行参数解析：型号必填，缺失即打印用法退出 ======================

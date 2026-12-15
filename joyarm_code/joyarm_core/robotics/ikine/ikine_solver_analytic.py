@@ -10,6 +10,7 @@ import numpy as np
 
 from .ikine_solver import IkineSolver
 from ...utils.types import IKResult, Pose
+from ...utils.transforms import rot_x, rot_z
 
 __all__ = ["AnalyticIkineSolver"]
 
@@ -83,27 +84,6 @@ def _solve_q1(mdh: np.ndarray, p_w: np.ndarray) -> list[float]:
 
     return solutions
 
-def _rot_x(angle: float) -> np.ndarray:
-    """返回绕 X 轴旋转 angle 弧度的 (3,3) 旋转矩阵。"""
-    c, s = np.cos(angle), np.sin(angle)
-
-    return np.array([
-        [1.0, 0.0, 0.0],
-        [0.0, c, -s],
-        [0.0, s, c],
-    ])
-
-
-def _rot_z(angle: float) -> np.ndarray:
-    """返回绕 Z 轴旋转 angle 弧度的 (3,3) 旋转矩阵。"""
-    c, s = np.cos(angle), np.sin(angle)
-
-    return np.array([
-        [c, -s, 0.0],
-        [s, c, 0.0],
-        [0.0, 0.0, 1.0],
-    ])
-
 
 def _reduced_orientation(mdh: np.ndarray, R_06: np.ndarray, q1: float) -> np.ndarray:
     """消除第1关节姿态，得到只含 phi、theta5、theta6 的约化姿态。
@@ -116,7 +96,7 @@ def _reduced_orientation(mdh: np.ndarray, R_06: np.ndarray, q1: float) -> np.nda
     """
     theta1 = q1 + mdh[0, 3]
 
-    B = _rot_z(theta1) @ _rot_x(-np.pi / 2.0)
+    B = rot_z(theta1) @ rot_x(-np.pi / 2.0)
     Q = B.T @ R_06
     return Q
 
@@ -177,10 +157,10 @@ def _solve_phi_q56(
             - np.arctan2(-ca4 * cos_theta5, sin_theta5)
         )
         R_before_6 = (
-            _rot_z(phi)
-            @ _rot_x(alpha4)
-            @ _rot_z(theta5)
-            @ _rot_x(alpha5)
+            rot_z(phi)
+            @ rot_x(alpha4)
+            @ rot_z(theta5)
+            @ rot_x(alpha5)
         )
         R_6 = R_before_6.T @ Q
         theta6 = np.arctan2(R_6[1, 0], R_6[0, 0])
@@ -218,7 +198,6 @@ def _solve_q234(
     a1, a2, a3, a4 = mdh[1, 1], mdh[2, 1], mdh[3, 1], mdh[4, 1]
     alpha4, d5 = mdh[4, 0], mdh[4, 2]
     theta20, theta30, theta40 = mdh[1, 3], mdh[2, 3], mdh[3, 3]
-
 
     # 移除肩部偏置和已知腕部投影，得到标准平面二连杆的目标坐标。
     wrist_x = a4 * np.cos(phi) + np.sin(alpha4) * d5 * np.sin(phi)
@@ -315,22 +294,6 @@ class AnalyticIkineSolver(IkineSolver):
             out[j] = best
         return out
 
-    @staticmethod
-    def _select_nearest(sols: np.ndarray, q0: np.ndarray,
-                        q_min: np.ndarray, q_max: np.ndarray) -> IKResult:
-        """限位剔除 + 选最近解（解析法 :meth:`solve` 的收尾逻辑）。
-
-        `sols` 为 `(K,n)` 候选解：剔除任一关节超出 `[q_min, q_max]` 的行，剩余行中
-        取与 `q0` 各关节角偏差平方和最小的一组；全部越限返回`success=False`、`q` 为 `None`。
-        """
-        sols = np.atleast_2d(np.asarray(sols, dtype=float))
-        q0 = np.asarray(q0, dtype=float).reshape(-1)
-        feas = sols[((sols >= q_min) & (sols <= q_max)).all(axis=1)]
-        if feas.size == 0:
-            return IKResult(success=False, err=float("inf"))
-        k = int(np.argmin(((feas - q0) ** 2).sum(axis=1)))
-        return IKResult(q=feas[k], success=True, err=0.0, n_iter=0)
-
     def solve(
         self,
         arm,
@@ -345,7 +308,6 @@ class AnalyticIkineSolver(IkineSolver):
         """剔除超出软限位的候选解，返回最接近 q0 的单组解。
 
         先调用 solve_all，再最小化各关节角与 q0 的偏差平方和。
-        
         :param arm: 机械臂对象。
         :param target: TCP 目标位姿。
         :param frame: 配置的末端帧名称或索引。
@@ -359,13 +321,14 @@ class AnalyticIkineSolver(IkineSolver):
                                 **kwargs)
         if not result.success:
             return result
+        # 限位剔除 + 选最近解：删去任一关节超出软限位的行，再取与 q0 偏差平方和最小的一组
         limits = arm.joint_limits_soft_arm
-        return self._select_nearest(
-            result.q,
-            np.asarray(q0, dtype=float),
-            limits.q_min,
-            limits.q_max,
-        )
+        q0 = np.asarray(q0, dtype=float).reshape(-1)
+        feasible = result.q[((result.q >= limits.q_min) & (result.q <= limits.q_max)).all(axis=1)]
+        if feasible.size == 0:
+            return IKResult(success=False, err=float("inf"))
+        k = int(np.argmin(((feasible - q0) ** 2).sum(axis=1)))
+        return IKResult(q=feasible[k], success=True, err=0.0, n_iter=0)
 
     def solve_all(
         self,

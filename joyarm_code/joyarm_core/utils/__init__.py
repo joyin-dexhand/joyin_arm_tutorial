@@ -4,7 +4,7 @@
 
 - :mod:`joyarm_core.utils.transforms` ：  纯 numpy 数学；
 - :mod:`joyarm_core.utils.types`      ：  `@dataclass` 数据类型与枚举，全库统一引用、杜绝重复定义。
-- :mod:`joyarm_core.utils.limits`     ：  关节限位守卫 + 限位构建解析 + 限位内均匀采样。
+- :mod:`joyarm_core.utils.limits`     ：  限位构建解析 + 限位内均匀采样。
 
 """
 
@@ -56,7 +56,7 @@ from .transforms import (
     adT,
     slerp,
 )
-from .limits import clamp_to_limits, limits_from_joint_cfgs, rand_within_limits, soft_limits_from_cfg, tcp_limits_from_cfg
+from .limits import limits_from_joint_cfgs, rand_within_limits, soft_limits_from_cfg, tcp_limits_from_cfg
 
 __all__ = [
     # types
@@ -101,7 +101,6 @@ __all__ = [
     "adT",
     "slerp",
     # limits
-    "clamp_to_limits",
     "limits_from_joint_cfgs",
     "rand_within_limits",
     "soft_limits_from_cfg",

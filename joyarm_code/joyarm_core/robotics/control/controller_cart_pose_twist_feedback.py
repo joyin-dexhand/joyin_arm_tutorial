@@ -4,8 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from . import Controller
-from ._cartesian_common import (joint_vector, limit_vector, pose_error, positive_parameter,
-                                positive_scalar, positive_vector, twist_vector)
+from ._cartesian_common import (joint_vector, pose_error, positive_parameter, positive_scalar,
+                                positive_vector, twist_vector, validate_pose)
 from ...utils.types import ControlMode, JointState, TrajFrame
 
 __all__ = ["CartPoseTwistFeedbackController"]
@@ -54,15 +54,12 @@ class CartPoseTwistFeedbackController(Controller):
             q_ref = joint_vector("target.q", target.q, n)
             dq_ref = joint_vector("target.dq", target.dq, n, default_zero=True)
         else:
+            validate_pose(target.pose)
             q = joint_vector("joint_state.q", None if joint_state is None else joint_state.q, n)
             dq = joint_vector("joint_state.dq", None if joint_state is None else joint_state.dq,
                               n, default_zero=True)
-            jacobian = np.asarray(arm.get_jac(q), dtype=float)
-            if jacobian.shape != (6, n) or not bool(np.all(np.isfinite(jacobian))):
-                raise ValueError(f"arm.get_jac(q) 须返回有限的 (6,{n}) 矩阵")
-            jacobian_inv = np.asarray(arm.get_jac_pinv_damped(q, damping=self._damping), dtype=float)
-            if jacobian_inv.shape != (n, 6) or not bool(np.all(np.isfinite(jacobian_inv))):
-                raise ValueError(f"arm.get_jac_pinv_damped(q) 须返回有限的 ({n},6) 矩阵")
+            jacobian = arm.get_jac(q)
+            jacobian_inv = arm.get_jac_pinv_damped(q, damping=self._damping)
             pose_delta = jacobian_inv @ (self._pose_gain * pose_error(target.pose, arm.solve_fkine(q)))
             q_ref = q + np.clip(pose_delta, -self._step_max, self._step_max)
             twist_ref = twist_vector(target.twist)
@@ -75,10 +72,7 @@ class CartPoseTwistFeedbackController(Controller):
                 self._dq_filtered += alpha * (dq - self._dq_filtered)
             twist_actual = jacobian @ self._dq_filtered
             dq_ref = jacobian_inv @ (twist_ref + self._twist_gain * (twist_ref - twist_actual))
-            q_ref = joint_vector("q_ref", q_ref, n)
-            dq_ref = joint_vector("dq_ref", dq_ref, n)
-            dq_limit = limit_vector("joint_limits_hard_arm.dq_max",
-                                    arm.joint_limits_hard_arm.dq_max, n)
+            dq_limit = arm.joint_limits_hard_arm.dq_max
             dq_ref = np.clip(dq_ref, -dq_limit, dq_limit)
         tau = joint_vector("target.tau", target.tau, n, default_zero=True)
         arm.send_mit_arm(q=q_ref, dq=dq_ref, kp=self._joint_kp, kd=self._joint_kd, tau=tau)

@@ -12,6 +12,7 @@ from typing import Optional, Union
 import numpy as np
 
 from . import Controller
+from ._cartesian_common import positive_vector
 from ...utils.types import ControlMode, JointState, TrajFrame
 
 __all__ = ["JointDragTeachController"]
@@ -41,25 +42,6 @@ def _check(name: str, val, hi: Optional[float] = None) -> None:
         raise ValueError(
             "controller_joint_drag_teach.py - JointDragTeachController.__init__："
             f"{name}={val} 非法（{expect}，标量或 n_arm 元列表）")
-
-
-def _broadcast(name: str, val: _Num, n: int) -> np.ndarray:
-    """首拍参数广播：标量 → (n,) 常值数组；一维序列 → 长度须等于 n。
-
-    :param name: 参数名（异常消息用）。
-    :param val: 已通过 `_check` 数值校验的参数（标量或一维序列）。
-    :param n: 关节数 n_arm（首拍取 `arm.n_arm`）。
-    :return: (n,) float 数组（新分配，与入参不共享内存）。
-    :raises ValueError: 序列长度 ≠ n。
-    """
-    if np.ndim(val) == 0:
-        return np.full(n, float(val))
-    arr = np.asarray(val, dtype=float).reshape(-1)
-    if arr.shape[0] != n:
-        raise ValueError(
-            "controller_joint_drag_teach.py - JointDragTeachController.step："
-            f"{name} 长度 {arr.shape[0]} ≠ n_arm {n}（须标量或 n_arm 元列表）")
-    return arr.copy()
 
 
 class JointDragTeachController(Controller):
@@ -95,10 +77,6 @@ class JointDragTeachController(Controller):
         :param target: 目标轨迹帧（本控制律忽略——拖动示教不跟踪轨迹参考）。
         :param joint_state: 当前关节状态（取 q；缺失或含非有限值则本拍不下发）。
         :return: 是否已成功计算并下发本拍指令。
-
-        **实现**：首拍将四参数广播为 (n_arm,) 并锚定平衡点 = 当前 q 拷贝；逐拍逐关节独立——
-            |q − q_eq| > threshold 的关节平衡点按 step_rate 比例缓释跟随（其余关节不动），
-            重力补偿 tau 经公开门面 `arm.get_gravity(q)` 求解，随后 `send_mit_arm` 整组下发。
         """
         q = None if joint_state is None else joint_state.q
         if q is not None:
@@ -113,10 +91,10 @@ class JointDragTeachController(Controller):
         self._state_warned = False      # 有效状态到达，复位告警去重
         if self._q_eq is None:          # 首拍：四参数广播 + 平衡点锚定（构造时未知维数）
             n = arm.n_arm
-            self._kd = _broadcast("kd", self._kd, n)
-            self._kp = _broadcast("kp", self._kp, n)
-            self._threshold = _broadcast("threshold", self._threshold, n)
-            self._step_rate = _broadcast("step_rate", self._step_rate, n)
+            self._kd = positive_vector("kd", self._kd, n)
+            self._kp = positive_vector("kp", self._kp, n)
+            self._threshold = positive_vector("threshold", self._threshold, n)
+            self._step_rate = positive_vector("step_rate", self._step_rate, n)
             self._q_eq = q.copy()
         diff = q - self._q_eq
         mask = np.abs(diff) > self._threshold    # 越阈关节：平衡点缓释跟随（其余关节不动）

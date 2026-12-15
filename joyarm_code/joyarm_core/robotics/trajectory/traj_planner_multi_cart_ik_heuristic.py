@@ -194,7 +194,7 @@ class MultiCartIkHeuristicTrajPlanner(TrajPlanner):
                 return TrajFrame(time=float(t), q=q.copy(), dq=dq.copy(), ddq=ddq.copy(),
                                  tau=None if tau is None else np.asarray(tau).copy())
             raise RuntimeError("traj_planner_multi_cart_ik_heuristic.py - MultiCartIkHeuristicTrajPlanner.sample：尚未规划（先经 plan 规划）")
-        t0, times, coeffs = self._seg                    # 先读入局部变量再定位求值（t0 ≡ times[0]）
+        _, times, coeffs = self._seg                     # 先读入局部变量再定位求值
         t = float(t)
         # np.searchsorted(times, t)（side="left"）定位段：早于起点钳到首段 0、超出全程钳到末段 Tk
         k = min(max(int(np.searchsorted(times, t, side="left")), 1), len(times) - 1) - 1

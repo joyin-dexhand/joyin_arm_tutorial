@@ -18,16 +18,13 @@ listArm：列出当前可用的机械臂型号（「有效型号校验规则」=
 ③ robot_model——四路径按序存在：`robot_model/<型号>/`、`meshes/`、`urdf/`、`urdf/<型号>.urdf`；
 ④ 构造——调用 `JoyArm(<型号>)` 做类内初始化自检（异常上抛、保留原因链）。
 
-对象的创建流程：
-① 传入型号名 → ② 加载对应 config 文件 → ③ 按 config 配置初始化并创建 JoyArm 对象。
-
 命名约定：类名驼峰，文件名小写 snake_case。
 
 **新型号接入步骤**：
 
     1. 完善配置文件：拷贝 `.agents/skills/joyarm-config-creator/assets/template.yaml` 为 `<型号>.yaml` 并完成型号的配置填写；
     2. 放置模型资产：按照本库约定，将导出或修复后的机械臂URDF和Mesh资产放入到`robot_model/<型号>/` ；
-    3. 连接硬件后端：拷贝 `.agents/skills/joyarm-backend-creator/assets/backend_template.py` 为 `backend/backend_<型号>.py`，并实现子类(详见`.agents/skills/joyarm-backend-creator/assets/backend_template.py`)。
+    3. 连接硬件后端：拷贝 `.agents/skills/joyarm-backend-creator/assets/backend_template.py` 为 `backend/backend_<型号>.py`，并实现子类。
 """
 from __future__ import annotations
 
@@ -66,11 +63,7 @@ def _top_keys_missing(cfg: dict) -> list:
 def _available_models() -> list:
     """listArm 的共享实现（与工厂失败消息共用）：扫描 `config/*.yaml` 逐型号过滤。
 
-    可行型号须**同时**满足：
-
-    1. `config/<name>.yaml` 存在、非空 dict、含 `joyarm` / `robotics` / `backend` 三顶层键；
-    2. `backend.name` ∈ `backend/__init__.py` 的 `REGISTRY` 键；
-    3. 四路径齐全（`_model_paths_missing` 为空）。
+    可行型号须**同时**满足文件头「工厂四步固定顺序校验」的①~③（config / backend / robot_model 三步）。
     """
     out = []
     try:
@@ -164,10 +157,6 @@ class JoyArmFactory:
         return arm
 
     __call__ = create
-
-    def listArm(self) -> list:
-        """列出可用型号名（实例方法透传模块级 :func:`listArm`）。"""
-        return listArm()
 
 
 joyArm = JoyArmFactory()

@@ -5,7 +5,7 @@ description: "AI agent 经 ROS2 操控 JoyArm 机械臂时使用：以 arm_opera
 
 # joyarm-ros2-operator：agent 操控接口
 
-把「读状态 → 发目标 → 收结果」封装成 AI agent 可直接调用的 CLI：每条命令一行 JSON（`{"ok": bool, "data"|"error": …}`，退出码 0/1），agent 用 Bash 调用并解析即可操控机械臂，无需了解 ROS2 细节。操控链路 = 本 CLI（rclpy 客户端）→ 运行中的 [joyarm_node](../joyarm-ros2pkg-creator/assets/node_pkg/joyarm_node_template/arm_node.py)（或同接口节点）→ joyarm_core → 硬件；包的创建见 [joyarm-ros2pkg-creator](../joyarm-ros2pkg-creator/)。
+把「读状态 → 发目标 → 收结果」封装成 AI agent 可直接调用的 CLI：每条命令一行 JSON（`{"ok": bool, "data"|"error": …}`，退出码 0/1），agent 用 Bash 调用并解析即可操控机械臂，无需了解 ROS2 细节。操控链路 = 本 CLI（rclpy 客户端）→ 运行中的 joyarm_node（见 joyarm-ros2pkg-creator；或同接口节点）→ joyarm_core → 硬件；包的创建见 [joyarm-ros2pkg-creator](../joyarm-ros2pkg-creator/)。
 
 ## 1. 前置
 
@@ -72,7 +72,7 @@ python3 .agents/skills/joyarm-ros2-operator/scripts/arm_operator.py event stop  
 | 症状（error 文案） | 原因 | 处置 |
 |:---:|:---:|:---:|
 | `joint_states Ns 内无消息` | 节点未运行 / 命名空间不对 | 起 launch；核对 `--namespace`；`ros2 node list` 确认 `/arm_node` |
-| `~/xxx 服务不可用或超时` | 节点未运行或旧版节点无该服务 | 升级节点（见 joyarm-ros2pkg-creator 模板） |
+| `~/xxx 服务不可用或超时` | 节点未运行或旧版节点无该服务 | 未运行则起 launch；旧版节点按 [joyarm-ros2pkg-creator](../joyarm-ros2pkg-creator/) 升级/重建 |
 | `超软限位 … 已拒绝` | 目标越限 | 按提示区间改目标；勿绕过 |
 | `离线模式（offline=true）不执行…` | 节点离线拒动 | 只读联调照常；动真机以 `offline:=false` 重启节点 |
 | `Ns 内未到位` | FSM 未运行 / 目标不可达 / 时限过短 | `status` 查 state；`--arrive-timeout` 加长；必要时 `event stop` |

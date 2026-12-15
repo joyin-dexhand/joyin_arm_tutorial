@@ -178,7 +178,12 @@ class PoseDemoWindow(QMainWindow):
         self.p_spins = []
         for name in ("x", "y", "z"):
             row.addWidget(QLabel(name))
-            sp = self._make_spin(TRANS_MIN, TRANS_MAX, 2)
+            sp = QDoubleSpinBox()                 # 构造数值输入框（范围与小数位见下两行）
+            sp.setRange(TRANS_MIN, TRANS_MAX)
+            sp.setDecimals(2)
+            sp.setSingleStep(0.1)
+            sp.setValue(0.0)
+            sp.setKeyboardTracking(False)
             self.p_spins.append(sp)
             row.addWidget(sp)
         one = QLabel("1（固定）")
@@ -228,16 +233,6 @@ class PoseDemoWindow(QMainWindow):
         v.addWidget(hint)
         return box
 
-    def _make_spin(self, lo, hi, decimals):
-        """构造一个数值输入框（指定范围与小数位）。"""
-        sp = QDoubleSpinBox()
-        sp.setRange(lo, hi)
-        sp.setDecimals(decimals)
-        sp.setSingleStep(0.1)
-        sp.setValue(0.0)
-        sp.setKeyboardTracking(False)
-        return sp
-
     # ------------------------------------------------------------------ 表格读写
     def _update_table(self, T: np.ndarray):
         """把 T 前 3 行写入矩阵表格（调用方须以 QSignalBlocker(self.table) 阻断 itemChanged）。"""
@@ -261,8 +256,7 @@ class PoseDemoWindow(QMainWindow):
             self._update_table(T)
 
     def _reset_defaults(self):
-        """全局"重设默认值"：T -> 单位阵（表格回写）、P -> (0, 1, 0, 1)。仅重置输入；
-        3D 与结果区等"开始计算"再刷新。"""
+        """重设默认值：T -> 单位阵（表格回写）、P -> (0, 1, 0, 1)；仅重置输入，3D 与结果区待"开始计算"再刷新。"""
         with QSignalBlocker(self.table):
             self._update_table(np.eye(4))
         for sp, v in zip(self.p_spins, (0.0, 1.0, 0.0)):

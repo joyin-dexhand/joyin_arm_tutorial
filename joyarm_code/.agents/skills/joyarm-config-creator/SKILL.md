@@ -42,7 +42,7 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 
 每个域的**规格**有两种等价写法：注册名字符串，或 `{name: 注册名, **构造参数}` 字典（见 [assets/template.yaml](assets/template.yaml) 的 robotics 段）。注册名规则：**类名小写 + 下划线**（如 `PinFkineSolver` → `pin_fkine_solver`）。
 
-| cfg 段键 | 域缩写 | REGISTRY 注册名（当前全部） | 常用构造参数 |
+| cfg 段键 | 域缩写 | 常用注册名 | 常用构造参数 |
 |:---:|:---:|:---:|:---:|
 | `fkine` | fkine | `pin_fkine_solver`、`mdh_fkine_solver` | mdh 实现须另配 joyarm 段 `arm_mdh`/`T_linkn_endtcp` |
 | `ikine` | ikine | `pin_ikine_solver`、`analytic_ikine_solver` | 数值法：`damping`、`step_max`、`restarts` |
@@ -50,6 +50,8 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 | `dynamics` | dyn | `pin_dynamics_solver` | —— |
 | `trajectory` | traj | `single_joint_direct_traj_planner`、`single_joint_cubic_traj_planner` | `plan_hz`（**必配**） |
 | `control` | ctrl | `joint_position_direct_controller`、`joint_drag_teach_controller` | `ctrl_hz`（**必配**）；drag_teach 另可选 `kd`/`kp`/`threshold`/`step_rate`（标量广播或 n_arm 列表，默认 1.0/10.0/0.05/0.1） |
+
+全部注册名以各域 `joyarm_core/robotics/<域>/__init__.py` 的 REGISTRY 为准（注册名无效时构造报错会附可用名单），现有实现总览见 [joyarm-robotics-creator](../joyarm-robotics-creator/) §1。
 
 要点：
 
@@ -135,7 +137,7 @@ JoyArm 是**配置驱动**的整机对象：`joyArm("<型号>")` 构造时按 `j
 
 ## 5 测试方法
 
-> 📌 **SUCCESS 的完整含义**：H1~H15 全过 + `joyArm` 离线构造成功，其中 H13 依赖 backend 注册、H14/H15 依赖 URDF 就位——严格按 config → model → backend 顺序先做本篇时，这几行 FAIL 属预期（见 §2 前置依赖），补齐其余件后复跑直至 SUCCESS。
+> 📌 **SUCCESS 的完整含义**：H1~H15 全过 + `joyArm` 离线构造成功（H13/H14/H15 的前置依赖见 §2）。
 
 1. **完整性检查脚本**（离线）：
 

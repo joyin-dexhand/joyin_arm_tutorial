@@ -6,7 +6,7 @@ frame：仅支持末端 frame（cfg `joyarm.frame_end`），其余 frame 抛 `Va
 
 用法：
     arm.set_fkine_solver("mdh_fkine_solver")   # 设置要使用的正运动学求解器
-    arm.solve_fkine(q, frame)                  # 通过 arm 调用, q 默认取 arm.joint_state_arm.q, frame 默认取且只仅能取 frame_end
+    arm.solve_fkine(q, frame)                  # 通过 arm 调用, q 默认取 arm.joint_state_arm.q, frame 默认取且只能取 frame_end
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ class MdhFkineSolver(FkineSolver):
 
         :param arm: 机械臂对象。
         :param q: `(n,)` 关节角，弧度。
-        :param frame: 末端 frame 名或序号（须为 cfg.joyarm.frame_end`）。
+        :param frame: 末端 frame 名或序号（须为 cfg `joyarm.frame_end`）。
         :return: `Pose`（xyz+四元数），末端 frame 在基坐标系下的位姿。
         :raises ValueError: frame 不是末端 frame，或 cfg 缺 MDH 数据。
         """

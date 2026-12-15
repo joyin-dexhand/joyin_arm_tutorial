@@ -89,16 +89,12 @@ python chapt/chapt3/chapt3_continuous_pose_ik_demo.py rebot_arm_b601_dm
 # 第四章：自包含 GUI 演示雅可比、奇异性与静力学；真机脚本估计末端负载
 python chapt/chapt4/chapt4_jacobian_singularity_statics_demo.py
 python chapt/chapt4/chapt4_payload_mass_estimation_hardware_demo.py rebot_arm_b601_dm
-# 第六章：单关节 PID、三种关节控制方式、笛卡尔 resolved-rate 与真机阻尼拖动
+# 第六章：单关节 PID、三种关节控制方式与真机阻尼拖动
 python chapt/chapt6/chapt6_joint_pid_response_demo.py
 python chapt/chapt6/chapt6_joint_control_modes_hardware_demo.py rebot_arm_b601_dm
-python chapt/chapt6/chapt6_cartesian_resolved_rate_demo.py
 python chapt/chapt6/chapt6_drag_teach_hardware_demo.py rebot_arm_b601_dm
-# 第三至第六章综合实验：逆解 → 雅可比 → 轨迹规划 → 离线控制
-python chapt/common/motion_exercise.py
-# 使用 MeshCat 播放离线控制轨迹；选用读者实现时自动显示对应章节反馈
-# 第三章显示回代 TCP，第五章显示规划路径，第六章对比参考/实际路径；第四、六章同步输出实时指标
-python chapt/common/motion_exercise.py --meshcat
+# 基础篇综合实践：抓取放置（先移开物块空跑，再正式运行）
+python chapt/basics_pick_and_place/basics_pick_and_place.py rebot_arm_b601_dm
 ```
 
 ## 6. 验证第六章新增控制器

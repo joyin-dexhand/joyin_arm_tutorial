@@ -130,13 +130,6 @@ def fmt_vec(vec, nd: int = 3) -> str:
     return "[" + ", ".join(f"{float(v):+.{nd}f}" for v in np.asarray(vec).reshape(-1)) + "]"
 
 
-def fmt_ms(seconds) -> str:
-    """秒 → 毫秒文本，固定三位小数（精确到微秒位），如「0.027 ms」「1.395 ms」；None 显「—」。"""
-    if seconds is None:
-        return "—"
-    return f"{seconds * 1e3:.3f} ms"
-
-
 def brief(msg, width: int = 96) -> str:
     """异常/消息单行摘要：折叠换行与多余空白，超宽截断加省略号。"""
     text = " ".join(str(msg).split())                    # 多行消息压成单行
@@ -223,15 +216,14 @@ def state_gap(fr, q, dq, pos) -> float:
     return float("inf")
 
 
-def ori_dev(a, b) -> float:
-    """两姿态四元数 (w,x,y,z) 的逐分量最大差。q 与 −q 是同一旋转，两种符号配对取较小者。"""
-    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
-    return float(np.min([np.max(np.abs(a - b)), np.max(np.abs(a + b))]))  # np.min/np.max：NaN 不被吞掉
-
-
 def pose_dev(a, b) -> float:
-    """两末端位姿的最大偏差：位置逐分量最大差与姿态差（:func:`ori_dev`）取大。"""
-    return max_nan([max_err(a.position, b.position), ori_dev(a.orientation, b.orientation)])
+    """两末端位姿的最大偏差：位置逐分量最大差与姿态差取大。
+
+    姿态差 = 两姿态四元数 (w,x,y,z) 的逐分量最大差；q 与 −q 是同一旋转，两种符号配对取较小者。
+    """
+    qa, qb = np.asarray(a.orientation, dtype=float), np.asarray(b.orientation, dtype=float)
+    ori = float(np.min([np.max(np.abs(qa - qb)), np.max(np.abs(qa + qb))]))   # np.min/np.max：NaN 不被吞掉
+    return max_nan([max_err(a.position, b.position), ori])
 
 
 # ============================================================
@@ -720,7 +712,7 @@ def generic_checks(name: str, inst, stub: StubArm, q_goal, dq1, T: float, counte
         for k, (form_k, _is_pose, _end, build_k, _spec) in enumerate(battery):
             if k == k_hit:
                 continue
-            ret_k, how_k, _frs, fault_k, keep_k, pre_k = plan_probe(inst, stub, build_k(time.time()), n)
+            _ret_k, how_k, _frs, fault_k, keep_k, pre_k = plan_probe(inst, stub, build_k(time.time()), n)
             unctl_k = how_k.startswith(_UNCONTROLLED)
             good_k = not unctl_k and not fault_k and not pre_k and keep_k <= HOLD_TOL
             keep_max = max_nan([keep_max, keep_k])
@@ -832,23 +824,18 @@ def check_contract(model: str, stub: StubArm, q_goal, dq1, T: float, counter: _W
     return {"members": members, "matrix": matrix, "checks": checks}
 
 
-def group_checks(checks: list) -> list:
-    """断言记录按规划器分组 → [(注册名, [记录, ...])]（记录名形如「注册名：判据」）。"""
-    groups, order = {}, []
+def print_checks(checks: list, indent: str = "   ") -> None:
+    """按规划器分组打印断言（记录名形如「注册名：判据」）：每个规划器一行标题，组内各条带真实序号 ①~⑩。"""
+    groups, order = {}, []                               # 分组：注册名 → [记录, ...]；order 记各注册名首次出现的顺序
     for rec in checks:
         name = rec["name"].partition("：")[0]
         if name not in groups:
             groups[name] = []
             order.append(name)
         groups[name].append(rec)
-    return [(name, groups[name]) for name in order]
-
-
-def print_checks(checks: list, indent: str = "   ") -> None:
-    """按规划器分组打印断言：每个规划器一行标题，组内各条带真实序号 ①~⑩。"""
-    for name, recs in group_checks(checks):
+    for name in order:
         print(f"{indent}{name}")
-        for k, rec in enumerate(recs):
+        for k, rec in enumerate(groups[name]):
             _print_wrapped(f"{indent}   [{mark_of(rec['ok'])}] {ITEM_MARKS[k] if k < len(ITEM_MARKS) else ''} ",
                            rec["name"].partition("：")[2])
             if rec["detail"]:
@@ -930,10 +917,10 @@ def run_all_checks(model: str, kin, home, q_goal, T: float, counter: _WarnCounte
 
 
 def fmt_mm(seconds: tuple) -> str:
-    """(最大, 平均) 秒 → 「平均 0.027 / 最大 0.031 ms」；None 显「—」。"""
+    """(最大, 平均) 秒 → 「平均 0.027 ms / 最大 0.031 ms」（毫秒固定三位小数，精确到微秒位）；None 显「—」。"""
     if seconds is None:
         return "—"
-    return f"平均 {fmt_ms(seconds[1])} / 最大 {fmt_ms(seconds[0])}"
+    return f"平均 {seconds[1] * 1e3:.3f} ms / 最大 {seconds[0] * 1e3:.3f} ms"
 
 
 def member_rows(res: dict) -> list:
@@ -964,14 +951,11 @@ def _disp_w(text: str) -> int:
     return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)  # 逐字符累计
 
 
-def _pad(text: str, width: int) -> str:
-    """按终端显示宽度左对齐补空格（中文/全角符号计 2 列），使控制台表格列对齐。"""
-    return text + " " * max(width - _disp_w(text), 0)    # 宽度不足则补空格
-
-
 def _print_row(cells, widths) -> None:
-    """按列宽打印一行控制台表格（首列缩进 3 格，与分节内容同缩进）。"""
-    print(("   " + "".join(_pad(str(c), w) for c, w in zip(cells, widths))).rstrip())  # 去行尾补白
+    """按列宽打印一行控制台表格（首列缩进 3 格，与分节内容同缩进）；列内按终端显示宽度左对齐补空格
+    （中文/全角符号计 2 列），使各列对齐。"""
+    texts = [str(c) + " " * max(w - _disp_w(str(c)), 0) for c, w in zip(cells, widths)]   # 宽度不足则补空格
+    print(("   " + "".join(texts)).rstrip())              # 去行尾补白
 
 
 def _section(title: str) -> None:
@@ -979,11 +963,6 @@ def _section(title: str) -> None:
     print("\n" + "=" * 78)
     print(title)
     print("=" * 78)
-
-
-def _verdict(ok: bool) -> str:
-    """布尔结论 → 「通过 / 未通过」。"""
-    return "通过" if ok else "未通过"
 
 
 def _split_lines(text: str, width: int) -> list:
@@ -1114,7 +1093,7 @@ def run_headless(arm, model: str) -> int:
     all_pass = ok_n == total and total > 0
     print(dash)                                          # 汇总行（与 GUI 矩阵下的断言统计同口径）
     print(f"   汇总：断言统计 {ok_n}/{total} 项通过 → "
-          + ("无可测成员，记未通过" if total == 0 else _verdict(all_pass))
+          + ("无可测成员，记未通过" if total == 0 else "通过" if all_pass else "未通过")
           + (f"；观察行 {n_obs} 项（不计分母）" if n_obs else ""))
     print(dash)
     print("   3.2 契约项判据（未通过项的完整原因见 ② 断言明细与下方未通过清单）")
@@ -1194,21 +1173,6 @@ if not HEADLESS:
         table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         table.setFixedHeight(table.horizontalHeader().sizeHint().height()
                              + table.rowCount() * ROW_H + table.frameWidth() * 2 + 2)
-
-    def fit_table_width(table: QTableWidget) -> None:
-        """各列按填好的内容重算宽度，表的最小宽度设成全部列宽之和（列不被挤窄，放不下由滚动区横滚）。"""
-        table.resizeColumnsToContents()
-        table.setMinimumWidth(table.horizontalHeader().length() + 2 * table.frameWidth())
-
-    def table_scroll(table: QTableWidget) -> QScrollArea:
-        """给列多而宽的表包一层只横向滚动的滚动区（表自带横滚条会占行高，且显示前改列宽后滚动范围不更新）。"""
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setWidget(table)
-        scroll.setFixedHeight(table.height() + table.horizontalScrollBar().sizeHint().height())
-        return scroll
 
     def centered_item(text: str) -> QTableWidgetItem:
         """新建居中对齐的单元格（默认可编辑；只读列由调用方去掉编辑标志）。"""
@@ -1385,7 +1349,7 @@ if not HEADLESS:
         def shutdown(self) -> None:
             """收尾：预约删除网页视图并终止 meshcat-server（幂等）。"""
             if self.view is not None:
-                self.view.deleteLater()                  # 由 dispose_window 冲刷执行
+                self.view.deleteLater()                  # 由 main 收尾冲刷执行
                 self.view = None
             if self._server_proc is not None:
                 try:
@@ -1438,11 +1402,6 @@ if not HEADLESS:
             self._cursors = []                           # 游标对象：六条 2D 竖线 + 末位三维移动点
             self.set_idle()
 
-        @property
-        def _axes_curves(self) -> tuple:
-            """六个曲线轴：关节空间 q / dq / ddq，笛卡尔空间 p / v / ω。"""
-            return tuple(getattr(self, attr) for attr, *_ in self.CURVES)
-
         def set_idle(self) -> None:
             """回到空闲态：清游标引用、隐藏画布、显示提示标签。"""
             self._tau = None
@@ -1480,7 +1439,7 @@ if not HEADLESS:
                 ax.grid(alpha=0.3)
                 ax.legend(fontsize=7, ncol=arr.shape[1], loc="lower left", bbox_to_anchor=(0.0, 1.0),
                           borderaxespad=0.15, columnspacing=0.8, handlelength=1.2, frameon=False)  # 图例放图题上方一行
-            curves = self._axes_curves
+            curves = tuple(getattr(self, attr) for attr, *_ in self.CURVES)   # 六个曲线轴：关节空间 q / dq / ddq，笛卡尔空间 p / v / ω
             for t in tau_marks:                          # 各目标帧到达时刻：竖虚线
                 for ax in curves:
                     ax.axvline(float(t), color="#ff7f0e", ls="--", lw=0.9)
@@ -1750,7 +1709,15 @@ if not HEADLESS:
             v.addWidget(self._wrap("成员表（REGISTRY 全量：适用形态与计算耗时）", self.member_table))
             self.matrix_table = make_table(MATRIX_HEADERS, len(ct["matrix"]), fit_all=True)
             title = f"契约矩阵（成员 × {len(CONTRACT_ITEMS)} 项）"
-            v.addWidget(self._wrap(title, table_scroll(self.matrix_table)))
+            # 给列多而宽的契约矩阵包一层只横向滚动的滚动区（表自带横滚条会占行高，且显示前改列宽后滚动范围不更新）
+            matrix_scroll = QScrollArea()
+            matrix_scroll.setWidgetResizable(True)
+            matrix_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            matrix_scroll.setFrameShape(QFrame.NoFrame)
+            matrix_scroll.setWidget(self.matrix_table)
+            matrix_scroll.setFixedHeight(self.matrix_table.height()
+                                         + self.matrix_table.horizontalScrollBar().sizeHint().height())
+            v.addWidget(self._wrap(title, matrix_scroll))
             self.summary_label = QLabel("")              # 断言统计：矩阵下一行，不拆进单元格
             font = self.summary_label.font()
             font.setBold(True)
@@ -1773,7 +1740,10 @@ if not HEADLESS:
             for r, cells in enumerate(matrix_rows(ct["matrix"])):
                 for c, text in enumerate(cells):
                     self._set_cell(self.matrix_table, r, c, text)
-            fit_table_width(self.matrix_table)
+            # 各列按填好的内容重算宽度，表的最小宽度设成全部列宽之和（列不被挤窄，放不下由滚动区横滚）
+            self.matrix_table.resizeColumnsToContents()
+            self.matrix_table.setMinimumWidth(self.matrix_table.horizontalHeader().length()
+                                              + 2 * self.matrix_table.frameWidth())
             ok_n, total, n_obs = check_stats(ct["checks"])
             verdict = "无可测成员" if total == 0 else ("全部通过" if ok_n == total else "存在未通过项")
             self.summary_label.setText(stats_line(ok_n, total, n_obs).replace("断言统计：", f"断言统计（{verdict}）："))
@@ -2101,7 +2071,8 @@ if not HEADLESS:
                 self.plot_panel.set_data(ts - t0, series, [T for T, _fr in rows], rows[-1][0], late)
                 self.meshcat_panel.show_path(pos[:i_end + 1], pos[0] if finite[0] else None,
                                              pos[i_end] if finite[i_end] else None)
-                self._start_replay(planner, t0, float(ts[i_end]))
+                self._replay_planner, self._replay_t0, self._replay_tend = planner, t0, float(ts[i_end])  # 登记本段回放
+                self._replay_timer.start()               # 启动回放（3D 视图不可用时只推进曲线游标）
             except Exception as e:
                 self._show_hint(f"plan → {ret}；绘图抛 {type(e).__name__}：{brief(e)}", bad=True)
                 return
@@ -2161,11 +2132,6 @@ if not HEADLESS:
             return {"pos": pos, "Rs": Rs, "vel": vel, "q": stack("q"), "dq": stack("dq"), "ddq": stack("ddq")}
 
         # ---------------- 回放：按真实时间采样，刷新曲线游标与 3D 视图 ----------------
-        def _start_replay(self, planner, t0: float, tend: float) -> None:
-            """启动回放：登记本段规划器与起止时刻并启动定时器（3D 视图不可用时只推进曲线游标）。"""
-            self._replay_planner, self._replay_t0, self._replay_tend = planner, t0, tend
-            self._replay_timer.start()
-
         def _display_q(self, fr):
             """采样帧 → 3D 显示位形：帧带 q 直接用，只有 pose 时以 home 为种子逆解；取不到返 None。"""
             q, pose = getattr(fr, "q", None), getattr(fr, "pose", None)
@@ -2204,28 +2170,6 @@ if not HEADLESS:
                 self._replay_timer.stop()
                 self.replay_label.setText(f"3D 回放结束：终点 t−t0 = {span:.2f} s{note}")
 
-        def stop_replay(self) -> None:
-            """停止回放定时器（收尾用）。"""
-            self._replay_timer.stop()
-
-    # ============================================================
-    # QApplication 工厂与窗口回收
-    # ============================================================
-    def new_qapp() -> QApplication:
-        """创建 QApplication；AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）。"""
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-        return QApplication(sys.argv)
-
-    def dispose_window(win: TrajTestWindow) -> None:
-        """销毁主窗口：停回放、回收 3D 视图与 meshcat-server、冲刷延迟删除（WebEnginePage 须先于 QApplication 析构）。"""
-        win.stop_replay()
-        win.meshcat_panel.shutdown()
-        win.close()
-        win.deleteLater()
-        for _ in range(3):
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
-
 
 # ============================================================
 # 命令行入口
@@ -2246,7 +2190,10 @@ def main() -> None:
         finally:
             close_quiet(arm)
         sys.exit(code)
-    app = QApplication.instance() or new_qapp()
+    app = QApplication.instance()                        # 复用已存在的 QApplication
+    if app is None:                                      # 新建：AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        app = QApplication(sys.argv)
     signal.signal(signal.SIGINT, lambda *_: app.quit())  # Ctrl+C → 退出事件循环（Qt 的 exec 会吞掉 Python 默认处理）
     watcher = QTimer()                                   # 让 Python 层定期拿回控制权，上面的 SIGINT 处理器才有机会执行
     watcher.timeout.connect(lambda: None)
@@ -2257,7 +2204,15 @@ def main() -> None:
         print("窗口已显示：左栏 3D 视图与输入区，右栏「规划结果」「通用契约结论」两页；"
               "选规划器、填状态与目标后点「计算」（Ctrl+C 退出）。")
         app.exec()
-        dispose_window(win)                              # 视图/窗口先于 QApplication 销毁
+        # 销毁主窗口：停回放、回收 3D 视图与 meshcat-server、冲刷延迟删除（WebEnginePage 须先于 QApplication 析构；
+        # 不在事件循环内时 deleteLater 不会自动执行，故显式冲刷数轮以覆盖级联投递的新删除事件）
+        win._replay_timer.stop()                         # 停止回放定时器（收尾用，防冲刷期间悬空回调）
+        win.meshcat_panel.shutdown()
+        win.close()
+        win.deleteLater()
+        for _ in range(3):
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            QApplication.processEvents()
     finally:
         close_quiet(arm)
 

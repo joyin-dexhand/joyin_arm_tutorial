@@ -29,48 +29,79 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import time
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
 import meshcat.geometry as meshcat_geometry
 import numpy as np
+import pinocchio as pin
+from pinocchio.visualize import MeshcatVisualizer
 
 # 允许从 joyarm_code/ 目录直接运行本文件。
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
-from joyarm_core import joyArm
-from chapt.common.exercise_metrics import (
-    frame_end_name,
-    pose_error,
-    within_joint_limits,
-)
-from chapt.common.model_visualization import (
-    MODEL_NAME,
-    create_viewer,
-    set_arm_color,
-)
+from joyarm_core import R_to_axis_angle, joyArm
 
+MODEL_NAME = "rebot_arm_b601_dm"
 REFERENCE_DEG = np.array([-20, -46, -50, -50, -25, 30])
-#REFERENCE_DEG = np.array([118,-76,-160,-65,17,46,])
 WITHIN_LIMIT_COLOR = np.array([0.20, 0.80, 0.25, 1.0])
 OUTSIDE_LIMIT_COLOR = np.array([0.90, 0.15, 0.12, 1.0])
+
+
+def frame_end_name(arm) -> str:
+    """从 JoyArm 已加载配置读取末端帧名。"""
+    return str(arm.get_config()["joyarm"]["frame_end"])
+
+
+def create_viewer():
+    """加载型号模型（锁定末端执行器，只保留本体关节）并创建 MeshCat 可视化器。"""
+    urdf_path = (
+        PROJECT_DIR / "joyarm_core" / "robot_model" / MODEL_NAME / "urdf" / f"{MODEL_NAME}.urdf"
+    )
+    tree = ET.parse(urdf_path)  # 把网格的相对路径改成绝对路径
+    for mesh in tree.getroot().iter("mesh"):
+        filename = mesh.get("filename")
+        if filename and not Path(filename).is_absolute():
+            mesh.set("filename", str((urdf_path.parent / filename).resolve()))
+
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".urdf") as temporary:
+        tree.write(temporary, encoding="unicode", xml_declaration=True)
+        temporary.flush()
+        model, collision_model, visual_model = pin.buildModelsFromUrdf(temporary.name)
+
+    arm_names = {f"joint{index}" for index in range(1, 7)}
+    locked_ids = [
+        joint_id
+        for joint_id in range(1, model.njoints)
+        if model.names[joint_id] not in arm_names
+    ]
+    model, geometries = pin.buildReducedModel(
+        model,
+        [collision_model, visual_model],
+        locked_ids,
+        pin.neutral(model),
+    )
+    viewer = MeshcatVisualizer(model, geometries[0], geometries[1])
+    viewer.initViewer(open=True)
+    viewer.loadViewerModel(rootNodeName=MODEL_NAME)
+    return viewer
 
 
 @dataclass
 class DemoSolution:
     """一组待显示的逆解及其回代检查结果。"""
 
-    method: str
     source: str
     start_q: np.ndarray
-    solution_q: np.ndarray | None
-    success: bool
+    solution_q: np.ndarray
     within_limits: bool
-    position_error_mm: float | None
-    orientation_error_deg: float | None
+    position_error_mm: float
+    orientation_error_deg: float
 
 
 def parse_args() -> argparse.Namespace:
@@ -96,18 +127,16 @@ def solve_analytic(arm, target, frame: str, playback_start: np.ndarray) -> list[
     previous_q = playback_start.copy()
     for index, solution_q in enumerate(np.atleast_2d(result.q), start=1):
         checked = arm.solve_fkine(solution_q, frame)
-        position_error, orientation_error = pose_error(target, checked)
-        is_within_limits = within_joint_limits(
-            solution_q,
-            arm.joint_limits_hard_arm,
-            tolerance=1e-9,
-        )
+        position_error = float(np.linalg.norm(target.position - checked.position) * 1000.0)   # 位置误差/mm：目标位置与回代位置的距离
+        _, angle = R_to_axis_angle(target.T[:3, :3] @ checked.T[:3, :3].T)                    # 目标姿态与回代姿态的相对旋转的转角
+        orientation_error = float(np.rad2deg(angle))                                          # 姿态误差/°（弧度 → 度）
+        limits = arm.joint_limits_hard_arm                 # 限位检查：容差 1e-9 用于吸收浮点误差
+        is_within_limits = bool(np.all(solution_q >= limits.q_min - 1e-9)
+                                and np.all(solution_q <= limits.q_max + 1e-9))
         solutions.append(DemoSolution(
-            method="解析解",
             source=f"候选 {index}",
             start_q=previous_q,
             solution_q=np.asarray(solution_q, dtype=float),
-            success=True,
             within_limits=is_within_limits,
             position_error_mm=position_error,
             orientation_error_deg=orientation_error,
@@ -116,42 +145,29 @@ def solve_analytic(arm, target, frame: str, playback_start: np.ndarray) -> list[
     return solutions
 
 
-def compact_angles(joint_angles: np.ndarray | None) -> str:
-    """将六关节角压缩为适合表格显示的角度字符串。"""
-    if joint_angles is None:
-        return "—"
-    values = np.rad2deg(joint_angles)
-    return "[" + ", ".join(f"{value:.1f}" for value in values) + "]"
-
-
 def print_results(solutions: list[DemoSolution]) -> None:
     """以紧凑表格打印全部求解与回代结果。"""
     header = (
-        f"{'编号':^4}  {'方法':^6}  {'来源':^8}  {'限位内':^6}  "
-        f"{'位置误差/mm':>11}  {'姿态误差/°':>11}  关节角/°"
+        f"{'编号':^4}  {'限位内':^6}  {'位置误差/mm':>11}  {'姿态误差/°':>11}  关节角/°"
     )
     print("\n" + header)
-    print("-" * 108)
+    print("-" * 90)
     for index, solution in enumerate(solutions, start=1):
         limit_text = "是" if solution.within_limits else "否"
-        position_text = (
-            "—" if solution.position_error_mm is None
-            else f"{solution.position_error_mm:.6f}"
-        )
-        orientation_text = (
-            "—" if solution.orientation_error_deg is None
-            else f"{solution.orientation_error_deg:.6f}"
+        position_text = f"{solution.position_error_mm:.6f}"
+        orientation_text = f"{solution.orientation_error_deg:.6f}"
+        joint_text = (                 # 六关节角：弧度 → 度，压成一行便于表格显示
+            "[" + ", ".join(f"{value:.1f}" for value in np.rad2deg(solution.solution_q)) + "]"
         )
         print(
-            f"{index:^4}  {solution.method:^6}  {solution.source:^8}  "
-            f"{limit_text:^6}  {position_text:>11}  {orientation_text:>11}  "
-            f"{compact_angles(solution.solution_q)}"
+            f"{index:^4}  {limit_text:^6}  {position_text:>11}  {orientation_text:>11}  "
+            f"{joint_text}"
         )
 
 
 def setup_visualizer(arm, target):
     """启动 MeshCat，加载模型并创建目标/当前 TCP 标记。"""
-    visualizer = create_viewer(MODEL_NAME)
+    visualizer = create_viewer()
 
     viewer = visualizer.viewer
     viewer["ik_demo/target_tcp/frame"].set_object(meshcat_geometry.triad(0.10))
@@ -182,18 +198,6 @@ def update_visualizer(visualizer, arm, joint_angles: np.ndarray) -> None:
     visualizer.viewer["ik_demo/current_tcp/point"].set_transform(current_pose.T)
 
 
-def set_robot_color(visualizer, within_limit: bool) -> None:
-    """按候选解的限位状态重新设置全部机械臂网格颜色。"""
-    color = WITHIN_LIMIT_COLOR if within_limit else OUTSIDE_LIMIT_COLOR
-    set_arm_color(visualizer, color)
-
-
-def smooth_step(ratio: float) -> float:
-    """返回端点速度为零的三次插值比例。"""
-    clipped = min(1.0, max(0.0, ratio))
-    return clipped * clipped * (3.0 - 2.0 * clipped)
-
-
 def pause(seconds: float, speed: float) -> None:
     """按播放倍率停留指定演示时长。"""
     time.sleep(seconds / speed)
@@ -206,12 +210,11 @@ def animate_solution(
     speed: float,
 ) -> None:
     """从初值平滑播放到一组逆解。"""
-    if not solution.success or solution.solution_q is None:
-        return
-
     limit_note = "限位内" if solution.within_limits else "超出硬限位，仅演示几何解"
     print(f"播放：{solution.source}（{limit_note}）")
-    set_robot_color(visualizer, solution.within_limits)
+    color = WITHIN_LIMIT_COLOR if solution.within_limits else OUTSIDE_LIMIT_COLOR
+    for geometry_object in visualizer.visual_model.geometryObjects:   # 重设全部机械臂网格的颜色
+        visualizer.loadViewerGeometryObject(geometry_object, pin.GeometryType.VISUAL, color=color)
     update_visualizer(visualizer, arm, solution.start_q)
     pause(1.0, speed)
 
@@ -219,11 +222,9 @@ def animate_solution(
     frame_rate = 50.0
     frame_count = max(2, int(duration * frame_rate))
     for frame_index in range(frame_count + 1):
-        ratio = smooth_step(frame_index / frame_count)
-        joint_angles = (
-            solution.start_q
-            + ratio * (solution.solution_q - solution.start_q)
-        )
+        t = frame_index / frame_count                 # 三次平滑插值（smoothstep）：起止时刻速度为零
+        ratio = t * t * (3.0 - 2.0 * t)
+        joint_angles = solution.start_q + ratio * (solution.solution_q - solution.start_q)
         update_visualizer(visualizer, arm, joint_angles)
         time.sleep(1.0 / frame_rate)
     pause(2.0, speed)
@@ -233,8 +234,6 @@ def main() -> None:
     """求解、打印并按需播放 8 组解析解。"""
     args = parse_args()
     arm = joyArm(MODEL_NAME)
-    if arm is None:
-        raise SystemExit("JoyArm 模型创建失败")
 
     frame = frame_end_name(arm)
     reference_q = np.deg2rad(REFERENCE_DEG)

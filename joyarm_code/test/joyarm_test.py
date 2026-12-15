@@ -28,13 +28,10 @@ import time
 import numpy as np
 
 from joyarm_core import (
-    ControlMode,
     MotionState,
     SafetyEvent,
     STATE_FROM,
-    TrajFrame,
     joyArm,
-    listArm,
 )
 
 if __name__ == "__main__":

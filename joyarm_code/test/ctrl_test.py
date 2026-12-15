@@ -30,7 +30,7 @@ ctrl 控制律双形态交互测试
     True、sample 帧 q/dq 非 None、末目标时刻到达偏差 ≤ 1e-6」的成员（每序列新建
     实例），无一命中则 ③ 记观察行；闭环用例同样按构造口径为每成员新建被测实例（不携
     ② 已 step 过的残态）；逐拍「sample 出参考帧 → step 下发 → 桩推进一拍」，
-    50 拍 @50 Hz 末态误差 < 0.01 rad 判到位（判据沿用旧版），供 POSITION/VELOCITY
+    50 拍 @50 Hz 末态误差 < 0.01 rad 判到位，供 POSITION/VELOCITY
     成员复用；逐拍恰一次本模式下发为断言、逐拍下发 == 参考值为观察项（直传型全一致、
     滤波/缓动型可低于——跟踪质量由到位断言承载）；MIT 保持型成员记闭环不适用
     观察项（SKIP 语义同 robotics_check）。
@@ -87,11 +87,11 @@ HEADLESS = "--headless" in sys.argv                       # 形态预解析：he
 # ============================================================
 # 全局常量（检查规模与阈值可微调；改动后须同步注释与表头口径）
 # ============================================================
-CTRL_HZ = 50.0                                           # StubArm 控制频率 Hz（一拍 20 ms，与旧版一致）
-SIM_TAU = 0.08                                           # 一阶跟随时间常数 s（越小跟随越快，旧版值）
-N_TICKS = 50                                             # 位置闭环拍数（0.9 s 轨迹 + 5 拍保持段，旧版值）
+CTRL_HZ = 50.0                                           # StubArm 控制频率 Hz（一拍 20 ms）
+SIM_TAU = 0.08                                           # 一阶跟随时间常数 s（越小跟随越快）
+N_TICKS = 50                                             # 位置闭环拍数（0.9 s 轨迹 + 5 拍保持段）
 TRAJ_DUR = 0.9                                           # 默认轨迹时长 s（GUI 可改；判据口径默认值）
-TOL_ARRIVE = 0.01                                        # 到位容差 rad：末态 max|q_act − q_goal| 上限（旧版值）
+TOL_ARRIVE = 0.01                                        # 到位容差 rad：末态 max|q_act − q_goal| 上限
 LOOP_RAND_AMP = 0.35                                     # 随机闭环目标幅值域 ±rad（缩幅保证 50 拍内进容差）
 FIX_ARRIVE_TOL = 1e-6                                    # fixture 探测到达容差 rad（末目标时刻采样偏差上限）
 SEED_CONTRACT = 2070                                     # ② 契约有效目标随机种子（本域号段）
@@ -140,7 +140,7 @@ def verdict(ok) -> str:
 
 
 # ============================================================
-# StubArm：自包含一阶仿真桩（ctrl_test 旧版扩展）
+# StubArm：自包含一阶仿真桩
 # ============================================================
 class StubArm:
     """离线替代真机的最小桩：记录下发指令 + 一阶跟随模型模拟关节响应。
@@ -150,8 +150,7 @@ class StubArm:
       模拟「电机内部位置环驱动关节」的闭环跟踪效果；
     - send_mit_arm：仅记录五元组 (q, dq, kp, kd, tau) 不推进关节——MIT 保持型指令
       的关节位置由外力决定（示教语义），记录供 ② 契约核对恰一次本模式下发；
-    - send_velocity_arm：记录速度指令并按速度积分推进关节（q+=dq·dt）——VELOCITY 通道，
-      桩原缺该方法，REGISTRY 遍历按成员 MODE 选通道时按需补齐；
+    - send_velocity_arm：记录速度指令并按速度积分推进关节（q+=dq·dt）——VELOCITY 通道；
     - get_gravity：从构造传入的 joyArm 实例经门面取 pin 真值 G(q)（MIT 成员 step 内
       重力补偿的取值来源）；未传实例时退化为 zeros(n)（控制器 dyn 缺失退化路径同理）。
     """
@@ -167,7 +166,7 @@ class StubArm:
         """
         self._facade = arm                                # 门面 arm（重力真值来源；可为 None）
         self.n_arm = int(arm.n_arm) if arm is not None else 6   # 关节数（控制器首拍广播用）
-        self.home_arm = np.zeros(self.n_arm)              # 起点 zeros（到位判据口径与旧版一致）
+        self.home_arm = np.zeros(self.n_arm)              # 起点 zeros
         self.joint_limits_hard_arm = (                    # 硬限位（有 arm 取真值，无则 ±3 rad 缺省）
             arm.joint_limits_hard_arm if arm is not None
             else JointLimits(q_min=np.full(self.n_arm, -3.0), q_max=np.full(self.n_arm, 3.0),
@@ -214,7 +213,7 @@ class StubArm:
                           None if tau is None else np.asarray(tau, dtype=float).copy()))
 
     def send_velocity_arm(self, dq) -> None:
-        """记录速度指令，并按速度积分把关节推进一拍（VELOCITY 通道；桩原缺，按需补齐）。
+        """记录速度指令，并按速度积分把关节推进一拍（VELOCITY 通道）。
 
         与 robotics_check 的 ProbeArm.send_velocity_arm 同口径：q += dq·dt，状态速度置为指令值。
 
@@ -511,15 +510,6 @@ def loop_rows(loop: dict, label: str) -> list:
              "detail": f"规划成功 {loop['ok_plan']}；{len(loop['oks'])} 拍全 True：{all(loop['oks'])}"}]
 
 
-def rand_goal_lims(arm) -> JointLimits:
-    """随机闭环目标的缩幅限位域：±LOOP_RAND_AMP 与软限位求交（保证 50 拍内进容差）。"""
-    soft = arm.joint_limits_soft_arm                     # 软限位（采样域不得越出）
-    amp = np.full(arm.n_arm, LOOP_RAND_AMP)               # 缩幅幅值
-    return JointLimits(q_min=np.clip(-amp, soft.q_min, soft.q_max),   # 下限（交软限位）
-                       q_max=np.clip(amp, soft.q_min, soft.q_max),    # 上限
-                       dq_max=soft.dq_max, tau_max=soft.tau_max)      # 其余限位透传
-
-
 def default_goal(arm) -> np.ndarray:
     """闭环缺省目标 q（型号派生）：home 叠单调小偏移后钳回软限位（traj_test.default_goal 同法）。
 
@@ -544,7 +534,12 @@ def run_all_checks(arm, q_goal: np.ndarray, t_traj: float) -> dict:
     """
     rng_c = np.random.default_rng(SEED_CONTRACT)          # 契约有效目标（固定种子可复现）
     q_valid = rand_within_limits(arm.joint_limits_soft_arm, rng=rng_c)   # 软限位内随机
-    q_rand_loop = rand_within_limits(rand_goal_lims(arm), rng=np.random.default_rng(SEED_LOOP))    # ③ 随机目标
+    soft = arm.joint_limits_soft_arm                      # 软限位（采样域不得越出）
+    amp = np.full(arm.n_arm, LOOP_RAND_AMP)               # 缩幅幅值
+    q_rand_loop = rand_within_limits(JointLimits(         # ③ 随机目标：缩幅限位域 ±LOOP_RAND_AMP 与软限位求交（保证 50 拍内进容差）
+        q_min=np.clip(-amp, soft.q_min, soft.q_max),      # 下限（交软限位）
+        q_max=np.clip(amp, soft.q_min, soft.q_max),       # 上限
+        dq_max=soft.dq_max, tau_max=soft.tau_max), rng=np.random.default_rng(SEED_LOOP))
     fixture = probe_traj_fixture(arm, q_goal, t_traj)     # ③ 参考轨迹 fixture（行为探测，每轮一次）
     params_of = ctrl_yaml_params(arm)                     # yaml 已配置成员的构造参数（②③ 共用）
     members = build_members(arm, params_of)               # REGISTRY 全成员构造（② 契约用）
@@ -731,10 +726,6 @@ if not HEADLESS:
         item.setTextAlignment(Qt.AlignCenter)             # 水平垂直居中
         return item
 
-    def fmt_vec(vec, nd: int = 3) -> str:
-        """向量格式化为 [+0.123, -0.456, +0.789]（定宽正负号，GUI 表格统一格式）。"""
-        return "[" + ", ".join(f"{float(v):+.{nd}f}" for v in vec) + "]"  # 逗号+空格分隔便于阅读
-
     class _QuietPage(QWebEnginePage):
         """静音网页页：吞掉 meshcat 页面的 JS 控制台消息。
 
@@ -809,7 +800,7 @@ if not HEADLESS:
         def shutdown(self) -> None:
             """收尾：预约删除网页视图，并终止 meshcat-server 子进程。"""
             if self.view is not None:
-                self.view.deleteLater()                   # 预约删除（dispose_window 冲刷执行）
+                self.view.deleteLater()                   # 预约删除（main 收尾冲刷执行）
                 self.view = None
             if self._server_proc is not None:
                 try:
@@ -966,7 +957,9 @@ if not HEADLESS:
             self._fill_loop_rows()                        # 表 2
             cases = res["loop_cases"]                     # ③ 闭环用例（首个 = 首成员固定目标）
             self._replay = cases[0]["loop"]["q_acts"] if cases else []   # 回放序列 = 固定目标闭环实际轨迹
-            self._replay_start()                          # 重启 3D 逐拍回放
+            if self._replay:                              # 重启 3D 回放：有回放序列才从第 0 拍按控制频率逐拍 display(q_act)
+                self._replay_idx = 0
+                self._replay_timer.start(int(round(1000.0 / CTRL_HZ)))  # 20 ms/拍（= 控制周期实时回放）
             if verbose:                                   # 逐用例详情（启动一次）
                 for sec, r in all_rows(res):
                     print(f"   [{sec}] [{verdict(r['ok'])}] {r['item']}：{r['detail']}")
@@ -1022,13 +1015,6 @@ if not HEADLESS:
             item.setToolTip(tip if tip else text)
 
         # ---------------- 3D 回放（QTimer 逐拍推进闭环） ----------------
-        def _replay_start(self) -> None:
-            """启动/重启 3D 回放：从第 0 拍按控制频率逐拍 display(q_act)。"""
-            if not self._replay:
-                return
-            self._replay_idx = 0
-            self._replay_timer.start(int(round(1000.0 / CTRL_HZ)))  # 20 ms/拍（= 控制周期实时回放）
-
         def _on_replay_tick(self) -> None:
             """回放单拍：display 当前拍实际关节角；到末拍停止。"""
             if self._replay_idx >= len(self._replay):
@@ -1037,10 +1023,6 @@ if not HEADLESS:
             self.meshcat_panel.display(self._replay[self._replay_idx])
             self._replay_idx += 1
 
-        def _replay_stop(self) -> None:
-            """停止回放定时器（dispose 前调用，避免悬空回调）。"""
-            self._replay_timer.stop()
-
         # ---------------- 「计算」按钮 ----------------
         def _on_compute(self) -> None:
             """「计算」：解析目标 q 与时长（非法红字不刷新）→ 全量重算 + 回放。"""
@@ -1048,14 +1030,18 @@ if not HEADLESS:
             if q is None:
                 self._hint_bad(f"目标 q 输入非法：{err}")
                 return
-            t_traj, err = self._parse_t(self.t_edit.text())  # 解析时长
-            if t_traj is None:
-                self._hint_bad(f"轨迹时长非法：{err}")
+            try:
+                t_traj = float(self.t_edit.text().strip())  # 解析时长：去空白转 float
+            except ValueError:
+                self._hint_bad("轨迹时长非法：无法识别为数字")
+                return
+            if not (np.isfinite(t_traj) and t_traj > 0.0):
+                self._hint_bad("轨迹时长非法：须为正有限数（秒）")
                 return
             self._q_goal, self._t_traj = q, t_traj        # 更新当前生效输入
             self._recompute_all(verbose=False)            # 两表按新输入全量重算（含无关检查）
             self.hint.setStyleSheet("")                   # 恢复正常配色
-            self.hint.setText(f"已按目标 q = {fmt_vec(q)}、时长 {t_traj:g} s 重算并重启 3D 回放")
+            self.hint.setText(f"已按目标 q = [{', '.join(f'{float(v):+.3f}' for v in q)}]、时长 {t_traj:g} s 重算并重启 3D 回放")
 
         def _hint_bad(self, msg: str) -> None:
             """非法输入提示：红字说明原因，表格与 3D 均不刷新。"""
@@ -1075,37 +1061,6 @@ if not HEADLESS:
             if not bool(np.all(np.isfinite(q))):
                 return None, "含非有限数值（NaN/inf）"
             return q, ""
-
-        def _parse_t(self, text: str) -> tuple:
-            """解析时长文本 → (t_traj, 错误说明)；合法要求正有限数。"""
-            try:
-                t = float(text.strip())                   # 去空白转 float
-            except ValueError:
-                return None, "无法识别为数字"
-            if not (np.isfinite(t) and t > 0.0):
-                return None, "须为正有限数（秒）"
-            return t, ""
-
-    def new_qapp() -> QApplication:
-        """创建 QApplication；AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）。"""
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-        return QApplication(sys.argv)
-
-    def dispose_window(win: CtrlTestWindow) -> None:
-        """销毁主窗口：停回放 → 回收 3D 视图与 meshcat-server → 删窗口 → 冲刷延迟删除。
-
-        WebEnginePage 须先于 QApplication 析构释放，否则退出时报「Release of profile
-        requested but WebEnginePage still not deleted」并可能段错误（fkine_test 实测）；
-        不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，
-        重复数轮以覆盖视图析构级联投递的新删除事件。
-        """
-        win._replay_stop()                                # 先停 QTimer（防冲刷期间悬空回调）
-        win.meshcat_panel.shutdown()
-        win.close()
-        win.deleteLater()                                 # 整棵部件树随窗口一并删除
-        for _ in range(3):                                # 级联删除可能再投递，冲刷数轮
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
 
 
 # ============================================================
@@ -1143,12 +1098,25 @@ def main() -> None:
         code = print_headless(run_all_checks(arm, default_goal(arm), TRAJ_DUR), arm, model)
         close_quiet(arm)
         sys.exit(code)
-    app = QApplication.instance() or new_qapp()           # 复用或新建 QApplication
+    app = QApplication.instance()                         # 复用已存在的 QApplication
+    if app is None:                                       # 新建：AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        app = QApplication(sys.argv)
     win = CtrlTestWindow(arm, model)                      # 主窗口（构造即跑启动检查）
     win.show()
     print("窗口已显示：左侧 3D 逐拍回放闭环跟踪；右侧改目标后点「计算」全量重算。")
     app.exec()                                            # 交互事件循环（关窗返回）
-    dispose_window(win)                                   # 视图/窗口先于 QApplication 销毁
+    # 销毁主窗口：停回放 → 回收 3D 视图与 meshcat-server → 删窗口 → 冲刷延迟删除。WebEnginePage 须先于
+    # QApplication 析构释放，否则退出时报「Release of profile requested but WebEnginePage still not deleted」
+    # 并可能段错误（fkine_test 实测）；不在事件循环内时 deleteLater 不会自动执行，故显式
+    # sendPostedEvents(DeferredDelete)，重复数轮以覆盖视图析构级联投递的新删除事件。
+    win._replay_timer.stop()                              # 先停 QTimer（防冲刷期间悬空回调）
+    win.meshcat_panel.shutdown()
+    win.close()
+    win.deleteLater()                                     # 整棵部件树随窗口一并删除
+    for _ in range(3):                                    # 级联删除可能再投递，冲刷数轮
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
     close_quiet(arm)                                      # 离线收尾（幂等；静默未连接类既有告警）
 
 

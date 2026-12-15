@@ -18,8 +18,6 @@ JoyArm 是一套结合实机的协作机械臂学习教程，按 **使用、基�
 
 ## 项目指引
 
-本教程文档：[JoyArm 机械臂教程](https://joyin-dexhand.github.io/joyin_arm_tutorial/)
-
 CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上手](quick_start.md)）
 
 控制代码：*仓库链接*
@@ -40,10 +38,15 @@ CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上�
   </thead>
   <tbody>
     <tr>
-      <td rowspan="4" align="center"><strong>使用篇</strong></td>
+      <td rowspan="5" align="center"><strong>使用篇</strong></td>
       <td align="center">快速上手</td>
       <td align="center">从拆箱验收、组装上电到运行实例例程的完整上手流程</td>
       <td align="center"><a href="quick_start">快速上手</a></td>
+    </tr>
+    <tr>
+      <td align="center">程序代码库</td>
+      <td align="center">代码库的特点、结构、用法与全部 API 清单</td>
+      <td align="center"><a href="joyarm_code">程序代码库</a></td>
     </tr>
     <tr>
       <td align="center">关节电机</td>
@@ -61,7 +64,7 @@ CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上�
       <td align="center"><a href="end">末端执行器</a></td>
     </tr>
     <tr>
-      <td rowspan="6" align="center"><strong>基础篇</strong></td>
+      <td rowspan="7" align="center"><strong>基础篇</strong></td>
       <td align="center">第一章 机器人与机械臂初识</td>
       <td align="center">机器人发展历史、分类与核心概念速扫盲</td>
       <td align="center"><a href="chapt1_intro">第一章</a></td>
@@ -90,6 +93,11 @@ CAD结构件及完整BOM表：*待补充*（就绪后见[使用篇：快速上�
       <td align="center">第六章 运动控制</td>
       <td align="center">单关节电机控制、整机位置/速度控制</td>
       <td align="center"><a href="chapt6_control">第六章</a></td>
+    </tr>
+    <tr>
+      <td align="center">综合实践：抓取放置</td>
+      <td align="center">用抓取放置任务串起第二至六章</td>
+      <td align="center"><a href="basics_pick_and_place">综合实践</a></td>
     </tr>
     <tr>
       <td rowspan="4" align="center"><strong>进阶篇</strong></td>

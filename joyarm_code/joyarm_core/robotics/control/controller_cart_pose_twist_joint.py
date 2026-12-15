@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import Controller
-from ._cartesian_common import (joint_vector, limit_vector, positive_parameter, positive_scalar,
+from ._cartesian_common import (joint_vector, positive_parameter, positive_scalar,
                                 positive_vector, twist_vector, validate_pose)
 from ...utils.types import ControlMode, JointState, TrajFrame
 
@@ -43,12 +43,9 @@ class CartPoseTwistJointController(Controller):
             ik = arm.solve_ikine(target.pose, q0=q_seed, tol=self._ik_tol, iters=self._ik_iters)
             if not ik.success:
                 return False
-            q_ref = joint_vector("IK q", ik.q, n)
-            dq_ref = np.asarray(arm.get_jac_pinv_damped(q_ref, damping=self._damping)
-                                @ twist_vector(target.twist), dtype=float).reshape(-1)
-            dq_ref = joint_vector("J† twist", dq_ref, n)
-            dq_limit = limit_vector("joint_limits_hard_arm.dq_max",
-                                    arm.joint_limits_hard_arm.dq_max, n)
+            q_ref = ik.q
+            dq_ref = arm.get_jac_pinv_damped(q_ref, damping=self._damping) @ twist_vector(target.twist)
+            dq_limit = arm.joint_limits_hard_arm.dq_max
             dq_ref = np.clip(dq_ref, -dq_limit, dq_limit)
         tau = joint_vector("target.tau", target.tau, n, default_zero=True)
         arm.send_mit_arm(q=q_ref, dq=dq_ref, kp=self._kp, kd=self._kd, tau=tau)

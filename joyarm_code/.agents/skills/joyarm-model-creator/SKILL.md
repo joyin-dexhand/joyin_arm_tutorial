@@ -64,7 +64,7 @@ URDF 内 mesh 采用**相对路径**引用（如 `../meshes/link0.STL`），因�
 
 ### 3.2 完善：按规范逐项打磨
 
-对照第 2 节要点与规范 md 检查清单逐项修复：`<robot name>` 与型号名一致、link/joint 命名合规、主动关节四限位完整且与 config（joyarm-config-creator 产出）硬限位一致、从动关节带 mimic、关节轴与电机轴同向/反向重合；修改几何或拓扑后重新核对 mesh 引用与末端帧位置。
+对照第 2 节要点表与规范 md 检查清单逐项修复；修改几何或拓扑后重新核对 mesh 引用与末端帧位置。
 
 四限位数值与 config 硬限位（joyarm-config-creator 的 `backend.arm/end.joints` 四键）**同源**：最初数值来自电机数据手册 / 机械结构设计（行程、额定速度、额定力矩），先定一侧再逐键对齐另一侧（容差 1e-4），先填 URDF 或先填 config 均可。
 
@@ -92,4 +92,4 @@ python .agents/skills/joyarm-model-creator/scripts/urdf_check.py --model <型号
 | ⑥ | `frame_end` 帧存在 | config `joyarm.frame_end` 指定的帧存在于模型 frames |
 | ⑦ | 活动关节与 config arm 段一致 | 锁定非 arm 名单后缩减模型关节与 config 同名同序、nq 一致（同 `JoyArm._build_pin_model` 口径） |
 
-任一项 FAIL 按明细提示修复后重跑，直至 SUCCESS；随后进入 [joyarm-backend-creator](../joyarm-backend-creator/)（backend）与 [joyarm-arm-creator](../joyarm-arm-creator/)（整机创建）。注意两点：脚本中 URDF 加载、`frame_end`、活动关节比对的判据与 `joyarm.py` 完全同源；**限位数值与 config 硬限位的逐键一致**（容差 1e-4）不在七项检查之内——由 JoyArm 构造自检把关（joyarm-config-creator 检查脚本 H15 行），完善阶段请按第 2 节要点表「四限位」条目与规范 md 检查清单第 8 项人工核对。
+任一项 FAIL 按明细提示修复后重跑，直至 SUCCESS；随后进入 [joyarm-backend-creator](../joyarm-backend-creator/)（backend）与 [joyarm-arm-creator](../joyarm-arm-creator/)（整机创建）。注意两点：脚本中 URDF 加载、`frame_end`、活动关节比对的判据与 `joyarm.py` 完全同源；**限位数值与 config 硬限位的逐键一致**不在七项检查之内——由 JoyArm 构造自检把关（joyarm-config-creator 检查脚本 H15 行）。

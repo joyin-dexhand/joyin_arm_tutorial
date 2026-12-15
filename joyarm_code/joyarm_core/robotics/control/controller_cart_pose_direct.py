@@ -12,6 +12,7 @@ import logging
 import numpy as np
 
 from . import Controller
+from ._cartesian_common import positive_scalar
 from ...utils.types import ControlMode, JointState, TrajFrame
 
 __all__ = ["CartPoseDirectController"]
@@ -32,14 +33,7 @@ class CartPoseDirectController(Controller):
         :param iters: 单次逆解迭代上限（限制最坏拍耗时）；正整数。
         :raises ValueError: 参数非法（非正有限或非正整数）。
         """
-        try:
-            tol_ok = bool(np.isfinite(tol)) and tol > 0.0
-        except (TypeError, ValueError):
-            tol_ok = False
-        if not tol_ok:
-            raise ValueError(
-                "controller_cart_pose_direct.py - CartPoseDirectController.__init__："
-                f"tol={tol} 非法（正有限数）")
+        self._tol = positive_scalar("tol", tol)           # 逆解位姿残差容差（m / rad）
         try:
             iters_ok = int(iters) == iters and iters > 0
         except (TypeError, ValueError):
@@ -48,7 +42,6 @@ class CartPoseDirectController(Controller):
             raise ValueError(
                 "controller_cart_pose_direct.py - CartPoseDirectController.__init__："
                 f"iters={iters} 非法（正整数）")
-        self._tol = float(tol)                            # 逆解位姿残差容差（m / rad）
         self._iters = int(iters)                          # 单次逆解迭代上限
         self._state_warned: bool = False                  # 状态无效告警去重（有效状态到达后复位）
         self._ik_warned: bool = False                     # 逆解无解告警去重（成功后复位）
@@ -60,12 +53,8 @@ class CartPoseDirectController(Controller):
         :param target: 目标轨迹帧（位姿参考取 `pose`；关节参考取 `q`）。
         :param joint_state: 当前关节状态（取实测 q 作逆解种子）。
         :return: 是否已成功计算并下发本拍指令。
-
-        **实现**：`target.pose` 非 None 时以实测 q 为种子调 `arm.solve_ikine` 解绝对逆解，
-        逆解成功经 `send_position_arm` 下发解得的关节位置；否则按关节参考直传。
         """
-        # ① 读取当前实测关节角。它只作为本拍 IK 的初值，用于优先得到靠近当前构型的解；
-
+        # ① 读取当前实测关节角。它只作为本拍 IK 的初值，用于优先得到靠近当前构型的解。
         q_seed = None if joint_state is None else joint_state.q
         if q_seed is not None:
             q_seed = np.asarray(q_seed, dtype=float).reshape(-1)

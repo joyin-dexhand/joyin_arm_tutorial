@@ -161,7 +161,7 @@ class MultiJointCubicHeuristicTrajPlanner(TrajPlanner):
                 return TrajFrame(time=float(t), q=q.copy(), dq=dq.copy(), ddq=ddq.copy(),
                                  tau=None if tau is None else np.asarray(tau).copy())
             raise RuntimeError("traj_planner_multi_joint_cubic_heuristic.py - MultiJointCubicHeuristicTrajPlanner.sample：尚未规划（先经 plan 规划）")
-        t0, times, coeffs = self._seg
+        _, times, coeffs = self._seg
         t = float(t)
         # 定位段 k：早于起点钳到首段、超出全程钳到末段；恰在路点时刻取其左段末端
         k = min(max(int(np.searchsorted(times, t, side="left")), 1), len(times) - 1) - 1

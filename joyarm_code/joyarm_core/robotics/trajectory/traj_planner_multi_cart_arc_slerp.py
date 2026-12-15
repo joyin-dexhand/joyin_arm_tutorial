@@ -59,7 +59,7 @@ def _frame_pose(fr: TrajFrame) -> Optional[Pose]:
 def _circle(x1: np.ndarray, x2: np.ndarray, x3: np.ndarray
             ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, float]]:
     """三点定圆 → (圆心 c, 单位法向 n̂, 矢径 r₁, 圆心角 γ)；近共线或重合时返回 None。"""
-    u, v = x2 - x1, x3 - x1                             
+    u, v = x2 - x1, x3 - x1
     n_raw = np.cross(u, v)
     if float(np.linalg.norm(n_raw)) < _EPS_COLLINEAR:
         return None                                      # 三点近共线或重合
@@ -244,7 +244,7 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
                                  twist=Twist(linear=twist.linear.copy(),
                                              angular=twist.angular.copy()))
             raise RuntimeError("traj_planner_multi_cart_arc_slerp.py - MultiCartArcSlerpTrajPlanner.sample：尚未规划（先经 plan 规划）")
-        t0, times, segs = self._seg                      # 先读入局部变量再定位求值
+        _, times, segs = self._seg                       # 先读入局部变量再定位求值
         t = float(t)
         # np.searchsorted(times, t)（side="left"）定位段：早于起点钳到首段 u=0、超出全程钳到末段 u=1
         k = min(max(int(np.searchsorted(times, t, side="left")), 1), len(times) - 1) - 1
@@ -253,12 +253,12 @@ class MultiCartArcSlerpTrajPlanner(TrajPlanner):
         if T <= self._expired_tol:
             # T=0 恒定段或时长过短段：直发该段终点，避免小分母
             if seg[0] == "arc":
-                _, _, c, n_hat, r1, gamma, q0s, q1s, om, eh, rt = seg
+                _, _, c, n_hat, r1, gamma, _, q1s, _, _, _ = seg
                 r_end = (r1 * np.cos(gamma) + np.cross(n_hat, r1) * np.sin(gamma)
                          + n_hat * (n_hat @ r1) * (1.0 - np.cos(gamma)))
                 position, quat_end = c + r_end, q1s.copy()
             else:
-                _, _, x0, dx, sc, q0s, q1s, om, eh, rt = seg
+                _, _, x0, dx, _, _, q1s, _, _, _ = seg
                 position, quat_end = x0 + dx, q1s.copy()
             return TrajFrame(time=t, pose=Pose(position=position, orientation=quat_end),
                              twist=Twist(linear=np.zeros(3), angular=np.zeros(3)))

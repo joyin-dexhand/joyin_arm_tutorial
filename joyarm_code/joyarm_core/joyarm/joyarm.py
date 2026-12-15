@@ -2269,16 +2269,12 @@ class JoyArm:
             if self._ctrl_ready():              # 读取期间可能收到保护事件
                 self._activated_ctrl_solver.step(self, frame, state)
 
-    def _is_internal_thread(self) -> bool:
-        """当前线程是否为 JoyArm 自身内部的 ctrl 线程（互斥豁免判定）。"""
-        return self._ctrl_thread is not None and threading.current_thread() is self._ctrl_thread
-
     def _fsm_guard(self, caller: str) -> bool:
         """FSM 外部指令互斥检查（arm 侧指令类方法用）；放行返回 True。
 
         FSM 运行时外部调用被拦截；ctrl 线程仅在当前控制器已就绪且处于正常 MOTION 时放行。
         """
-        if self._is_internal_thread():
+        if self._ctrl_thread is not None and threading.current_thread() is self._ctrl_thread:  # ctrl 线程互斥豁免判定
             return self._ctrl_ready()
         if self._fsm_running():
             logger.warning(
@@ -2330,7 +2326,9 @@ class JoyArm:
             else:
                 self._maintain_motion_state(cur, event)
             return
-        self._exit_motion_state(cur)
+        if cur is MotionState.MOTION:        # 退出 MOTION：先撤销许可、停线程，随后清空目标帧（下次进入重设）
+            self._stop_motion_thread()       # join 不得持运动锁
+            self._target_trajframe = None    # 清空目标帧：下次进入重设
         if cur is MotionState.MOTION and self._ctrl_periodic is not None:
             return                             # 控制线程尚未退出，不进入下一状态
         if not self._enter_motion_state(nxt, event):
@@ -2405,8 +2403,11 @@ class JoyArm:
                 return False
             if self._backend.is_connected_arm is not True:
                 return False
-            if state is MotionState.DISABLE:
-                return self._disable_clear_disable_arm()
+            if state is MotionState.DISABLE:     # 既有 DISABLE 进入序列；最后一次失能必须成功才能提交状态
+                self._motion_ready = None
+                self._backend.disable_arm()
+                self._backend.clear_error_arm()
+                return self._backend.disable_arm() == 1
             hold_q = None
             if state is MotionState.HOLD:
                 st = self._backend.get_state_arm()
@@ -2425,18 +2426,12 @@ class JoyArm:
                 self._home_arrived = False
             elif state is MotionState.HOLD:
                 self._hold_q = hold_q
-                self._backend.send_position_arm(self._hold_q)  
+                self._backend.send_position_arm(self._hold_q)
             elif (state is MotionState.DAMP and self._activated_dyn_solver is None
                     and bool((self._damping_k_gravity > 0).any())):
                 logger.warning("joyarm.py - _enter_motion_state：dynamics 域未配置，"
                                "DAMP 重力补偿不可用，退化为纯阻尼")
             return True
-
-    def _exit_motion_state(self, state: MotionState) -> None:
-        """MOTION：先撤销许可、停线程，随后清空目标帧（下次进入重设）"""
-        if state is MotionState.MOTION:
-            self._stop_motion_thread()       # join 不得持运动锁
-            self._target_trajframe = None    # 清空目标帧：下次进入重设
 
     def _maintain_motion_state(self, state: MotionState, event: SafetyEvent) -> bool:
         """每拍先确认模式/使能再维持；ZERO 到位与 DISABLE 只保持失能（确知已失能则静默不发帧）。"""
@@ -2480,13 +2475,6 @@ class JoyArm:
                     tau_ff = self._damping_k_gravity * dyn.gravity(self, q)
                 self._backend.send_mit_arm(q=np.zeros(self._n_arm), kp=np.zeros(self._n_arm), kd=self._damping_kd, tau=tau_ff)
             return True
-
-    def _disable_clear_disable_arm(self) -> bool:
-        """既有 DISABLE 进入序列；最后一次失能必须成功，不能仅凭调用完成提交状态。"""
-        self._motion_ready = None
-        self._backend.disable_arm()
-        self._backend.clear_error_arm()
-        return self._backend.disable_arm() == 1
 
     # ============================================================
     # 六、safe_monitor 与状态可视化线程体

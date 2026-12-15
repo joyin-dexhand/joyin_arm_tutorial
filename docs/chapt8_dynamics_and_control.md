@@ -7,21 +7,13 @@
 【本章定位】进阶篇·理论章，在 [第六章](chapt6_control.md) 运动学控制之上引入"力矩/动力学"维度，动力学参数来源见 [第七章](chapt7_urdf.md)（URDF 惯性）。
 【参考模板】对齐 chapt2_fkine.md（最完整的理论章范本）——数学推导 + 节末"本章实践"结构。
 【固定骨架】
-  · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
-    （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
   · 末节固定为「## 4 本章实践：JoyArm 基于动力学的控制实现」，对应脚本 joyarm_code/chapt/chapt8/chapt8_dynamics_and_control_demo.py。
 【全局写作规范】（详见 AGENTS.md）
-  · 简洁、清晰、对新手友好，避免跳跃。
-  · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
-  · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
   · 数学：行内 $...$、独立 $$...$$，动力学方程 $\bm{M}(q)\ddot{q}+\bm{C}(q,\dot{q})\dot{q}+\bm{g}(q)=\bm{\tau}$；矩阵用 \bm{}。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt8/chapt8_dynamics_and_control_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/：dynamics（动力学）/ control / fkine / joyarm。
   · 图示：配图放 docs/images/chapt8_dynamics_and_control/，未就绪用 ![图片占位：描述]()；控制/递推流程可用 mermaid。
-  · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意。
   · 惯量等参数未知用 *待补充*；跨章引用用相对链接（如 [第六章](chapt6_control.md)、[第九章](chapt9_force_control.md)）。
-  · 不写"本章小结"——第 3 行概述已替代它。
 【本章可引用的脚本/库】chapt8_dynamics_and_control_demo.py（待建）、robotics/dynamics/、robotics/control/、robotics/fkine/、joyarm/joyarm.py。
 -->
 

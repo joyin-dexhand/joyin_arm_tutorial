@@ -20,21 +20,6 @@ __all__ = ["MultiJointSmoothPolyTrajPlanner"]
 logger = logging.getLogger("joyarm_core.traj_planner_multi_joint_smooth_poly")
 
 
-def _solve_quintic(q0, dq0, ddq0, q1, dq1, ddq1, T):
-    """单段五次多项式系数求解：起点、终点的位置、速度、加速度六个边界条件的闭式解（归一化 τ）。
-
-    q0/dq0/ddq0 与 q1/dq1/ddq1 为起终点状态，T 为段时长；返回 (6, n) 系数。
-    """
-    delta = q1 - q0
-    a0 = q0
-    a1 = dq0 * T
-    a2 = 0.5 * ddq0 * T ** 2
-    a3 = 10.0 * delta - (6.0 * dq0 + 4.0 * dq1) * T + 0.5 * (ddq1 - 3.0 * ddq0) * T ** 2
-    a4 = -15.0 * delta + (8.0 * dq0 + 7.0 * dq1) * T + 0.5 * (3.0 * ddq0 - 2.0 * ddq1) * T ** 2
-    a5 = 6.0 * delta - 3.0 * (dq0 + dq1) * T + 0.5 * (ddq1 - ddq0) * T ** 2
-    return np.stack((a0, a1, a2, a3, a4, a5))
-
-
 def _solve_coupled(Ts, q0, dq0, ddq0, qs, dq_end, ddq_end):
     """多段拼接多项式系数求解：首末段四次、中间段三次多项式，按路点处位置约束与速度、加速度连续条件整体联立一次解出。
 
@@ -213,8 +198,16 @@ class MultiJointSmoothPolyTrajPlanner(TrajPlanner):
 
         # ============ 4. 解各段系数 ============
         if m == 1:
-            # 单帧：退回五次多项式
-            coeffs = _solve_quintic(q0, dq0, ddq0, qs[0], dq_end, ddq_end, float(Ts[0]))
+            # 单帧：退回五次多项式——起点、终点的位置、速度、加速度六个边界条件的闭式解（归一化 τ）
+            T = float(Ts[0])                             # 段时长
+            delta = qs[0] - q0
+            a0 = q0
+            a1 = dq0 * T
+            a2 = 0.5 * ddq0 * T ** 2
+            a3 = 10.0 * delta - (6.0 * dq0 + 4.0 * dq_end) * T + 0.5 * (ddq_end - 3.0 * ddq0) * T ** 2
+            a4 = -15.0 * delta + (8.0 * dq0 + 7.0 * dq_end) * T + 0.5 * (3.0 * ddq0 - 2.0 * ddq_end) * T ** 2
+            a5 = 6.0 * delta - 3.0 * (dq0 + dq_end) * T + 0.5 * (ddq_end - ddq0) * T ** 2
+            coeffs = np.stack((a0, a1, a2, a3, a4, a5))  # (6, n) 系数
             degs = np.array([5], dtype=int)
             offs = np.array([0], dtype=int)
         else:

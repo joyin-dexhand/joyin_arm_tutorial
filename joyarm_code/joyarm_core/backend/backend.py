@@ -614,36 +614,21 @@ class Backend(ABC):
             bk = backend_ref()   # 每 tick 现解析弱引用＝「随对象销毁自动退出」机制
             if bk is None:
                 break
-            try:
-                bk._refresh_tick(tick)
+            try:  # 单拍刷新：快照龄超半拍（0.5×tick）的族整族读状态，并按 `error` 码同步使能缓存
+                for family in ("arm", "end"):
+                    if bk._n(family) == 0 or not getattr(bk, f"_is_connected_{family}"):
+                        continue
+                    if time.time() - getattr(bk, f"_joint_state_{family}").t <= 0.5 * tick:
+                        continue
+                    if any(m is None for m in getattr(bk, f"_joint_mode_{family}")):  # 逐关节模式缓存含 None 时先补读
+                        getattr(bk, f"get_mode_{family}")()
+                    st = getattr(bk, f"get_state_{family}")()
+                    if st is not None and st.error is not None:  # `error` 为 None（硬件不提供）不推导；以硬件码为准、可自愈
+                        codes = set(np.asarray(st.error).tolist())  # 全 1→True、全 0→False、混合或含 ≥2→None
+                        setattr(bk, f"_is_enabled_{family}",
+                                True if codes == {1} else False if codes == {0} else None)
             except Exception as e:
                 logger.warning("backend.py - 低频状态刷新：单拍异常（下周期重试）：%s", e)
-
-    def _refresh_tick(self, tick: float) -> None:
-        """单拍刷新：快照龄超半拍（0.5×tick）的族整族读状态并按 `error` 码同步使能缓存；
-           逐关节模式缓存含 None 时先补 `get_mode_*`。
-        """
-        for family in ("arm", "end"):
-            if self._n(family) == 0 or not getattr(self, f"_is_connected_{family}"):
-                continue
-            if time.time() - getattr(self, f"_joint_state_{family}").t <= 0.5 * tick:
-                continue
-            if any(m is None for m in getattr(self, f"_joint_mode_{family}")):
-                getattr(self, f"get_mode_{family}")()
-            st = getattr(self, f"get_state_{family}")()
-            if st is not None:
-                self._sync_enabled(family, st.error)
-
-    def _sync_enabled(self, family: str, error: Optional[np.ndarray]) -> None:
-        """按状态码推导使能缓存：全 1→`True`、全 0→`False`、混合或含 ≥2→`None`。
-
-        `error` 为 `None`（子类/硬件不提供该量）时不推导。以硬件码为准、可自愈。
-        """
-        if error is None:
-            return
-        codes = set(np.asarray(error).tolist())
-        setattr(self, f"_is_enabled_{family}",
-                True if codes == {1} else False if codes == {0} else None)
 
     # =================== 抽象方法（子类实现） ===================
     @abstractmethod

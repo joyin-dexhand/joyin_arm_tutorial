@@ -7,20 +7,13 @@
 【本章定位】进阶篇·生态章，把前述运动学/轨迹/控制"接到 ROS2 生态"，是工程化部署的入口。
 【参考模板】概念/生态部分以对比表+命令示例为主（参考 motor.md 的环境/命令风格），集成部分用框图+脚本引用。
 【固定骨架】
-  · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
-    （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
   · 末节固定为「## 6 本章实践：JoyArm 的 ROS2 结构与实现」，对应脚本 joyarm_code/chapt/chapt10/chapt10_ros2_demo.py。
 【全局写作规范】（详见 AGENTS.md）
-  · 简洁、清晰、对新手友好，避免跳跃。
-  · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
-  · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
   · 命令/代码：ROS2 命令用 ```shell``` 围栏；节点/话题示例可用 ```python```；脚本用"脚本引用句式"。
   · 可复用核心库 joyarm_code/joyarm_core/：joyarm / control / fkine / ikine。
   · 图示：配图放 docs/images/chapt10_ros2/，节点关系图可用 mermaid ```mermaid```。
-  · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意。
   · 跨章引用用相对链接（如 [第七章](chapt7_urdf.md) URDF、[第六章](chapt6_control.md) 控制为 moveit2 底层）。
-  · 不写"本章小结"——第 3 行概述已替代它。
 【本章可引用的脚本/库】chapt10_ros2_demo.py（待建）、joyarm_ros2/src/joyarm_node（joyarm_node 包）、joyarm/joyarm.py、robotics/control/、robotics/fkine/、robotics/ikine/。
 -->
 

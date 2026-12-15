@@ -36,7 +36,6 @@
 ==============================================================================
 """
 
-import logging
 import sys
 import time
 from pathlib import Path
@@ -74,11 +73,9 @@ def pad(s: str, width: int, align: str = "left") -> str:
 # ============================================================
 # 三、自定义监视规则：任一本体关节速度越限则提出阻尼防护意见
 # ============================================================
+# 参数由监视线程每周期只读传入；规则内抛异常会被吞掉并告警
 def overspeed(state_arm, state_end, motion, event):
-    """自定义超速规则：任一本体关节 |dq| > DQ_LIMIT → 返回 DAMPING，否则 None。
-
-    参数由监视线程每周期只读传入：state_arm / state_end 为状态缓存，motion / event 为 FSM 当前状态与安全事件；规则内抛异常会被吞掉并告警。
-    """
+    """自定义超速规则：任一本体关节 |dq| > DQ_LIMIT → 返回 DAMPING，否则 None。"""
     if (state_arm is not None                              # 判空：数据不新鲜时监视线程传 None
             and np.all(np.isfinite(state_arm.dq))          # 防脏数据：dq 含 NaN/inf 时本周期放弃判定
             and np.any(np.abs(state_arm.dq) > DQ_LIMIT)):  # 任一关节速度越限 → 超速
@@ -93,7 +90,7 @@ def main() -> None:
     model = parse_model()                                       # 必填型号参数
 
     with joyArm(model) as arm:                                  # with 退出自动安全收尾（失能 + 断连）
-        # logging.basicConfig(level=logging.INFO, format="%(message)s")  # 运行期 info（FSM 状态迁移等）单行显示
+        # import logging; logging.basicConfig(level=logging.INFO, format="%(message)s")  # 运行期 info（FSM 状态迁移等）单行显示
 
         if arm.connect_arm() is not True:                       # 连接本体总线（监视仅涉 arm 侧）
             print("arm 总线连接失败：请检查电源与总线后重试")

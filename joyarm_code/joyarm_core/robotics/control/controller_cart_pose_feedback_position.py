@@ -5,7 +5,7 @@ import numpy as np
 
 from . import Controller
 from ._cartesian_common import (joint_vector, pose_error, positive_parameter,
-                                positive_scalar, positive_vector)
+                                positive_scalar, positive_vector, validate_pose)
 from ...utils.types import ControlMode, JointState, TrajFrame
 
 __all__ = ["CartPoseFeedbackPositionController"]
@@ -28,13 +28,12 @@ class CartPoseFeedbackPositionController(Controller):
         if target.pose is None:
             arm.send_position_arm(joint_vector("target.q", target.q, n))
             return True
+        validate_pose(target.pose)
         q = joint_vector("joint_state.q", None if joint_state is None else joint_state.q, n)
         if self._step_max is None:
             self._step_max = positive_vector("q_step_max", self._step_source, n)
         error = self._pose_gain * pose_error(target.pose, arm.solve_fkine(q))
-        delta_q = np.asarray(arm.get_jac_pinv_damped(q, damping=self._damping) @ error,
-                             dtype=float).reshape(-1)
-        delta_q = np.clip(joint_vector("J† pose_error", delta_q, n),
-                          -self._step_max, self._step_max)
+        delta_q = arm.get_jac_pinv_damped(q, damping=self._damping) @ error
+        delta_q = np.clip(delta_q, -self._step_max, self._step_max)
         arm.send_position_arm(q + delta_q)
         return True

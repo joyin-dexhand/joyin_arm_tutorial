@@ -1,8 +1,6 @@
 """JointPositionVelocityController —— 关节位置与速度 MIT 跟踪控制器。"""
 from __future__ import annotations
 
-import numpy as np
-
 from . import Controller
 from ._cartesian_common import joint_vector, positive_parameter, positive_vector
 from ...utils.types import ControlMode, JointState, TrajFrame

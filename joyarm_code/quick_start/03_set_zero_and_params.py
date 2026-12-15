@@ -54,14 +54,10 @@ def parse_model() -> str:
 # ============================================================
 # 二、打印格式化助手：显示宽度计算与表格列对齐补空格
 # ============================================================
-def disp_width(s: str) -> int:
-    """计算字符串的终端显示宽度（中文字符按 2 列计），用于表格列对齐。"""
-    return sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)
-
-
 def pad(s: str, width: int, align: str = "left") -> str:
     """按显示宽度补空格对齐：align="right" 右对齐（数值列），"left" 左对齐（名称列）。"""
-    gap = " " * max(width - disp_width(s), 0)    # 缺口 = 目标宽 − 显示宽（不为负）
+    w = sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)   # 字符串的终端显示宽度：中文字符按 2 列计
+    gap = " " * max(width - w, 0)                       # 缺口 = 目标宽 − 显示宽（不为负）
     return gap + s if align == "right" else s + gap
 
 

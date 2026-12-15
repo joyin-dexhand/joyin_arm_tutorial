@@ -7,20 +7,13 @@
 【本章定位】应用篇·工程章，把前述各章的状态量（关节角/速度/力矩、末端位姿/力、雅可比/奇异等）组织成"监测→防护"的安全体系。
 【参考模板】工程章以"监测量+阈值表"+"防护策略表"为主体（参考 quick_start.md 的清单/流程表风格）。
 【固定骨架】
-  · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
-    （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
   · 💡 建议补一节「## 5 本章实践：JoyArm 安全软防护策略验证」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt11/chapt11_state_viz_and_monitoring_demo.py。
 【全局写作规范】（详见 AGENTS.md）
-  · 简洁、清晰、对新手友好，避免跳跃。
-  · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
-  · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt11/chapt11_state_viz_and_monitoring_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/：joyarm / jacobian（碰撞检测/奇异）/ control（急停）；状态监测与安全策略在 ROS2 监测节点（joyarm_ros2，Ch10/11）。
   · 图示：配图放 docs/images/chapt11_state_viz_and_monitoring/（分级防护示意），未就绪用 ![图片占位：描述]()；防护流程可用 mermaid。
   · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意（安全相关尤需醒目）。
   · 阈值未知用 *待补充*；跨章引用用相对链接（如 [第四章](chapt4_jacobian.md) 雅可比、[第九章](chapt9_force_control.md) 力觉）。
-  · 不写"本章小结"——第 3 行概述已替代它。
 【本章可引用的脚本/库】chapt11_state_viz_and_monitoring_demo.py（待建）、utils/limits.py、joyarm_ros2/monitor 节点（规划）、joyarm/joyarm.py、robotics/jacobian/、robotics/control/。
 -->
 

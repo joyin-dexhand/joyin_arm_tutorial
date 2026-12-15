@@ -48,6 +48,7 @@ nav:
   - 首页: index.md
   - 使用篇:
       - 快速上手: quick_start.md
+      - 程序代码库: joyarm_code.md
       - 关节电机: motor.md
       - 机械臂整臂: arm.md
       - 末端执行器: end.md
@@ -58,7 +59,7 @@ nav:
       - 第四章 速度运动学与静力学: chapt4_jacobian.md
       - 第五章 轨迹生成: chapt5_trajectory.md
       - 第六章 运动控制: chapt6_control.md
-      - joyarm_core 库: joyarm_core.md
+      - 综合实践：抓取放置: basics_pick_and_place.md
   - 进阶篇:
       - 第七章 构型结构设计与URDF导出: chapt7_urdf.md
       - 第八章 动力学及控制: chapt8_dynamics_and_control.md

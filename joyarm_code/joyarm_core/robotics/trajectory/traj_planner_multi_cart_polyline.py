@@ -205,7 +205,7 @@ class MultiCartPolylineTrajPlanner(TrajPlanner):
                                  twist=Twist(linear=twist.linear.copy(),
                                              angular=twist.angular.copy()))
             raise RuntimeError("traj_planner_multi_cart_polyline.py - MultiCartPolylineTrajPlanner.sample：尚未规划（先经 plan 规划）")
-        t0, times, segs = self._seg                      # 先读入局部变量再定位求值（t0 ≡ times[0]）
+        _, times, segs = self._seg                       # 先读入局部变量再定位求值
         t = float(t)
         # np.searchsorted(times, t)（side="left"）定位段：早于起点钳到首段 u=0、超出全程钳到末段 u=1
         k = min(max(int(np.searchsorted(times, t, side="left")), 1), len(times) - 1) - 1

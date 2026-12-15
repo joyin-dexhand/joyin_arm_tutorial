@@ -97,16 +97,6 @@ def brief(msg, width: int = 96) -> str:
     return text if len(text) <= width else text[:width] + "……"  # 控制台一行放得下
 
 
-def quat_angle(q1, q2) -> float:
-    """两单位四元数的姿态角距（rad）：q_rel = q1* ⊗ q2，θ = 2·atan2(‖v_rel‖, |w_rel|)。
-
-    不用 2·arccos(|q1·q2|)：arccos 在 1 附近病态，点积差 1e-16 即得约 1e-8 rad 假角距；
-    atan2 形式对小角度保持机器精度。取 |w_rel| 消除 q 与 −q 双号歧义，姿态相同则为 0。
-    """
-    q_rel = quat_mul(quat_conj(q1), q2)                  # 相对旋转四元数（q1 → q2）
-    return 2.0 * float(np.arctan2(np.linalg.norm(q_rel[1:]), abs(q_rel[0])))
-
-
 # ============================================================
 # 成员枚举：REGISTRY 全量 + yaml 构造 + 适用性探测（二分口径）
 # ============================================================
@@ -318,7 +308,11 @@ def solver_consistency(poses: dict) -> tuple:
         for b in names[i + 1:]:
             pa, pb = poses[a], poses[b]                  # 一对成员的同 q 结果
             d_pos = max(d_pos, float(np.linalg.norm(pa.position - pb.position)))
-            d_ang = max(d_ang, quat_angle(pa.orientation, pb.orientation))
+            # 姿态角距（rad）：q_rel = q1* ⊗ q2，θ = 2·atan2(‖v_rel‖, |w_rel|)。不用 2·arccos(|q1·q2|)——arccos 在 1
+            # 附近病态，点积差 1e-16 即得约 1e-8 rad 假角距；atan2 形式对小角度保持机器精度；取 |w_rel| 消除
+            # q 与 −q 双号歧义，姿态相同则为 0
+            q_rel = quat_mul(quat_conj(pa.orientation), pb.orientation)   # 相对旋转四元数（pa → pb）
+            d_ang = max(d_ang, 2.0 * float(np.arctan2(np.linalg.norm(q_rel[1:]), abs(q_rel[0]))))
     return d_pos, d_ang
 
 
@@ -738,13 +732,9 @@ if not HEADLESS:
                 print(f"   meshcat 姿态刷新失败，3D 视图停用：{brief(e)}")
 
         def shutdown(self) -> None:
-            """收尾：预约删除网页视图，并终止 meshcat-server 子进程。
-
-            视图删除经 deleteLater 预约，由 dispose_window 统一冲刷执行（须先于
-            QApplication 析构，否则 WebEnginePage 晚于 profile 释放会告警甚至段错误）。
-            """
+            """收尾：预约删除网页视图，并终止 meshcat-server 子进程（释放时序见 main 收尾注释）。"""
             if self.view is not None:
-                self.view.deleteLater()                      # 预约删除（dispose_window 冲刷执行）
+                self.view.deleteLater()                      # 预约删除（main 收尾冲刷执行）
                 self.view = None
             if self._server_proc is not None:
                 try:
@@ -936,8 +926,8 @@ if not HEADLESS:
                 print("   ③ 异常路径（逐成员直连实例实测类型与消息原文）：")
             self._exc = exception_paths(arm, self._pairs, fe, self._frame_mid, verbose=verbose)  # 检查 3
             self._smoke = facade_smoke(arm, self._q_cur, fe)  # 检查 5：门面切换冒烟
-            self._build_batch_data()                         # 表 3：各成员批量对比
-            qs = self._math_q_cases()                        # 检查 1 位形组（含当前 q）
+            self._batch_rows, self._batch_max = build_batch_data(self._arm, self._pairs, self._frame_end)  # 表 3 批量对比
+            qs = math_q_cases(self._arm, self._q_cur)        # 检查 1 位形组（含当前 q）
             poses = {}                                       # {注册名: 当前 q 末端位姿}
             for name, inst in self._pairs:
                 poses[name], self._timing[name] = time_solve(inst, arm, self._q_cur, fe)  # 位姿 + 直连耗时
@@ -965,14 +955,6 @@ if not HEADLESS:
             print(f"   断言统计：{n_pass}/{n_all} 项通过（与 --headless 同口径；"
                   f"观察行 {n_obs} 项不计分母）")
             print(f"   {'启动检查' if verbose else '重算'}完成，用时 {time.perf_counter() - t0:.2f} s")
-
-        def _build_batch_data(self) -> None:
-            """构建表 3 数据（委托模块级 build_batch_data，与 headless 同源）。"""
-            self._batch_rows, self._batch_max = build_batch_data(self._arm, self._pairs, self._frame_end)
-
-        def _math_q_cases(self) -> list:
-            """检查 1 位形组（委托模块级 math_q_cases，含当前 q）。"""
-            return math_q_cases(self._arm, self._q_cur)
 
         def _fill_result_rows(self, poses: dict) -> None:
             """填表 2：逐成员当前 q 的末端位置、姿态四元数与耗时（检查结论在表 1）。"""
@@ -1049,29 +1031,6 @@ if not HEADLESS:
                 return None, "含非有限数值（NaN/inf）"
             return q, ""
 
-    # ============================================================
-    # QApplication 工厂与窗口回收
-    # ============================================================
-    def new_qapp() -> QApplication:
-        """创建 QApplication；AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）。"""
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-        return QApplication(sys.argv)
-
-    def dispose_window(win: FkineTestWindow) -> None:
-        """销毁主窗口：回收 3D 视图与 meshcat-server → 删窗口 → 立即冲刷延迟删除。
-
-        WebEnginePage 须先于 QApplication 析构释放，否则退出时报「Release of profile
-        requested but WebEnginePage still not deleted」并可能段错误（本脚本实测）；
-        不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，
-        重复数轮以覆盖视图析构级联投递的新删除事件。
-        """
-        win.meshcat_panel.shutdown()
-        win.close()
-        win.deleteLater()                                    # 整棵部件树随窗口一并删除
-        for _ in range(3):                                   # 级联删除可能再投递，冲刷数轮
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
-
 
 # ============================================================
 # 命令行入口
@@ -1096,12 +1055,24 @@ def main() -> None:
         finally:
             close_quiet(arm)                             # 异常时也收尾
         sys.exit(code)
-    app = QApplication.instance() or new_qapp()          # 复用或新建 QApplication
+    app = QApplication.instance()                        # 复用已存在的 QApplication
+    if app is None:                                      # 新建：AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        app = QApplication(sys.argv)
     win = FkineTestWindow(arm, model)                    # 主窗口（构造即跑启动检查）
     win.show()
     print("窗口已显示：左侧 3D 视图；右侧输入 q 并点击「计算」重算刷新全部表格。")
     app.exec()                                           # 交互事件循环（关窗返回）
-    dispose_window(win)                                  # 视图/窗口先于 QApplication 销毁
+    # 销毁主窗口：回收 3D 视图与 meshcat-server → 删窗口 → 立即冲刷延迟删除。WebEnginePage 须先于 QApplication 析构
+    # 释放，否则退出时报「Release of profile requested but WebEnginePage still not deleted」并可能段错误（本脚本实测）；
+    # 不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，重复数轮以覆盖视图析构
+    # 级联投递的新删除事件。
+    win.meshcat_panel.shutdown()
+    win.close()
+    win.deleteLater()                                    # 整棵部件树随窗口一并删除
+    for _ in range(3):                                   # 级联删除可能再投递，冲刷数轮
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
     close_quiet(arm)                                     # 离线收尾（幂等；静默未连接类既有告警）
 
 

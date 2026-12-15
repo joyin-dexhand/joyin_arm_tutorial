@@ -9,7 +9,7 @@
     backend/      硬件通信层：Backend（整机硬件后端接口）→ Backend<型号>（具体型号后端）
     robotics/     核心算法层：fkine / ikine / jacobian / dynamics / trajectory / control
     ─────────────────────────────────────────────
-    utils/        共享工具层：数学 / 共享数据类型 / 限位裁剪 等
+    utils/        共享工具层：数学 / 共享数据类型 / 限位构建 等
 
 命名约定：类名驼峰，文件名小写 snake_case。
 
@@ -70,7 +70,6 @@ from .utils.transforms import (
     slerp,
 )
 from .utils.limits import (
-    clamp_to_limits,
     limits_from_joint_cfgs,
     rand_within_limits,
     soft_limits_from_cfg,
@@ -140,8 +139,7 @@ __all__ = [
     "T_mul",
     "adT",
     "slerp",
-    # 共享工具：指令路径守卫 + 限位构建辅助
-    "clamp_to_limits",
+    # 共享工具：限位构建辅助
     "limits_from_joint_cfgs",
     "soft_limits_from_cfg",
     "tcp_limits_from_cfg",

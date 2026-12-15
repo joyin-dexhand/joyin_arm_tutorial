@@ -88,7 +88,7 @@ if not HEADLESS:                                         # GUI 形态专用依�
 # ============================================================
 # 全局常量（检查规模与阈值可微调；改动后须同步注释与表头口径）
 # ============================================================
-N_SAMPLES = 6                                             # ① 往返与交叉验证共用样本组数（旧版同规模）
+N_SAMPLES = 6                                             # ① 往返与交叉验证共用样本组数
 SEED_ROUNDTRIP = 2040                                     # ① 随机种子（本域号段；往返样本可复现）
 SEED_ALLSTAT = 2041                                       # ② 随机种子（全解统计批次，与 ① 区分）
 N_ALL_RAND = 60                                           # ② 全解统计随机目标组数（秒级）
@@ -133,11 +133,6 @@ def fmt_vec(vec, nd: int = 3) -> str:
     return "[" + ", ".join(f"{float(v):+.{nd}f}" for v in vec) + "]"  # 逗号+空格分隔便于阅读
 
 
-def fmt_ms(seconds: float) -> str:
-    """求解耗时格式化（毫秒，3 位小数）。"""
-    return f"{seconds * 1e3:.3f} ms"                          # 秒转毫秒
-
-
 def brief(msg, width: int = 96) -> str:
     """异常/消息单行摘要：折叠换行与多余空白，超宽截断加省略号。"""
     text = " ".join(str(msg).split())                         # C++ 异常消息为多行，压成单行
@@ -155,17 +150,6 @@ def pose_gap(pose_ref, pose_chk) -> tuple:
     R_rel = np.asarray(pose_ref.T[:3, :3]) @ np.asarray(pose_chk.T[:3, :3]).T  # 相对旋转 R_ref·R_chkᵀ
     d_rot = float(np.arccos(np.clip((np.trace(R_rel) - 1.0) / 2.0, -1.0, 1.0)))  # 等效旋转角
     return d_pos, d_rot                                        # 返回 (m, rad) 二元组
-
-
-def wrap_dist(q_a, q_b) -> float:
-    """两组关节角的「整圈折算」距离：逐关节角差折算到 (-π, π] 后取欧氏范数。
-
-    全解类解会做 ±2π 平移以贴近限位区间，与迭代类解可能相差整圈但构型等价，
-    折算后的距离才能反映二者是否为同一构型。
-    """
-    dq = np.asarray(q_a, dtype=float) - np.asarray(q_b, dtype=float)  # 逐关节角差
-    dq = np.arctan2(np.sin(dq), np.cos(dq))                    # 等价角折算到 (-π, π]
-    return float(np.linalg.norm(dq))                           # 折算后欧氏范数
 
 
 # ============================================================
@@ -241,21 +225,19 @@ def ok_members(members: list) -> list:
 # ============================================================
 # 能力分类（判断依据是类型能力，不是注册名）
 # ============================================================
-def overrides_solve_all(solver) -> bool:
-    """成员是否覆写 solve_all：有该方法且非 IkineSolver 基类默认实现（默认抛 NotImplementedError）。"""
-    return (hasattr(type(solver), "solve_all")
-            and type(solver).solve_all is not IkineSolver.solve_all)  # 类级方法对象比对（不调用）
-
-
 def classify_members(pairs: list) -> dict:
     """按能力把探测通过成员分为两类（判断依据是类型能力，不是注册名）。
+
+    成员是否覆写 solve_all：有该方法且非 IkineSolver 基类默认实现（默认抛 NotImplementedError）；
+    判定用类级方法对象比对，不调用。
 
     :param pairs: 探测通过成员 [(注册名, 实例)]（实例来自 build_members 构造口径）。
     :return: {"all": [...], "iter": [...]}——覆写 solve_all 的全解类 / 未覆写的迭代类。
     """
     out = {"all": [], "iter": []}                              # 两类成员名
     for name, inst in pairs:
-        (out["all"] if overrides_solve_all(inst) else out["iter"]).append(name)
+        is_all = hasattr(type(inst), "solve_all") and type(inst).solve_all is not IkineSolver.solve_all
+        (out["all"] if is_all else out["iter"]).append(name)
     return out
 
 
@@ -272,22 +254,6 @@ def inst_solve_all(inst, arm, pose, **kw):
     return inst.solve_all(arm, pose, **kw)
 
 
-def timed_solve(inst, arm, pose, frame_end: str, q0) -> tuple:
-    """当前目标位姿直连计时求解：返回 (IKResult, 去极值均值耗时秒)。
-
-    先解一次取结果（兼作计时预热），再直连计时 N_TIMING 次，剔除最大最小后
-    取中间 3 次均值（与 fkine_test 同口径，直连实例不含门面校验开销）。
-    """
-    res = inst_solve(inst, arm, pose, frame_end, q0)           # 结果取首次求解（含类型路径）
-    samples = []                                               # 逐次耗时（秒）
-    for _ in range(N_TIMING):                                  # 同一目标直连求解 N_TIMING 次
-        t1 = time.perf_counter()                               # 单次计时起点
-        inst_solve(inst, arm, pose, frame_end, q0)             # 直连实例计时（与激活项无关）
-        samples.append(time.perf_counter() - t1)               # 单次耗时入表
-    mid = sorted(samples)[1:-1]                                # 剔除最大与最小，余 N_TIMING - 2 次
-    return res, sum(mid) / len(mid)                            # (结果, 中间段均值耗时)
-
-
 # ============================================================
 # ① 数学/契约自检：全员 FK→IK 往返 + 迭代类参数敏感性 + 全解类选解契约
 # ============================================================
@@ -301,7 +267,7 @@ def check_roundtrip(arm, name: str, inst, frame_end: str, verbose: bool = False)
     :return: {"rows": [(q_rand, pose, res, d_pos, d_rot)], "n_ok", "max_pos", "max_rot", "mean_iter"}。
     """
     rng = np.random.default_rng(SEED_ROUNDTRIP)                # 固定种子：往返样本可复现（逐成员同批目标）
-    q_home = np.asarray(arm.home_arm, dtype=float)             # q0 统一 home（旧版同口径）
+    q_home = np.asarray(arm.home_arm, dtype=float)             # q0 统一 home
     rows = []                                                  # 逐样本记录
     for q_rand in rand_within_limits(arm.joint_limits_soft_arm, size=N_SAMPLES, rng=rng):
         pose = arm.solve_fkine(q_rand)                         # 正运动学：q_rand → 目标位姿
@@ -425,10 +391,10 @@ def check_all_stats(arm, name: str, inst, verbose: bool = False) -> dict:
 
 
 def check_sample_all(arm, name: str, inst, poses, verbose: bool = False) -> list:
-    """样本全解统计（旧版③表口径）：①逐目标位姿经 solve_all，逐行报告全解规模。
+    """样本全解统计：①逐目标位姿经 solve_all，逐行报告全解规模。
 
     :param poses: 目标位姿列表（① 的往返样本位姿）。
-    :return: [(全解数 K, 软限位内有效解数, success, err)]——与旧版列口径一致。
+    :return: [(全解数 K, 软限位内有效解数, success, err)]。
     """
     soft = arm.joint_limits_soft_arm                           # 软限位：有效解判定基准
     rows = []                                                  # 逐样本统计记录
@@ -558,22 +524,13 @@ def check_cross(arm, name_iter: str, inst_iter, name_all: str, inst_all,
     rows = []                                                  # 逐样本交叉记录
     d_max = (0.0, 0.0)                                         # 收敛组距离滚动最大值 (欧氏, 折算)
     n_conv = 0                                                 # 收敛且可比的样本数
-    q_home = np.asarray(arm.home_arm, dtype=float)             # 两成员同起点/参考口径
-    for i, (q_rand, pose, _, _, _) in enumerate(rt_rows):
-        res_it = inst_solve(inst_iter, arm, pose, frame_end, q_home, tol=CROSS_TOL_NUM)  # 紧容差复解
-        r_all = inst_solve_all(inst_all, arm, pose)            # 全解类全解 (K, n)
-        k = int(np.asarray(r_all.q).shape[0])                  # 全解数 K
-        if res_it.q is not None and k:                         # 迭代解与全解集均可用才比距离
-            dists = np.linalg.norm(np.asarray(r_all.q) - res_it.q, axis=1)  # 到每组解的欧氏距离
-            k_near = int(np.argmin(dists))                     # 最近解下标（0 基）
-            d_plain = float(dists[k_near])                     # 最近欧氏距离
-            d_wrap = wrap_dist(np.asarray(r_all.q)[k_near], res_it.q)  # 同一解的整圈折算距离
-            if res_it.success:                                 # 仅收敛组计入一致性统计
-                n_conv += 1
-                d_max = (max(d_max[0], d_plain), max(d_max[1], d_wrap))
-            rows.append((i + 1, res_it.success, k, d_plain, d_wrap, k_near + 1))
-        else:                                                  # 缺任一侧结果时距离列记 None
-            rows.append((i + 1, res_it.success, k, None, None, None))
+    for i, (_q_rand, pose, _, _, _) in enumerate(rt_rows):
+        it_ok, k, d_plain, d_wrap, k_near = cross_one(         # 逐样本交叉比对（紧容差复解 → 最近距离）
+            arm, inst_iter, inst_all, frame_end, pose)
+        if it_ok and d_plain is not None:                      # 仅收敛且可比组计入一致性统计
+            n_conv += 1
+            d_max = (max(d_max[0], d_plain), max(d_max[1], d_wrap))
+        rows.append((i + 1, it_ok, k, d_plain, d_wrap, k_near))
     data = {"rows": rows, "n_conv": n_conv, "d_max": d_max, "n_cmp": len(rows)}
     if verbose:
         print(f"   [{name_iter} ↔ {name_all}] 迭代类解以紧容差 tol={CROSS_TOL_NUM:.0e} 复解后比对"
@@ -591,18 +548,20 @@ def check_cross(arm, name_iter: str, inst_iter, name_all: str, inst_all,
 
 
 def cross_one(arm, inst_iter, inst_all, frame_end: str, pose) -> tuple:
-    """单个目标位姿的两类成员交叉比对（GUI 当前输入行 / headless 复用 ④ 口径）。
-
-    :return: (K, d_plain, d_wrap, k_near)——全解类解数与迭代类紧容差解的最近距离；无可比时距离为 None。
-    """
-    res_it = inst_solve(inst_iter, arm, pose, frame_end, arm.home_arm, tol=CROSS_TOL_NUM)  # 紧容差迭代解
-    r_all = inst_solve_all(inst_all, arm, pose)                # 全解类全解
-    k = int(np.asarray(r_all.q).shape[0])
-    if res_it.q is None or not k:
-        return k, None, None, None
-    dists = np.linalg.norm(np.asarray(r_all.q) - res_it.q, axis=1)
-    k_near = int(np.argmin(dists))
-    return k, float(dists[k_near]), wrap_dist(np.asarray(r_all.q)[k_near], res_it.q), k_near + 1
+    """单个目标位姿的两类成员交叉比对（④ 逐样本行与 GUI 当前输入行共用）→ (success, K, d_plain, d_wrap, k_near)。"""
+    res_it = inst_solve(inst_iter, arm, pose, frame_end, arm.home_arm, tol=CROSS_TOL_NUM)  # 紧容差迭代解（q0 = home）
+    r_all = inst_solve_all(inst_all, arm, pose)                # 全解类全解 (K, n)
+    k = int(np.asarray(r_all.q).shape[0])                      # 全解数 K
+    if res_it.q is None or not k:                              # 迭代解与全解集须均可用才比距离；缺任一侧则后三项记 None
+        return res_it.success, k, None, None, None
+    dists = np.linalg.norm(np.asarray(r_all.q) - res_it.q, axis=1)  # 到每组解的欧氏距离
+    k_near = int(np.argmin(dists))                             # 最近解下标（0 基）
+    d_plain = float(dists[k_near])                             # 最近欧氏距离
+    # 整圈折算距离：全解类解会做 ±2π 平移以贴近限位区间，与迭代类解可能相差整圈但构型等价，须折算后再比
+    dq = np.asarray(np.asarray(r_all.q)[k_near], dtype=float) - np.asarray(res_it.q, dtype=float)  # 逐关节角差
+    dq = np.arctan2(np.sin(dq), np.cos(dq))                    # 等价角折算到 (-π, π]
+    d_wrap = float(np.linalg.norm(dq))                         # 折算后欧氏范数
+    return res_it.success, k, d_plain, d_wrap, k_near + 1      # 最近解号转 1 基
 
 
 # ============================================================
@@ -994,13 +953,9 @@ if not HEADLESS:
                 print(f"   meshcat 姿态刷新失败，3D 视图停用：{brief(e)}")
 
         def shutdown(self) -> None:
-            """收尾：预约删除网页视图，并终止 meshcat-server 子进程。
-
-            视图删除经 deleteLater 预约，由 dispose_window 统一冲刷执行（须先于
-            QApplication 析构，否则 WebEnginePage 晚于 profile 释放会告警甚至段错误）。
-            """
+            """收尾：预约删除网页视图，并终止 meshcat-server 子进程（释放时序见 main 收尾注释）。"""
             if self.view is not None:
-                self.view.deleteLater()                      # 预约删除（dispose_window 冲刷执行）
+                self.view.deleteLater()                      # 预约删除（main 收尾冲刷执行）
                 self.view = None
             if self._server_proc is not None:
                 try:
@@ -1190,20 +1145,12 @@ if not HEADLESS:
             """交叉对比配对列表 [(迭代类, 全解类)]；空表 = 无可比（表 3 与交叉列显「—」）。"""
             return [(i, a) for a in self._cls["all"] for i in self._cls["iter"]]
 
-        def _cross_headers(self) -> tuple:
-            """表 3 列头：首个配对的两成员名入列头；无配对时用通用名（全表显「—」）。"""
-            pairs = self._cross_pairs()
-            if pairs:
-                it, al = pairs[0]                            # GUI 展示首个配对（多配对明细见控制台）
-                return ("样本", f"{it} success", f"{al} K",
-                        "最近欧氏距离 (rad)", "整圈折算 (rad)", "最近解号")
-            return ("样本", "迭代解 success", "全解 K",
-                    "最近欧氏距离 (rad)", "整圈折算 (rad)", "最近解号")
-
         def _build_cross_table(self) -> QGroupBox:
             """表 3「多解对比表」：首个配对的往返样本 + 当前输入行 + 汇总行（收敛组最大距离）。"""
             n_rows = N_SAMPLES + 2                           # 数据 6 行（样本）+ 当前输入 + 汇总
-            headers = self._cross_headers()                  # 列头（首个配对成员名入列头）
+            pairs = self._cross_pairs()                      # 交叉配对；空表 = 无可比（表 3 全显「—」）
+            it, al = pairs[0] if pairs else ("迭代解", "全解")    # 列头取首个配对的成员名（多配对明细见控制台）
+            headers = ("样本", f"{it} success", f"{al} K", "最近欧氏距离 (rad)", "整圈折算 (rad)", "最近解号")
             box = QGroupBox("多解对比表（迭代解 ↔ 全解集）")  # 表 3 分组框
             v = QVBoxLayout(box)                             # 分组内纵向布局
             n_col = len(headers)                             # 列数（6）
@@ -1249,9 +1196,15 @@ if not HEADLESS:
             self._asserts = build_assertions(self._data)     # 断言清单（与 headless 同装配）
             self._results, self._timing = {}, {}             # 当前目标结果与耗时
             for name in self._names:                         # 表 2：逐成员直连解当前目标
-                res, sec = timed_solve(self._insts[name], arm, pose, self._fe, arm.home_arm)  # 结果 + 耗时
+                res = inst_solve(self._insts[name], arm, pose, self._fe, arm.home_arm)  # 结果取首次求解（含类型路径；兼作计时预热）
+                samples = []                                 # 逐次耗时（秒）
+                for _ in range(N_TIMING):                    # 同一目标直连求解 N_TIMING 次
+                    t1 = time.perf_counter()                 # 单次计时起点
+                    inst_solve(self._insts[name], arm, pose, self._fe, arm.home_arm)  # 直连实例计时（与激活项无关）
+                    samples.append(time.perf_counter() - t1)  # 单次耗时入表
+                mid = sorted(samples)[1:-1]                  # 剔除最大与最小，余 N_TIMING - 2 次
                 self._results[name] = res
-                self._timing[name] = sec
+                self._timing[name] = sum(mid) / len(mid)     # 中间段均值耗时（与 fkine_test 同口径，直连实例不含门面校验开销）
             self._fill_cross_rows()                          # 表 3（样本行来自 ④ 数据 + 当前输入行）
             self._fill_result_rows()                         # 表 2
             self._fill_check_rows()                          # 表 1
@@ -1275,7 +1228,7 @@ if not HEADLESS:
                 self._set_cross_row(r, f"样本 {idx}", it_ok, k, d_plain, d_wrap, k_near)
                 if it_ok and d_plain is not None:            # 收敛且可比才计入汇总
                     self._cross_max = (max(self._cross_max[0], d_plain), max(self._cross_max[1], d_wrap))
-            k, d_plain, d_wrap, k_near = cross_one(          # 当前输入（④ 口径，直连实例）
+            _, k, d_plain, d_wrap, k_near = cross_one(       # 当前输入（④ 口径，直连实例）
                 self._arm, self._insts[it], self._insts[al], self._fe, self._pose_cur)
             it_ok = self._results[it].success                # 迭代类成员默认 tol 解是否收敛
             self._set_cross_row(N_SAMPLES, "当前输入", it_ok, k, d_plain, d_wrap, k_near)
@@ -1315,7 +1268,7 @@ if not HEADLESS:
                                else "位置范数 m + 姿态范数 rad 之和；实际回代残差见本行耗时列悬浮")
                 self._set_cell(self.result_table, r, 4, f"{res.n_iter}",
                                "迭代类 = 全部起点迭代数之和" if is_iter else "全解类恒 0")
-                self._set_cell(self.result_table, r, 5, fmt_ms(self._timing[name]),
+                self._set_cell(self.result_table, r, 5, f"{self._timing[name] * 1e3:.3f} ms",  # 耗时：秒转毫秒，保留 3 位小数
                                f"FK 回代分项误差：位置 {d_pos:.2e} m、姿态 {d_rot:.2e} rad")
 
         def _fill_check_rows(self) -> None:
@@ -1437,33 +1390,6 @@ if not HEADLESS:
 
 
 # ============================================================
-# QApplication 工厂与窗口回收（GUI 形态）
-# ============================================================
-if not HEADLESS:
-
-    def new_qapp() -> QApplication:
-        """创建 QApplication；AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）。"""
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-        return QApplication(sys.argv)
-
-
-    def dispose_window(win: IkineTestWindow) -> None:
-        """销毁主窗口：回收 3D 视图与 meshcat-server → 删窗口 → 立即冲刷延迟删除。
-
-        WebEnginePage 须先于 QApplication 析构释放，否则退出时报「Release of profile
-        requested but WebEnginePage still not deleted」并可能段错误（本脚本实测）；
-        不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，
-        重复数轮以覆盖视图析构级联投递的新删除事件。
-        """
-        win.meshcat_panel.shutdown()
-        win.close()
-        win.deleteLater()                                    # 整棵部件树随窗口一并删除
-        for _ in range(3):                                   # 级联删除可能再投递，冲刷数轮
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
-
-
-# ============================================================
 # 离线收尾与命令行入口（两形态共用）
 # ============================================================
 def close_quiet(arm) -> None:
@@ -1500,7 +1426,10 @@ def main() -> None:
         finally:
             close_quiet(arm)                                 # 离线收尾（静默未连接类既有告警）
         return
-    app = QApplication.instance() or new_qapp()              # 复用或新建 QApplication
+    app = QApplication.instance()                            # 复用已存在的 QApplication
+    if app is None:                                          # 新建：AA_ShareOpenGLContexts 须在构造之前设置（WebEngine 要求）
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        app = QApplication(sys.argv)
     win = IkineTestWindow(arm, model)                        # 主窗口（构造即跑启动检查）
     res_disp = win._results[win._disp]                       # 3D 显示成员的启动目标解
     if res_disp.q is not None:
@@ -1508,7 +1437,16 @@ def main() -> None:
     win.show()
     print("窗口已显示：左侧 3D 解位形；右侧输入目标位姿（xyz + rpy）并点击「计算」重算刷新全部表格。")
     app.exec()                                               # 交互事件循环（关窗返回）
-    dispose_window(win)                                      # 视图/窗口先于 QApplication 销毁
+    # 销毁主窗口：回收 3D 视图与 meshcat-server → 删窗口 → 立即冲刷延迟删除。WebEnginePage 须先于 QApplication 析构
+    # 释放，否则退出时报「Release of profile requested but WebEnginePage still not deleted」并可能段错误（本脚本实测）；
+    # 不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，重复数轮以覆盖视图析构
+    # 级联投递的新删除事件。
+    win.meshcat_panel.shutdown()
+    win.close()
+    win.deleteLater()                                        # 整棵部件树随窗口一并删除
+    for _ in range(3):                                       # 级联删除可能再投递，冲刷数轮
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
     close_quiet(arm)                                         # 离线收尾（幂等；静默未连接类既有告警）
 
 

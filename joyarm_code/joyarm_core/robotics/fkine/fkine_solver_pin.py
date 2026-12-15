@@ -19,25 +19,6 @@ from ...utils.types import Pose
 __all__ = ["PinFkineSolver"]
 
 
-def _frame_id(model, frame) -> int:
-    """frame 名/序号 → 模型内帧索引。
-
-    pin `getFrameId` 查不到帧名时静默返回 `nframes` 哨兵，须在此拦截；
-    越界与负索引一并拒绝（负值经无符号 C++ 类型产生晦涩错误）。
-
-    :param model: pin 模型。
-    :param frame: frame 名或序号。
-    :return: frame 索引 `int`。
-    :raises ValueError: frame 在模型中不存在或索引越界。
-    """
-    fid = int(frame) if isinstance(frame, (int, np.integer)) else model.getFrameId(str(frame))
-    if not 0 <= fid < model.nframes:
-        raise ValueError(
-            f"fkine_solver_pin.py - PinFkineSolver：frame {frame!r} 在模型中未找到；"
-            f"可用frame：{[f.name for f in model.frames]}")
-    return fid
-
-
 class PinFkineSolver(FkineSolver):
     """基于 Pinocchio 的正运动学实现：`q` → 指定 frame 在基座系下的位姿。"""
 
@@ -54,6 +35,12 @@ class PinFkineSolver(FkineSolver):
         """
         model = arm.pin_model
         data = pin.Data(model)
-        fid = _frame_id(model, frame)
+        # getFrameId 查不到帧名时静默返回 nframes 哨兵，须在此拦截；
+        # 越界与负索引一并拒绝（负值经无符号 C++ 类型产生晦涩错误）。
+        fid = int(frame) if isinstance(frame, (int, np.integer)) else model.getFrameId(str(frame))
+        if not 0 <= fid < model.nframes:
+            raise ValueError(
+                f"fkine_solver_pin.py - PinFkineSolver：frame {frame!r} 在模型中未找到；"
+                f"可用frame：{[f.name for f in model.frames]}")
         pin.forwardKinematics(model, data, np.asarray(q, dtype=float))
         return Pose.from_T(pin.updateFramePlacement(model, data, fid).homogeneous)

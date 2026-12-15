@@ -60,29 +60,13 @@ def ask_model(models: list):
         models = listArm()                        # 重列可用型号
 
 
-def choose_model(models: list):
-    """选定型号：命令行参数有效则直用，否则交互输入；返回型号名或 None。"""
-    if len(sys.argv) > 1:                         # 有命令行参数：校验后直接使用
-        name = sys.argv[1].strip()                # 只取第 1 个参数作型号名
-        if name in models:                        # 参数同样必须在可用列表内
-            return name
-        print(f"命令行参数『{name}』不是可用型号，可用列表如下：")
-        listArm()                                 # 列出可用型号供对照
-        sys.exit(1)                               # 退出码 1，区别于正常退出
-    return ask_model(models)                      # 无参数 → 交互输入循环
-
-
 # ============================================================
 # 二、打印格式化助手：表格对齐与数值显示
 # ============================================================
-def disp_width(s: str) -> int:
-    """字符串的终端显示宽度：中文等全角字符计 2，ASCII 计 1。"""
-    return sum(2 if ord(c) > 0x2E80 else 1 for c in s)
-
-
 def pad(s: str, width: int, align: str = "left") -> str:
     """按显示宽度补空格，使中文表头与数值混排的表格列对齐。"""
-    gap = " " * max(width - disp_width(s), 0)     # 缺口 = 目标宽 − 显示宽（不为负）
+    w = sum(2 if ord(c) > 0x2E80 else 1 for c in s)   # 字符串的终端显示宽度：中文等全角字符计 2，ASCII 计 1
+    gap = " " * max(width - w, 0)                     # 缺口 = 目标宽 − 显示宽（不为负）
     return gap + s if align == "right" else s + gap
 
 
@@ -104,13 +88,6 @@ def vec_str(v) -> str:
 # ============================================================
 # 三、核心信息分节打印
 # ============================================================
-def _lim_cells(lim, i: int) -> list:
-    """取限位对象第 i 关节的 (q_min, q_max, dq_max, tau_max)；未配置时全为 None。"""
-    if lim is None:
-        return [None, None, None, None]
-    return [float(a[i]) for a in (lim.q_min, lim.q_max, lim.dq_max, lim.tau_max)]
-
-
 def print_limits_table(title: str, names, limits, kind: str) -> None:
     """打印一段（arm 或 end）逐关节限位表，kind 传「硬」或「软」。"""
     note = ("取自 cfg backend 段各关节条目，指令下发前据此裁剪"
@@ -121,22 +98,11 @@ def print_limits_table(title: str, names, limits, kind: str) -> None:
     widths = [11, 11, 12, 12, 12]
     print(pad(heads[0], widths[0]) + "".join(pad(h, w, "right") for h, w in zip(heads[1:], widths[1:])))  # 表头行
     for i in range(len(names) if names else 0):   # 每个关节一行
-        cells = _lim_cells(limits, i)
+        if limits is None:                        # 未配置时全为 None
+            cells = [None, None, None, None]
+        else:                                     # 取限位对象第 i 关节的 (q_min, q_max, dq_max, tau_max)
+            cells = [float(a[i]) for a in (limits.q_min, limits.q_max, limits.dq_max, limits.tau_max)]
         print(pad(str(names[i]), widths[0]) + "".join(fmt_num(c, w) for c, w in zip(cells, widths[1:])))  # 名称左对齐，数值右对齐
-
-
-def print_solver_domains(arm) -> None:
-    """打印求解器六域各自的激活求解器与注册数（切换演示见例程 05）。"""
-    domains = [                                   # (域名, 激活查询, 注册清单查询)
-        ("fkine", arm.get_activated_fkine_solver, arm.get_fkine_solvers),
-        ("ikine", arm.get_activated_ikine_solver, arm.get_ikine_solvers),
-        ("jacobian", arm.get_activated_jac_solver, arm.get_jac_solvers),
-        ("dynamics", arm.get_activated_dyn_solver, arm.get_dyn_solvers),
-        ("trajectory", arm.get_activated_traj_solver, arm.get_traj_solvers),
-        ("control", arm.get_activated_ctrl_solver, arm.get_ctrl_solvers),
-    ]
-    for name, get_act, get_all in domains:        # 每域一行：当前激活 + 注册数
-        print(f"   {pad(name, 13)}激活：{get_act()}（已注册 {len(get_all())} 个）")
 
 
 def create_and_show(name: str) -> None:
@@ -172,7 +138,16 @@ def create_and_show(name: str) -> None:
 
     title = f"⑥ 运行频率与求解器六域：plan_hz = {arm.plan_hz}，ctrl_hz = {arm.ctrl_hz}"
     print("=" * 10 + f" {title} " + "=" * max(46 - len(title), 2) + " ")
-    print_solver_domains(arm)
+    domains = [                                   # (域名, 激活查询, 注册清单查询)；切换演示见例程 05
+        ("fkine", arm.get_activated_fkine_solver, arm.get_fkine_solvers),
+        ("ikine", arm.get_activated_ikine_solver, arm.get_ikine_solvers),
+        ("jacobian", arm.get_activated_jac_solver, arm.get_jac_solvers),
+        ("dynamics", arm.get_activated_dyn_solver, arm.get_dyn_solvers),
+        ("trajectory", arm.get_activated_traj_solver, arm.get_traj_solvers),
+        ("control", arm.get_activated_ctrl_solver, arm.get_ctrl_solvers),
+    ]
+    for domain, get_act, get_all in domains:      # 每域一行：当前激活 + 注册数
+        print(f"   {pad(domain, 13)}激活：{get_act()}（已注册 {len(get_all())} 个）")
 
     arm.close()                                   # 显式安全收尾（离线仅停线程并清缓存）
     print("========== 运行完毕（收尾时「arm 未连接……豁免跳过」类日志为正常提示）。 ============ ")
@@ -184,7 +159,14 @@ def main() -> None:
     """主流程：列出可用型号 → 选定型号 → 创建对象并分节打印核心信息。"""
     print("========== ① 可用机械臂型号（库函数 listArm() 扫描 config） ========= ")
     models = listArm()                            # 打印可用型号列表与判断规则并返回
-    name = choose_model(models)                   # 命令行参数优先，否则交互输入
+    if len(sys.argv) > 1:                         # 有命令行参数：校验后直接使用
+        name = sys.argv[1].strip()                # 只取第 1 个参数作型号名
+        if name not in models:                    # 参数同样必须在可用列表内
+            print(f"命令行参数『{name}』不是可用型号，可用列表如下：")
+            listArm()                             # 列出可用型号供对照
+            sys.exit(1)                           # 退出码 1，区别于正常退出
+    else:
+        name = ask_model(models)                  # 无参数 → 交互输入循环
     if name is None:                              # q 退出 / 输入流结束：不创建对象
         return
     create_and_show(name)

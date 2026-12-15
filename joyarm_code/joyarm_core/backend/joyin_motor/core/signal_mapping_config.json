@@ -1,0 +1,45 @@
+{
+  "default_profile": "protocol_raw",
+  "profiles": {
+    "protocol_raw": {
+      "description": "协议原始整数，factor=1 表示发送/接收不做物理量换算",
+      "voltage": { "factor": 1.0, "offset": 0.0, "unit": "mV" },
+      "pwm": { "factor": 1.0, "offset": 0.0, "unit": "raw" },
+      "current": { "factor": 1.0, "offset": 0.0, "unit": "10mA" },
+      "velocity": { "factor": 1.0, "offset": 0.0, "unit": "RPM" },
+      "position": { "factor": 1.0, "offset": 0.0, "unit": "cnt" }
+    },
+    "engineering_si": {
+      "description": "常用工程单位：mV、A、RPM、cnt（电流协议 10mA/bit）",
+      "voltage": { "factor": 1.0, "offset": 0.0, "unit": "mV" },
+      "pwm": { "factor": 1.0, "offset": 0.0, "unit": "raw" },
+      "current": { "factor": 0.01, "offset": 0.0, "unit": "A" },
+      "velocity": { "factor": 1.0, "offset": 0.0, "unit": "RPM" },
+      "position": { "factor": 1.0, "offset": 0.0, "unit": "cnt" }
+    },
+    "J1_unit_profile": {
+      "description": "10Nm   10mA→Nm, RPM→rad/s, cnt→rad, [Before The Gear]",
+      "voltage": { "factor": 0.01, "offset": 0.0, "unit": "V" },
+      "pwm": { "factor": 1.0, "offset": 0.0, "unit": "raw" },
+      "current": { "factor": 0.0161, "offset": 0.0, "unit": "Nm" },
+      "velocity": { "factor": 0.002908882086657, "offset": 0.0, "unit": "rad/s" },
+      "position": { "factor": 2.663161090079e-6, "offset": 0.0, "unit": "rad" }
+    },
+    "J2_unit_profile": {
+      "description": "25Nm 10mA→Nm, RPM→rad/s, cnt→rad",
+      "voltage": { "factor": 0.01, "offset": 0.0, "unit": "V" },
+      "pwm": { "factor": 1.0, "offset": 0.0, "unit": "raw" },
+      "current": { "factor": 0.0199, "offset": 0.0, "unit": "Nm" },
+      "velocity": { "factor": 0.002908882086657, "offset": 0.0, "unit": "rad/s" },
+      "position": { "factor": 2.663161090079e-6, "offset": 0.0, "unit": "rad" }
+    },
+    "J3_unit_profile": {
+      "description": "55Nm 10mA→Nm, RPM→rad/s, cnt→rad",
+      "voltage": { "factor": 0.01, "offset": 0.0, "unit": "V" },
+      "pwm": { "factor": 1.0, "offset": 0.0, "unit": "raw" },
+      "current": { "factor": 0.0182, "offset": 0.0, "unit": "Nm" },
+      "velocity": { "factor": 0.002908882086657, "offset": 0.0, "unit": "rad/s" },
+      "position": { "factor": 2.663161090079e-6, "offset": 0.0, "unit": "rad" }
+    }
+  }
+}

@@ -1,5 +1,4 @@
-"""关节/末端限位守卫 + 限位构建/采样辅助
-"""
+"""关节/末端限位构建/采样辅助。"""
 from __future__ import annotations
 
 import logging
@@ -9,43 +8,9 @@ import numpy as np
 
 from .types import JointLimits, TcpLimits
 
-__all__ = ["clamp_to_limits", "limits_from_joint_cfgs", "soft_limits_from_cfg",
-           "tcp_limits_from_cfg", "rand_within_limits"]
+__all__ = ["limits_from_joint_cfgs", "soft_limits_from_cfg", "tcp_limits_from_cfg", "rand_within_limits"]
 
 logger = logging.getLogger("joyarm_core.utils.limits")
-
-
-# ============================================================
-# 限位裁剪（clamp_to_limits：指令越限就近裁剪）
-# ============================================================
-def clamp_to_limits(targets: np.ndarray, limits: JointLimits) -> np.ndarray:
-    """运动指令逐元素裁剪到关节限位内；返回与 `targets` 同形状。
-
-    :param targets: `(n,)` 或 `(N,n)` 目标关节角，弧度。
-    :raises ValueError: 限位 `q_min > q_max`（配置错误）、标量输入、末维与限位不匹配。
-    """
-    targets = np.asarray(targets, dtype=float)
-    q_min = np.asarray(limits.q_min, dtype=float)
-    q_max = np.asarray(limits.q_max, dtype=float)
-
-    # q_min > q_max 属配置错误，静默裁剪会掩盖问题
-    bad = np.where(q_min > q_max)[0]
-    if bad.size > 0:
-        raise ValueError(
-            f"limits.py - clamp_to_limits：限位配置错误 q_min > q_max（关节索引 {bad.tolist()}）")
-
-    # 标量（0-d）拦截：shape[-1] 会 IndexError
-    if targets.ndim == 0:
-        raise ValueError(
-            "limits.py - clamp_to_limits：目标关节角不能是标量，需为 (n,) 或 (N,n) 数组")
-
-    if targets.shape[-1] != q_min.shape[0]:
-        raise ValueError(
-            f"limits.py - clamp_to_limits：目标关节角最后一维 {targets.shape[-1]} "
-            f"与限位维度 {q_min.shape[0]} 不匹配"
-        )
-    # np.clip 广播裁剪：低于 q_min 抬到 q_min，高于 q_max 压到 q_max，支持 (n,)/(N,n)
-    return np.clip(targets, q_min, q_max)
 
 
 # ============================================================
@@ -54,7 +19,7 @@ def clamp_to_limits(targets: np.ndarray, limits: JointLimits) -> np.ndarray:
 def limits_from_joint_cfgs(joint_cfgs: list) -> Optional[JointLimits]:
     """从 config 关节条目列表解析**硬限位**（arm/end 同构；空列表返回 `None`）。
 
-    `q_min`/`q_max`/`dq_max`/`tau_max`（rad / rad/s / N·m，）。
+    `q_min`/`q_max`/`dq_max`/`tau_max`（rad / rad/s / N·m）。
 
     :param joint_cfgs: `backend.arm.joints` / `backend.end.joints` 条目列表。
     """
@@ -62,14 +27,10 @@ def limits_from_joint_cfgs(joint_cfgs: list) -> Optional[JointLimits]:
     if not joints:
         return None
 
-    def _num(j, key, default):
-        v = j.get(key)
-        return float(v) if v is not None else default
-
     def _arr(key, default):
         vals = []
         for idx, j in enumerate(joints):
-            v = _num(j, key, default)
+            v = float(j[key]) if j.get(key) is not None else default
             if not np.isfinite(v):  # NaN/inf → 回退未限位，防 np.clip 产 NaN 指令下发
                 logger.warning("limits.py - limits_from_joint_cfgs：joint『%s』%s 为 NaN/inf，回退未限位 %s",
                                j.get("name", f"joint{idx}"), key, default)

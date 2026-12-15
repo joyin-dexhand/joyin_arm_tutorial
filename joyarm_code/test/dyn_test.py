@@ -76,7 +76,7 @@ HEADLESS = "--headless" in sys.argv                      # 顶层预解析：Tru
 # ============================================================
 # 全局常量（检查规模、种子与阈值；改动后须同步注释与表头口径）
 # ============================================================
-N_RAND = 6                                               # 检查 ②⑤：软限位内随机位形组数（旧版要求 ≥5）
+N_RAND = 6                                               # 检查 ②⑤：软限位内随机位形组数
 SEED_RAND_Q = 2080                                       # 检查 ②⑤ 随机位形种子（dynamics 域号段）
 SEED_RAND_DQ = 2081                                      # 检查 ⑤ 随机 dq/ddq 种子（与位形种子区分）
 SEED_RAND_POSE = 2082                                    # 检查 ⑥⑦ rand 位形种子（单组软限位内随机）
@@ -959,19 +959,6 @@ if not HEADLESS:
                 return None, "含非有限数值（NaN/inf）"
             return vals, ""
 
-    def new_qapp() -> QApplication:
-        """创建 QApplication（本域无 WebEngine，无需 AA_ShareOpenGLContexts）。"""
-        return QApplication(sys.argv)
-
-    def dispose_window(win: DynTestWindow) -> None:
-        """销毁主窗口：close + deleteLater + 冲刷数轮延迟删除（部件须先于 QApplication 析构）。"""
-        win.close()
-        win.deleteLater()
-        for _ in range(3):                               # 级联删除可能再投递，冲刷数轮
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
-
-
 # ============================================================
 # 收尾与命令行入口
 # ============================================================
@@ -1001,12 +988,18 @@ def main() -> None:
         finally:
             close_quiet(arm)
         sys.exit(0 if ok else 1)                         # 全过 0、任一未过 1
-    app = QApplication.instance() or new_qapp()          # 复用或新建 QApplication
+    # 本域无 WebEngine：新建 QApplication 时无需先设 AA_ShareOpenGLContexts
+    app = QApplication.instance() or QApplication(sys.argv)   # 复用或新建 QApplication
     win = DynTestWindow(arm, model)                      # 构造即跑启动检查
     win.show()
     print("窗口已显示：修改 q（dq/ddq 可选）后点击「计算」重算刷新全部表格。")
     app.exec()
-    dispose_window(win)
+    # 销毁主窗口：close + deleteLater + 冲刷数轮延迟删除（部件须先于 QApplication 析构）
+    win.close()
+    win.deleteLater()
+    for _ in range(3):                                   # 级联删除可能再投递，冲刷数轮
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
     close_quiet(arm)
 
 

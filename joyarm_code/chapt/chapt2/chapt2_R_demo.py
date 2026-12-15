@@ -25,7 +25,7 @@
 
     # 数值简单实例：RPY = (0, 0, 90)（单位：度），即绕 Z 轴转 90°
       特点：{B} 的 x 轴转到 {A} 的 y 方向、y 轴转到 -x 方向、z 轴不变；
-      
+
       "开始计算"后另外三组应为：
       · 轴角     k = (0, 0, 1)，θ = 90°
       · 四元数   q = (0.707, 0, 0, 0.707)
@@ -251,8 +251,7 @@ class RConvDemoWindow(QMainWindow):
                 sp.setValue(v)
 
     def _reset_defaults(self):
-        """全局"重设默认值"：四组输入回默认（对应 R = 单位阵）。仅重置输入；
-        3D 与各分区数值等"开始计算"再刷新。"""
+        """重设默认值：四组输入回默认（对应 R = 单位阵）；仅重置输入，3D 与各分区数值待"开始计算"再刷新。"""
         for sp, v in zip(self.rpy_spins, (0.0, 0.0, 0.0)):
             with QSignalBlocker(sp):
                 sp.setValue(v)
@@ -333,9 +332,7 @@ class RConvDemoWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 回写与刷新
     def _refresh_from_R(self, R: np.ndarray, write_rpy: bool = True):
-        """以 R 为唯一真相，把 R 的规范表示回写各分区，并重绘 3D。
-        write_rpy=False 时跳过 RPY 分区（输入源为 RPY，保留用户输入原值）。
-        所有回写均以 QSignalBlocker 阻断信号，防止触发额外刷新。"""
+        """以 R 为唯一真相把规范表示回写各分区并重绘 3D；write_rpy=False 跳过 RPY 分区（保留输入原值）；回写均以 QSignalBlocker 阻断信号防额外刷新。"""
         self._R = R
 
         # RPY 分区：规范解（本组为输入源时保留原值，便于对比不同 RPY 对应同一姿态）

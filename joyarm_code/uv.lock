@@ -582,6 +582,7 @@ dependencies = [
     { name = "pyserial" },
     { name = "pyside6" },
     { name = "pyyaml" },
+    { name = "pyzmq" },
 ]
 
 [package.dev-dependencies]
@@ -599,6 +600,7 @@ requires-dist = [
     { name = "pyserial", specifier = ">=3.5" },
     { name = "pyside6", specifier = ">=6.5.2" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "pyzmq" },
 ]
 
 [package.metadata.requires-dev]

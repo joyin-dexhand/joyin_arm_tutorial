@@ -17,7 +17,7 @@ JoyArm 自上而下分三层，上层只面向抽象基类编程，型号差异�
 | 抽象基类 | `joyarm_core/backend/backend.py` | 校验/裁剪/模式门禁/状态刷新等全部通用编排 |
 | 型号子类 | `joyarm_core/backend/backend_<型号>.py`（官方为 `backend_<版本>.py`） | 只做单关节/单总线的厂商协议操作（本 skill 产物） |
 
-选型链路：型号子类在 `joyarm_core/backend/__init__.py` 的 `REGISTRY` 注册表登记 → 型号 yaml 的 `backend.name` 键填注册名 → 创建 `joyArm("<型号>")` 时按 yaml 自动装配对应子类。注册名 = 子类文件名去 `.py`（如 `backend_rebot_arm_b601_dm` ↔ 类 `BackendRebotArmB601DM`）。backend 与型号一一对应，注册命名因来源而异：第三方 `backend_<型号>` ↔ `<型号>`，官方 `backend_<版本>` ↔ `joyarm_<版本>`；两类来源本 skill 均支持。
+选型链路：型号子类在 `joyarm_core/backend/__init__.py` 的 `REGISTRY` 注册表登记 → 型号 yaml 的 `backend.name` 键填注册名 → 创建 `joyArm("<型号>")` 时按 yaml 自动装配对应子类。注册名 = 子类文件名去 `.py`（如 `backend_rebot_arm_b601_dm` ↔ 类 `BackendRebotArmB601DM`）；第三方与官方两类来源的命名对照见 §2 表，本 skill 均支持。
 
 子类三条架构约束（详见 [assets/backend_template.py](assets/backend_template.py) 文件头）：**不得新增公开方法/属性**（上层只面向基类）；**不在子类重复基类已做的操作**（校验/裁剪/门禁由基类负责）；失败**上抛异常或返回 `False`/`None`** 即可（基类统一转 warn 优雅降级）。
 
@@ -149,5 +149,3 @@ python joyarm_core/backend/backend_verify.py --sub=backend_<型号> --step=all  
 ```
 
 安全机制：编号按风险递进；中危交互确认（`--yes` 跳过）；**高危（使能/写参数/运动发送/清错）强制交互输入 yes，`--yes` 不放行，非终端自动 SKIP**；38 设置零点为极高危，仅显式 `--step=38` 且二次确认才执行。退出码：全 PASS/SKIP = 0，任一 FAIL = 1，用法错误 = 2。
-
-基类契约的离线自检见本 skill 的 [scripts/backend_check.py](scripts/backend_check.py)（模板与基类内核集校验，日常接入不必手动执行）。

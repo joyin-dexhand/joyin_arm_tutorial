@@ -7,21 +7,13 @@
 【本章定位】应用篇·集成章，讲机械臂"对外"的人机/环境交互接口，为 [第十五章](chapt15_comprehensive_project.md) 综合项目提供输入输出手段。
 【参考模板】各节统一用"方案对比表 + 接入示例"风格（参考 quick_start.md / chapt1_intro.md 的对比表）。
 【固定骨架】
-  · 第 1 行：H1 章标题（章号用汉字）；第 3 行须是「> 📌 **概述**：……」blockquote 摘要
-    （不加标题级别，一句话式概括全章、加粗关键词、点明各节逻辑流、点出末节实践）。
   · 正文按 ## → ### → #### 展开，顶级 ## 之间不加分隔线。
   · 💡 建议补一节「## 7 本章实践：多模态用户接口集成」对齐全教程"节末实践"惯例，对应脚本 joyarm_code/chapt/chapt13/chapt13_user_interface_demo.py。
 【全局写作规范】（详见 AGENTS.md）
-  · 简洁、清晰、对新手友好，避免跳跃。
-  · 表格一律 `:---:` 居中（每列都写），无需向用户确认。
-  · 标题编号：H2 阿拉伯数字每章从 1 重新编号；H3 为"父H2.序号"；章号用汉字。
-  · 代码：优先用"脚本引用句式"——「对应脚本位于 `joyarm_code/chapt/chapt13/chapt13_user_interface_demo.py`，使用说明见脚本头部注释。」
   · 可复用核心库 joyarm_code/joyarm_core/：vision（视觉）/ viz（可视化/UI）/ joyarm。
   · 图示：配图放 docs/images/chapt13_user_interface/（各接口示意/标定图），未就绪用 ![图片占位：描述]()。
-  · callout：> 💡 直觉/口诀  ｜  > 📌 重要说明/跨章引用  ｜  > ⚠️ 警告/注意。
   · 跨章引用用相对链接（如 [第十二章](chapt12_teleoperation.md) 体感/VR、[第十五章](chapt15_comprehensive_project.md) 综合项目）。
   · 未知参数/型号用 *待补充*。
-  · 不写"本章小结"——第 3 行概述已替代它。
 【本章可引用的脚本/库】chapt13_user_interface_demo.py（待建）、joyarm_core/apps/vision.py（规划）、viz.py（待建，建议 quick_start/ 或 joyarm_core/apps/）、joyarm/joyarm.py、joyarm_ros2/src/joyarm_node（joyarm_node 包）。
 -->
 

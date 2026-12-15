@@ -84,16 +84,6 @@ def _u2can_prefix(can_id: int) -> bytes:
                   can_id & 0xFF, (can_id >> 8) & 0xFF, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00))
 
 
-def _param_echo_ok(echo, value: float, is_uint: bool) -> bool:
-    """参数写回显核对：uint 精确等值；float 与写入值的 float32 位型比（rel/abs 容差 1e-3）。"""
-    if echo is None:
-        return False
-    if is_uint:
-        return echo == int(value)
-    v32 = struct.unpack("<f", struct.pack("<f", value))[0]
-    return abs(echo - v32) <= 1e-3 * max(1.0, abs(v32))
-
-
 class _DMMotor:
     """DM 单电机协议数据（模块私有）：总线标识、位域量程、预构建发送帧、状态快照与参数应答槽。"""
 
@@ -243,7 +233,10 @@ class _DMBus:
                     t0 = time.monotonic()
                     self.write(frame)
                     if self._tx_event.wait(_TX_TIMEOUT) and motor.param_t >= t0:
-                        if _param_echo_ok(motor.param_val, value, is_uint):
+                        echo = motor.param_val  # 回显核对：uint 精确等值；float 与写入值的 float32 位型比（rel/abs 容差 1e-3）
+                        v32 = struct.unpack("<f", struct.pack("<f", value))[0]
+                        if echo is not None and (echo == int(value) if is_uint
+                                                 else abs(echo - v32) <= 1e-3 * max(1.0, abs(v32))):
                             return
             finally:
                 self._tx_motor, self._tx_rid = None, -1

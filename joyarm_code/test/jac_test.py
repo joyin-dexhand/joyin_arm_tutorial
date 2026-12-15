@@ -113,23 +113,17 @@ ROW_H = 26                                     # 表格固定行高（px）：�
 # ============================================================
 # 格式化与数值辅助（控制台与表格统一口径）
 # ============================================================
-def disp_w(text: str) -> int:
-    """字符串的终端显示宽度：CJK 全角字符按 2 列、其余按 1 列计。
-
-    f-string 的 :<n 只按字符个数补空格，中文表头会错位，故自算显示宽度。
-    """
-    return sum(2 if ord(c) > 0x2E80 else 1 for c in text)   # 0x2E80 起为 CJK 区段的粗略分界
-
-
-def pad(text: str, width: int, align: str = ">") -> str:
-    """按显示宽度补空格对齐：align='>' 右对齐（数值列），'<' 左对齐（文本列）。"""
-    gap = max(width - disp_w(text), 0)         # 防负数：超宽时不截断、只不补
-    return " " * gap + text if align == ">" else text + " " * gap  # 按对齐方向补空格
-
-
 def row(cells: list, widths: list, aligns: list) -> str:
-    """拼一行表格文本：cells 逐列按 widths / aligns 对齐后以两空格连接。"""
-    return "  ".join(pad(c, w, a) for c, w, a in zip(cells, widths, aligns))  # 逐列对齐拼接
+    """拼一行表格文本：cells 逐列按显示宽度补空格对齐（aligns '>' 右对齐数值列、'<' 左对齐文本列），再以两空格连接。
+
+    显示宽度 = CJK 全角字符（码位 > 0x2E80，CJK 区段的粗略分界）按 2 列、其余按 1 列计——f-string 的 :<n
+    只按字符个数补空格，中文表头会错位，故自算；超宽的列不截断、只不补。
+    """
+    texts = []                                 # 逐列对齐后的文本
+    for text, width, align in zip(cells, widths, aligns):
+        gap = max(width - sum(2 if ord(c) > 0x2E80 else 1 for c in text), 0)   # 防负数：超宽时不截断、只不补
+        texts.append(" " * gap + text if align == ">" else text + " " * gap)   # 按对齐方向补空格
+    return "  ".join(texts)                    # 逐列对齐拼接
 
 
 def fmt(v, nd: int = 4) -> str:
@@ -168,20 +162,6 @@ def jac_numeric(arm, q: np.ndarray, frame: str, h: float = H_DIFF) -> np.ndarray
     return J                                   # 形状与 get_jac 相同，可逐元素比对
 
 
-def singularity_metrics(J: np.ndarray) -> tuple:
-    """由雅可比计算奇异值分析四指标。
-
-    :param J: `(6,n)` 雅可比矩阵。
-    :return: (σ_min, σ_max, 条件数 σ_max/σ_min, 可操作度 √det(JJᵀ))。
-    """
-    s = np.linalg.svd(J, compute_uv=False)     # 奇异值降序排列：s[0]=σ_max，s[-1]=σ_min
-    s_min, s_max = float(s[-1]), float(s[0])   # 转内置 float，便于格式化
-    cond = s_max / s_min if s_min > 0.0 else float("inf")  # σ_min=0（奇异）时条件数无穷大
-    det = float(np.linalg.det(J @ J.T))        # 可操作度定义式中的 det(JJᵀ)
-    mani = float(np.sqrt(det)) if det > 0.0 else 0.0  # det≤0（浮点误差/降秩）时取 0
-    return s_min, s_max, cond, mani            # 四元组一并返回
-
-
 def typical_configs(arm) -> list:
     """五个特征位形 [(名称, 说明, q), ...]：cfg 三构型 + 2 个种子随机位形（全型号派生）。
 
@@ -201,11 +181,6 @@ def typical_configs(arm) -> list:
         ("rand-1", "软限位内随机（种子 2050）", np.asarray(rands[0], dtype=float)),  # 种子随机位形 1
         ("rand-2", "软限位内随机（种子 2050）", np.asarray(rands[1], dtype=float)),  # 种子随机位形 2
     ]
-
-
-def singularity_class(s_min: float) -> str:
-    """按 σ_min 裕度分档：≥SING_GOOD 良态 / ≥SING_BAD 条件较差 / 更低接近奇异。"""
-    return "良态" if s_min >= SING_GOOD else ("条件较差" if s_min >= SING_BAD else "接近奇异")  # 阈值见常量
 
 
 def yaml_jac_specs(model: str) -> dict:
@@ -507,10 +482,17 @@ def check_singularity(arm, insts: dict, frame: str, verbose: bool = True) -> dic
     for name, inst in insts.items():
         rows, metrics, ok = [], {}, True       # 指标行 / 缓存（检查 ⑥ 复用）/ 有限性结论
         for cname, _, q in configs:
-            s_min, s_max, cond, mani = singularity_metrics(inst.jac(arm, q, frame))  # J(q) → 四指标
+            J = inst.jac(arm, q, frame)                  # 该位形的解析雅可比（直连被测成员）
+            s = np.linalg.svd(J, compute_uv=False)       # 奇异值降序排列：s[0]=σ_max，s[-1]=σ_min
+            s_min, s_max = float(s[-1]), float(s[0])     # 转内置 float，便于格式化
+            cond = s_max / s_min if s_min > 0.0 else float("inf")  # σ_min=0（奇异）时条件数无穷大
+            det = float(np.linalg.det(J @ J.T))          # 可操作度定义式中的 det(JJᵀ)
+            mani = float(np.sqrt(det)) if det > 0.0 else 0.0  # det≤0（浮点误差/降秩）时取 0
             metrics[cname] = (s_min, s_max, cond, mani)  # 缓存备用（供检查 ⑥ 上界）
             ok = ok and bool(np.all(np.isfinite([s_min, s_max, mani])))  # NaN/inf 即未过（cond=∞ 允许）
-            rows.append((cname, s_min, s_max, cond, mani, singularity_class(s_min)))
+            # 按 σ_min 裕度分档：≥SING_GOOD 良态 / ≥SING_BAD 条件较差 / 更低接近奇异（阈值见常量）
+            rows.append((cname, s_min, s_max, cond, mani,
+                         "良态" if s_min >= SING_GOOD else ("条件较差" if s_min >= SING_BAD else "接近奇异")))
         best = min(metrics, key=lambda c: metrics[c][2])   # 条件数最小 = 最远离奇异
         worst = max(metrics, key=lambda c: metrics[c][2])  # 条件数最大 = 最接近奇异
         worst_mani = min(metrics, key=lambda c: metrics[c][3])  # 可操作度最小 = 灵巧度最差
@@ -1068,29 +1050,6 @@ if not HEADLESS:
 
 
 # ============================================================
-# QApplication 工厂与窗口回收（GUI 形态）
-# ============================================================
-if not HEADLESS:
-
-    def new_qapp() -> QApplication:
-        """创建 QApplication（本域无 3D/WebEngine，仍按蓝本先行设置共享 OpenGL 上下文）。"""
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-        return QApplication(sys.argv)
-
-    def dispose_window(win: "JacTestWindow") -> None:
-        """销毁主窗口：关窗 → 预约删除 → 立即冲刷延迟删除事件（无 meshcat 子进程可回收）。
-
-        不在事件循环内时 deleteLater 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，
-        重复数轮以覆盖部件析构级联投递的新删除事件（与 fkine_test.py 同法）。
-        """
-        win.close()
-        win.deleteLater()                        # 整棵部件树随窗口一并删除
-        for _ in range(3):                       # 级联删除可能再投递，冲刷数轮
-            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QApplication.processEvents()
-
-
-# ============================================================
 # 命令行入口
 # ============================================================
 def main() -> None:
@@ -1110,12 +1069,22 @@ def main() -> None:
         run_headless(model)                      # 纯 CLI 报告（内部自设退出码并收尾）
         return
     arm = joyArm(model)                          # 离线创建（无需硬件）
-    app = QApplication.instance() or new_qapp()  # 复用或新建 QApplication
+    app = QApplication.instance()                # 复用已存在的 QApplication
+    if app is None:                              # 新建 QApplication：本域无 3D/WebEngine，仍按蓝本先行设置共享 OpenGL 上下文
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+        app = QApplication(sys.argv)
     win = JacTestWindow(arm, model)              # 主窗口（构造即跑启动检查）
     win.show()
     print("窗口已显示：输入 q 并点击「计算」重算刷新四张表格。")
     app.exec()                                   # 交互事件循环（关窗返回）
-    dispose_window(win)                          # 窗口先于 QApplication 销毁
+    # 销毁主窗口：关窗 → 预约删除 → 立即冲刷延迟删除事件（无 meshcat 子进程可回收）。不在事件循环内时 deleteLater
+    # 不会自动执行，故显式 sendPostedEvents(DeferredDelete)，重复数轮以覆盖部件析构级联投递的新删除事件（与
+    # fkine_test.py 同法）。
+    win.close()
+    win.deleteLater()                            # 整棵部件树随窗口一并删除
+    for _ in range(3):                           # 级联删除可能再投递，冲刷数轮
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
     close_quiet(arm)                             # 离线收尾（幂等；静默未连接类既有告警）
 
 

@@ -12,17 +12,6 @@ from . import JacobianSolver
 __all__ = ["PinJacobianSolver"]
 
 
-def _frame_id(model, frame) -> int:
-    """帧名/索引 → 帧索引；未找到抛错（getFrameId 静默返回哨兵，须拦截）。"""
-    fid = int(frame) if isinstance(frame, (int, np.integer)) \
-        else model.getFrameId(str(frame))
-    if not 0 <= fid < model.nframes:   # 拒越界与负索引
-        raise ValueError(
-            f"jacobian_solver_pin.py - PinJacobianSolver：帧 {frame!r} 在模型中"
-            f"未找到；可用帧：{[f.name for f in model.frames]}")
-    return fid
-
-
 class PinJacobianSolver(JacobianSolver):
     """雅可比默认实现：`J(q) = ∂x/∂q`（pinocchio 帧雅可比）。"""
 
@@ -36,7 +25,9 @@ class PinJacobianSolver(JacobianSolver):
         """
         model = arm.pin_model
         data = pin.Data(model)                  # 私有草稿纸：无共享可变状态
-        fid = _frame_id(model, frame)
-        return pin.computeFrameJacobian(model, data,
-                                        np.asarray(q, dtype=float), fid,
-                                        pin.LOCAL_WORLD_ALIGNED)
+        fid = int(frame) if isinstance(frame, (int, np.integer)) else model.getFrameId(str(frame))
+        if not 0 <= fid < model.nframes:   # getFrameId 查不到帧名时静默返回 nframes 哨兵，须拦截；拒越界与负索引
+            raise ValueError(
+                f"jacobian_solver_pin.py - PinJacobianSolver：帧 {frame!r} 在模型中"
+                f"未找到；可用帧：{[f.name for f in model.frames]}")
+        return pin.computeFrameJacobian(model, data, np.asarray(q, dtype=float), fid, pin.LOCAL_WORLD_ALIGNED)

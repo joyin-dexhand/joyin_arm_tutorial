@@ -70,7 +70,6 @@ def main() -> None:
         print(f"已连接 {model}（{arm.n_arm} 关节），home = {q_home} rad")
         print(f"traj 求解器：{arm.get_traj_solvers()}（默认激活 {arm.get_activated_traj_solver()}）")
         print(f"ctrl 求解器：{arm.get_ctrl_solvers()}（默认激活 {arm.get_activated_ctrl_solver()}）")
-        # 规划器的注册名与构造参数（如梯形的 v_max/a）配置在 config/<型号>.yaml 的 robotics.trajectory 段。
         q_goal = q_home.copy()                            # 目标位形：关节 2 小幅偏移
         q_goal[1] -= 0.2
         q_mid = q_home.copy()                             # 中途路点：关节 2 半小幅偏移

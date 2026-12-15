@@ -31,7 +31,6 @@ class Response:
     settling_time: float
     damping_ratio: float
     saturation_ratio: float
-    max_control: float
 
 
 def simulate(mode: str = "PD", kp: float = 18.0, ki: float = 0.0, kd: float = 5.2,
@@ -91,18 +90,8 @@ def simulate(mode: str = "PD", kp: float = 18.0, ki: float = 0.0, kd: float = 5.
     )
     return Response(
         t, q, dq, u, overshoot, steady_error, settling_time, damping_ratio,
-        100.0 * saturated / max(1, n - 1), float(np.max(np.abs(u))),
+        100.0 * saturated / max(1, n - 1),
     )
-
-
-def print_headless() -> None:
-    """打印四种控制方式的指标，供无图形环境验证。"""
-    print("第六章 Demo｜单关节闭环响应")
-    print("控制方式       阻尼比      超调/%      稳态误差/rad     饱和占比/%")
-    for mode in ("开环", "P", "PD", "PID"):
-        response = simulate(mode, ki=3.0)
-        print(f"{mode:<8} {response.damping_ratio:10.3f} {response.overshoot:11.2f} "
-              f"{response.steady_error:16.4f} {response.saturation_ratio:13.2f}")
 
 
 def run_gui() -> None:
@@ -333,7 +322,12 @@ def main() -> None:
     parser.add_argument("--headless", action="store_true", help="不打开 GUI，仅打印典型响应指标")
     args = parser.parse_args()
     if args.headless:
-        print_headless()
+        print("第六章 Demo｜单关节闭环响应")
+        print("控制方式       阻尼比      超调/%      稳态误差/rad     饱和占比/%")
+        for mode in ("开环", "P", "PD", "PID"):
+            response = simulate(mode, ki=3.0)
+            print(f"{mode:<8} {response.damping_ratio:10.3f} {response.overshoot:11.2f} "
+                  f"{response.steady_error:16.4f} {response.saturation_ratio:13.2f}")
     else:
         run_gui()
 

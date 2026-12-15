@@ -162,7 +162,7 @@
     <parent link="link3" />
     <child link="link4" />
     <axis xyz="0 0 1" />
-    <limit lower="-1.57" upper="1.57" effort="9" velocity="8" />
+    <limit lower="-1.57" upper="2.1" effort="9" velocity="8" />
   </joint>
 
   <!-- ============================ link5 =========================== -->

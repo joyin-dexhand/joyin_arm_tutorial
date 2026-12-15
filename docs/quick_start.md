@@ -82,7 +82,7 @@
 
 机械臂零位姿态
 
-| 步骤 | 操作内容 | 操作 | 操作演示图 |
+| 步骤 | 具体操作 | 操作目的 | 操作演示图 |
 |:---:|:---:|:---:|:---:|
 | 1 | 安装并启动上位机 | 便于测试和运动可视化 | *待补充* |
 | 2 | 机械臂置于零位姿态 | 保持零位稳定姿态，防止发生意外移位 | *待补充* |
@@ -95,11 +95,7 @@
 
 ### 6.2 整臂功能调试
 
-| 步骤 | 具体操作 | 操作目的 | 操作演示图 |
-|:---:|:---:|:---:|:---:|
-| 1 | 上电与自检 | 完成整机供电与状态检查 | 无 |
-| 2 | 确保机械臂位于零位姿态 | 使各关节处于零位附近 | *待补充* |
-| 3 | 运行自动零位标定功能或程序 | 标定各关节零位置 | *待补充* |
+*待补充*
 
 ## 7 运行实例例程（待进一步更新：参考第二节视频）
 
@@ -120,19 +116,19 @@ uv sync                    # 创建环境并安装全部依赖
 
 ### 7.2 全部例程一览表
 
-快速上手的示例程序位于 `joyarm_code/quick_start/`；运行命令时均需位于 `joyarm_code/` 目录下；所有例程的功能介绍和运行方式均位于对应代码文件头部的注释文档中。
+快速上手的示例程序位于 `joyarm_code/quick_start/`；所有例程的功能介绍和运行方式均位于对应代码文件头部的注释文档中。
 
 | 例程 | 运行条件 | 启动命令 | 说明 |
 |:---:|:---:|:---:|:---:|
-| 01 对象创建与信息打印 | 离线 | `uv run python quick_start/01_arm_create_and_print.py <型号>` | 调用函数 listArm() 列出全部可用型号，交互或命令行参数指定型号创建 JoyArm 对象，格式化打印关节、限位、特征位形与六域求解器等核心信息 |
-| 02 硬件连接与状态读取 | 真机 | `uv run python quick_start/02_connect_and_read_state.py <型号>` | 连接并使能本体与末端电机总线，用两种读法对照读取关节状态、故障码与电机参数，全程不主动运动 |
-| 03 标零与参数设置 | 真机 | `uv run python quick_start/03_set_zero_and_params.py <型号>` | 连接后 get_error / check_error / clear_error 的 arm/end 双族查询与清错，set_zero_arm / end 标零、pos_kp 电机参数「读原值 → 写新值 → 读回核对」演示（均输入 yes 确认后执行、默认跳过） |
-| 04 直通硬件电机指令 | 真机 | `uv run python quick_start/04_direct_motor_command.py <型号>` | FSM 未运行时直通硬件电机：位置/速度/MIT 三模式指令（arm/end 双侧）、末端夹爪动作与 FSM 互斥说明 |
-| 05 机器人学在线计算与求解器设置 | 真机 | `uv run python quick_start/05_robotics_solvers_and_math.py <型号>` | 六域 18 个求解器方法与热切换；机器人学数学计算（q/dq 等参数缺省取真机状态缓存）；到位判断与关节角随机采样；重力补偿演示 |
-| 06 基于运动状态机的运动 | 真机 | `uv run python quick_start/06_fsm_motion.py <型号>` | 启动运动状态机等待自动迁移至 MOTION，下发关节与笛卡尔目标实际运动，演示 HOLD 事件切换与回零收尾 |
-| 07 安全监视器 | 真机 | `uv run python quick_start/07_safety_monitor.py <型号>` | 单脚本即可运行：先例程内自动启动 FSM，再挂接自定义超速规则触发 DAMP 阻尼防护，演示处理原因与恢复流程（无需另开终端先跑 06） |
-| 08 示教与轨迹复现 | 真机 | `uv run python quick_start/08_teach_replay.py <型号>` | 发送 DAMPING 事件切入阻尼态拖动示教，50 Hz 录制关节轨迹，抽帧作路点逐点下发复现 |
-| 09 综合抓取演示 | 真机 | `uv run python quick_start/09_pick_and_place.py <型号>` | solve_fkine / solve_ikine 构造上方点与抓取点，FSM 托管运动 + 夹爪开闭，完成抓取—放置闭环 |
+| 01 对象创建与信息打印 | 离线 | `uv run python quick_start/01_arm_create_and_print.py <型号>` | 列出可用型号，按指定型号创建 JoyArm 对象并打印关节、限位等核心信息 |
+| 02 硬件连接与状态读取 | 真机 | `uv run python quick_start/02_connect_and_read_state.py <型号>` | 连接并使能本体与末端电机，读取关节状态、故障码与电机参数，全程不主动运动 |
+| 03 标零与参数设置 | 真机 | `uv run python quick_start/03_set_zero_and_params.py <型号>` | 故障码查询与清除、零位标定、电机参数读写；标零与参数写入需输入 yes 确认，默认跳过 |
+| 04 直通硬件电机指令 | 真机 | `uv run python quick_start/04_direct_motor_command.py <型号>` | 运动状态机未运行时直接向电机下发位置、速度、MIT 指令与末端夹爪动作 |
+| 05 机器人学在线计算与求解器设置 | 真机 | `uv run python quick_start/05_robotics_solvers_and_math.py <型号>` | 查询与热切换求解器，演示正逆运动学、雅可比、动力学计算、到位判断、关节角随机采样与重力补偿 |
+| 06 基于运动状态机的运动 | 真机 | `uv run python quick_start/06_fsm_motion.py <型号>` | 启动运动状态机做小幅运动，演示安全事件切换、拖动示教与回零收尾 |
+| 07 安全监视器 | 真机 | `uv run python quick_start/07_safety_monitor.py <型号>` | 可单独运行（无需先运行 06）；挂接自定义超速规则，演示阻尼防护的触发与复位 |
+| 08 示教与轨迹复现 | 待实现 | — | 发送 DAMPING 事件切入阻尼态拖动示教，50 Hz 录制关节轨迹，抽帧作路点逐点下发复现 |
+| 09 综合抓取演示 | 待实现 | — | solve_fkine / solve_ikine 构造上方点与抓取点，运动状态机托管运动 + 夹爪开闭，完成抓取—放置闭环 |
 
 ## 8 完整资料汇总
 

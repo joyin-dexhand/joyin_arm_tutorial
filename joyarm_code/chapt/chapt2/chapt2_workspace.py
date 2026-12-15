@@ -22,7 +22,7 @@
     # 2. 运行本脚本
     uv run python chapt/chapt2/chapt2_workspace.py <型号>  # 如：rebot_arm_b601_dm
 
-    # 注：点云颜色表示末端位置到基座原点的距离（紫近黄色）；体积由体素法估算，随采样数增多仍缓慢变大。
+    # 注：点云颜色表示末端位置到基座原点的距离（紫近黄远）；体积由体素法估算，随采样数增多仍缓慢变大。
 
 ==============================================================================
 """
@@ -92,7 +92,7 @@ def main() -> None:
     ax_xy.set(title="俯视图（X-Y）", xlabel="x (m)", ylabel="y (m)", aspect="equal")
     ax_xz.set(title="侧视图（X-Z）", xlabel="x (m)", ylabel="z (m)", aspect="equal")
 
-    # 机械臂构型：基座原点 → 各关节帧 → 末端帧连成折线；所以构型用 pin 版求
+    # 机械臂构型：基座原点 → 各关节帧 → 末端帧连成折线
     arm.set_fkine_solver("pin_fkine_solver")                # 临时切 pin 版求各帧位置
     frames = list(arm.get_joint_names_arm()) + [arm.get_config()["joyarm"]["frame_end"]]
     skeleton = np.array([[0.0, 0.0, 0.0]] + [arm.solve_fkine(arm.home_arm, f).position for f in frames])
