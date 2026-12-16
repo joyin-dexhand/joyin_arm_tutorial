@@ -1,29 +1,24 @@
 """
 ==============================================================================
-基础篇综合实践：抓取放置（真机脚本）
+基础篇综合实践：抓取放置（真机）
 ==============================================================================
 【功能概要】
     1. 连接硬件并进入 home 状态：连接并使能机械臂与夹爪，启动运动状态机，机械臂自动回到 home 后静止；
-    2. 获取路点位姿序列 → 逆解求解 → 逆解预检（机械臂停在 home 时完成）：由六维抓取、放置位姿、高度偏移与
-       上方点高度生成四个路点，用解析法取软限位内离前一路点最近的解，再预检路点是否在工作空间电子围栏内；
-    3. 逐段执行：关节空间搬运 + 笛卡尔竖直直线进退 + 夹爪开合，每段之后停顿，逐段等待到位并打印误差；
-    4. 异常处理：逆解无解、预检不过或执行中出意外时锁定当前姿态、不下发下一个目标，打印告警，
-       待人工输入 yes 后再回零结束任务；
-    5. 记录运行数据：运行中逐次采样关节与末端状态，结束后打印逐段汇总表，
-       并把采样数据与三张统计图存到 output/basics_pick_and_place/（每次运行覆盖）。
+    2. 获取路点位姿序列 → 逆解求解 → 逆解预检（机械臂停在 home）：由抓取/放置位姿与上方点高度生成四个路点，
+        用运动学逆解求解器逐路点求数值逆解（前一路点的解作初值参考），最后预检路点是否在工作空间电子围栏内；
+    3. 逐段执行：走关节空间搬运 + 走笛卡尔直线进退 + 夹爪开合，每路段间停顿，逐段等待到位并打印误差；
+    4. 异常处理：逆解无解、预检不过或执行中出意外时锁定当前姿态并打印告警，待人工 yes 后回零结束任务；
+    5. 记录运行数据：运行过程中采样关节与末端状态，结束后打印汇总表，并把采样数据与三张统计图覆盖式保存到脚本同级 output/ 目录。
 
 【原理简介】
-    任务按第一章主线「给目标 → 寻路径 → 求关节 → 控执行」展开：走关节空间的段用关节空间规划器，走竖直
-    直线的段用笛卡尔直线规划器；全程用同一个控制器（位姿参考逐拍逆解、关节参考直接下发），所以只需切换规划器。
+    任务按「给目标 → 寻路径 → 求关节 → 控执行」展开：走关节空间用关节空间规划器，走直线用笛卡尔直线规划器；
+    控制器共用（有关节参考时直接下发，无关节参考时对位姿参考逐拍逆解）。
 
 【安全须知】
-    - 清空机械臂工作范围，全程准备好急停或断电手段；
-    - 连接后先使能机械臂与夹爪（电机进入伺服锁定），输入 yes 后自动回 home，静止完成离线判断后才执行九段动作；
-      全部结束后回 zero 位形、失能；
-    - 离线判断不通过或执行中出现异常时，机械臂锁定当前姿态，待人工输入 yes 后才回零结束；
-    - 首次真机运行先移开物块空跑一遍；
-    - 夹着物块时任务中止，回零失能后物块会脱落，请在确认回零前用手托住；
-    - 运行中按 Ctrl+C 同样锁定当前姿态，待输入 yes 后回零收尾。
+    - 固定机械臂并清理机械臂工作范围障碍物，全程准备好急停或断电手段；
+    - 连接、使能机械臂与夹爪后自动进入 home，完成离线判断后开始执行九段动作；任务结束后回 zero 并失能；
+    - 预检不通过、执行中出现异常、或 Ctrl C 时，机械臂锁定当前姿态，待人工输入 yes 后回 zero 结束；
+    - 夹着物体时若任务中止，回零失能后物块会脱落，请在确认回零时用手接住；建议首次真机运行时先空跑一遍；
 
 【环境与运行】
     # 0. 安装 uv（仅首次）
@@ -36,7 +31,7 @@
 
 【预期输出】
     连接硬件并回 home → 路点位姿 → 逆解求解 → 逆解预检 → 逐段执行与到位误差 → 回零收尾
-    → 逐段汇总表与统计图（output/basics_pick_and_place/）。
+    → 逐段汇总表与统计图（脚本同级 output/ 目录）。
 ==============================================================================
 """
 
@@ -49,24 +44,19 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager
 import numpy as np
 
-PROJECT_DIR = Path(__file__).resolve().parents[2]         # joyarm_code 目录：加入模块搜索路径，也用于定位输出目录
-sys.path.insert(0, str(PROJECT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))   # joyarm_code 目录加入模块搜索路径
 from joyarm_core import MotionState, Pose, R_to_axis_angle, joyArm, listArm, rpy_to_quat
 
-# ======================== 任务参数（按实际摆放修改） ========================
-# 抓取、放置位姿为六维 [x, y, z, roll, pitch, yaw]：位置 (m，基座系)，姿态为 RPY 角 (°)，不要求夹爪竖直朝下
-PICK_POSE = np.array([0.25, 0.00, 0.08, 0.0, 90.0, 0.0])   # 抓取位姿：默认俯仰 90° 使夹爪朝下
-PLACE_POSE = np.array([0.25, 0.15, 0.08, 0.0, 90.0, 0.0])   # 放置位姿：默认与抓取姿态相同，y 向偏移 15 cm
-PICK_Z_OFFSET = 0.0                                       # 抓取点高度偏移 (m，默认 0)：防止高度过低挤压桌面
-PLACE_Z_OFFSET = 0.0                                      # 放置点高度偏移 (m，默认 0)：防止高度过低挤压桌面
-LIFT_Z = 0.25                                             # 上方点高度 (m，基座系 z)：须高于抓取点与放置点，防碰障碍物
+# ======================== 任务参数（按实际值修改） ========================
+# 抓取、放置位姿为六维 [x, y, z, roll, pitch, yaw]：位置 (m，基座系)，姿态为 RPY 角 (°)
+PICK_POSE = np.array([0.3, 0.3, 0.06, 45, 60, 0])         # 抓取位姿
+PLACE_POSE = np.array([-0.3, 0.3, 0.06, -45, 60, 0])      # 放置位姿
+LIFT_Z = 0.25                                             # 上方点高度 (m，基座系 z)
 
 # ======================== 运动参数 ========================
-JOINT_PLANNER = "single_joint_cubic_traj_planner"         # 关节空间规划器：各关节沿三次多项式转动
+JOINT_PLANNER = "single_joint_cubic_traj_planner"         # 关节空间规划器：各关节三次多项式
 CART_PLANNER = "single_cart_line_slerp_traj_planner"      # 笛卡尔直线规划器：位置直线 + 姿态球面插值
-CONTROLLER = "cart_pose_direct_controller"                # 控制器：位姿参考逐拍逆解，关节参考直接下发
-IK_SOLVER_CHECK = "analytic_ikine_solver"                 # 预检逆解器：解析法，软限位内取离参考关节角最近的解
-IK_SOLVER_RUN = "pin_ikine_solver"                        # 执行逆解器：数值法，以当前实测关节角为初值
+CONTROLLER = "cart_pose_direct_controller"                # 控制器：位姿参考逐拍逆解，有关节参考则直接下发
 TRANSFER_TIME = 6.0                                       # 关节空间运动的时长 (s)
 LINE_TIME = 3.0                                           # 竖直直线运动的时长 (s)
 SEGMENT_PAUSE = 0.5                                       # 每段结束后的停顿时长 (s)，每段一停
@@ -75,10 +65,10 @@ MOVE_TIMEOUT = 10.0                                       # 单段从下发到�
 POLL_PERIOD = 0.05                                        # 到位轮询周期 (s)
 
 # ======================== 数据记录 ========================
-OUTPUT_DIR = PROJECT_DIR / "output" / "basics_pick_and_place"   # 运行数据与统计图的保存目录（不进版本库，每次运行覆盖）
+OUTPUT_DIR = Path(__file__).resolve().parent / "output"   # 脚本同级的 output 目录：存运行数据与统计图
 CJK_FONTS = ("Noto Sans CJK SC", "Microsoft YaHei", "SimHei", "Droid Sans Fallback")   # 图中中文的字体候选（按优先级）
 
-# 动作段序列：(段名, 类型, 目标)。类型 joint = 关节空间，cart = 笛卡尔竖直直线，grip = 夹爪动作
+# 动作段序列：(段名, 类型, 目标)
 SEGMENTS = [
     ("预备", "joint", "抓取点上方"),
     ("下探", "cart", "抓取点"),
@@ -99,7 +89,7 @@ def parse_args() -> argparse.Namespace:
     """解析型号与可选参数；型号缺失时打印用法并列出可用型号（listArm），以退出码 1 结束。"""
     parser = argparse.ArgumentParser(description="基础篇综合实践：抓取放置")
     parser.add_argument("model", nargs="?", help="机械臂型号，如 rebot_arm_b601_dm")
-    parser.add_argument("--headless", action="store_true", help="运行结束后不弹出统计图（文件照常保存）")
+    parser.add_argument("--headless", action="store_true", help="运行结束后不弹出统计图")
     args = parser.parse_args()
     if args.model is None:
         parser.print_usage()
@@ -111,9 +101,9 @@ def parse_args() -> argparse.Namespace:
 # ============================================================
 # 二、② 获取路点位姿序列：六维位姿 → 末端 Pose → 四个路点
 # ============================================================
-def pose_from_6d(pose_6d, z_offset: float = 0.0) -> Pose:
-    """由六维位姿 [x, y, z, roll°, pitch°, yaw°] 与高度偏移构造末端 Pose。"""
-    xyz = np.array(pose_6d[:3], dtype=float) + np.array([0.0, 0.0, z_offset])
+def pose_from_6d(pose_6d) -> Pose:
+    """由六维位姿 [x, y, z, roll°, pitch°, yaw°] 构造末端 Pose。"""
+    xyz = np.array(pose_6d[:3], dtype=float)
     quat = rpy_to_quat(np.deg2rad(pose_6d[3:]))           # RPY 角 (°) → 单位四元数 (wxyz)
     return Pose(position=xyz, orientation=quat)
 
@@ -121,9 +111,9 @@ def pose_from_6d(pose_6d, z_offset: float = 0.0) -> Pose:
 def get_waypoint_poses() -> dict | None:
     """② 生成四个路点的位姿；上方点不高于抓取点或放置点时返回 None。"""
     print("=============== ② 获取路点位姿序列 ==================================")
-    pick_pose = pose_from_6d(PICK_POSE, PICK_Z_OFFSET)   # 抓取位姿（加高度偏移）
-    place_pose = pose_from_6d(PLACE_POSE, PLACE_Z_OFFSET)   # 放置位姿（加高度偏移）
-    poses = {                                             # 路点 → 末端位姿：上方点保持对应姿态，高度取 LIFT_Z
+    pick_pose = pose_from_6d(PICK_POSE)                   # 抓取位姿
+    place_pose = pose_from_6d(PLACE_POSE)                 # 放置位姿
+    poses = {                                             # 路点 → 末端位姿
         "抓取点上方": Pose(position=np.array([pick_pose.position[0], pick_pose.position[1], LIFT_Z]),
                       orientation=pick_pose.orientation),
         "抓取点": pick_pose,
@@ -140,28 +130,20 @@ def get_waypoint_poses() -> dict | None:
 
 
 # ============================================================
-# 三、③ 逆解求解：逐路点取软限位内离前一路点最近的解
+# 三、③ 逆解求解：逐路点求数值逆解，前一路点的解作后一路点的初值参考
 # ============================================================
-def solve_waypoint(arm, pose: Pose, q_ref) -> np.ndarray | None:
-    """求一个路点的关节角：取软限位内离参考关节角最近的一组解，无解时返回 None。"""
-    result = arm.solve_ikine(pose, q0=q_ref)              # 求解运动学逆解
-    if not result.success:                                # 无解，或解都在软限位外
-        return None
-    return np.asarray(result.q, dtype=float)
-
-
 def solve_waypoint_joints(arm, poses: dict) -> dict | None:
-    """③ 逐路点逆解：每个路点取软限位内离前一路点最近的解；任一路点无解时返回 None。"""
+    """③ 逐路点逆解：每个路点以前一路点的关节角为初值参考求解；任一路点无解时返回 None。"""
     print("=============== ③ 逆解求解 ========================================")
-    arm.set_ikine_solver(IK_SOLVER_CHECK)                 # 切换运动学逆解求解器
-    q_prev = np.array(arm.home_arm, dtype=float)          # 逆解的参考关节角
+    arm.set_ikine_solver("pin_ikine_solver")              # 切换逆解器
+    q_prev = np.array(arm.home_arm, dtype=float)          # 第一个路点的初值参考
     joints = {}
     for name, pose in poses.items():
-        q = solve_waypoint(arm, pose, q_prev)             # 路点关节角序列：离上一路点最近的一组解
-        if q is None:
+        result = arm.solve_ikine(pose, q0=q_prev)         # 逆解：以上一路点的解为初值参考
+        if not result.success:                            # 软限位内无解，或迭代没有收敛
             print(f"{name}：软限位内无解，任务无法完成。")
             return None
-        joints[name], q_prev = q, q                       # 本路点关节角作为下一路点的关节角参考
+        joints[name], q_prev = result.q, result.q         # 本路点的解，作下一路点的初值参考
     return joints
 
 
@@ -175,14 +157,14 @@ def check_waypoints(arm, poses: dict) -> bool:
     failed = [name for name, pose in poses.items()        # 位置超出立方体的路点
               if np.any(pose.position < box[:, 0]) or np.any(pose.position > box[:, 1])]
     if failed:
-        print(f"预检未通过：{'、'.join(failed)} 超出工作空间电子围栏，请调整路点位姿或高度偏移后重试。")
+        print(f"预检未通过：{'、'.join(failed)} 超出工作空间电子围栏，请调整路点位姿后重试。")
     else:
         print("预检通过。")
     return not failed
 
 
 # ============================================================
-# 五、异常处理：锁定当前姿态 → 打印告警 → 等人工输入 yes（回零由主流程负责）
+# 五、异常处理：锁定当前姿态 → 打印告警 → 等人工输入 yes 回零
 # ============================================================
 def hold_in_place(arm) -> None:
     """让机械臂停在当前位形：把实测关节角写成目标并切到关节规划器，此后不再写入新目标。"""
@@ -210,7 +192,7 @@ def hold_and_confirm_zero(reason: str, carrying: bool = False) -> None:
 
 
 # ============================================================
-# 六、⑤ 逐段执行：换成任务用的求解器 → 按 SEGMENTS 循环（写入目标 → 切换规划器 → 边采样边限时等待到位）
+# 六、⑤ 逐段执行：换成任务用的控制器与规划器 → 按 SEGMENTS 循环（写目标 → 切规划器 → 等待到位）
 # ============================================================
 def pose_error(target: Pose, actual: Pose) -> tuple[float, float]:
     """返回两个末端位姿的位置误差（mm）和姿态误差（deg）。"""
@@ -256,9 +238,8 @@ def move_to(arm, index: int, goal, samples: list, rows: list) -> bool:
 
 def execute_segments(arm, poses: dict, joints: dict, samples: list, rows: list) -> None:
     """⑤ 逐段执行九个动作段：任一段未完成时锁定当前姿态，待人工确认后返回退出。"""
-    if not (arm.set_ikine_solver(IK_SOLVER_RUN) and arm.set_ctrl_solver(CONTROLLER)
-            and arm.set_traj_solver(JOINT_PLANNER)):      # 先换规划器再发目标：默认直传规划器不做平滑
-        hold_and_confirm_zero(f"逆解器、控制器或规划器切换失败：可选控制器 {arm.get_ctrl_solvers()}，"
+    if not (arm.set_ctrl_solver(CONTROLLER) and arm.set_traj_solver(JOINT_PLANNER)):   # 先换规划器再发目标：默认直传规划器不做平滑
+        hold_and_confirm_zero(f"控制器或规划器切换失败：可选控制器 {arm.get_ctrl_solvers()}，"
                               f"可选规划器 {arm.get_traj_solvers()}")
         return
     print("=============== ⑤ 逐段执行 ========================================")
@@ -285,10 +266,23 @@ def execute_segments(arm, poses: dict, joints: dict, samples: list, rows: list) 
 
 
 # ============================================================
-# 七、⑥ 回零收尾：停止状态机（经 home 回 zero 位形并失能）→ 打印逐段汇总表、保存运行数据与统计图
+# 七、⑥ 回零收尾：停止状态机 → 打印逐段汇总表、保存运行数据与统计图
 # ============================================================
+
+def finish_task(arm, samples: list, rows: list) -> None:
+    """⑥ 回零收尾：停止状态机，再打印逐段汇总表并保存运行数据与统计图。"""
+    print("=============== ⑥ 停止状态机并回零收尾 ===========================")
+    if arm.is_connected_arm is True:
+        try:
+            arm.stop_motion_fsm()                         # 阻塞回零
+        except KeyboardInterrupt:                         # 回零期间按 Ctrl+C
+            print("\n回零期间再次 Ctrl+C：跳过等待直接收尾。")
+
+    if rows:                                              # 出运行报告
+        report_results(arm, rows, samples)
+
 def report_results(arm, rows: list, samples: list) -> None:
-    """打印逐段汇总表，并把汇总表、采样数据与三张统计图存到 OUTPUT_DIR（每次运行覆盖）。"""
+    """打印逐段汇总表，并把汇总表、采样数据与三张统计图存到 OUTPUT_DIR（每次运行覆盖，只留最新一次）。"""
     def pad(text, width: int) -> str:
         """右侧补空格到指定显示宽度（中文等全角字符占 2 列）。"""
         shown = sum(2 if ord(char) > 0x2E7F else 1 for char in str(text))
@@ -422,25 +416,11 @@ def report_results(arm, rows: list, samples: list) -> None:
     figure.savefig(OUTPUT_DIR / "tcp_position.png", dpi=180)
     print(f"运行数据与统计图已保存：{OUTPUT_DIR}")
 
-
-def finish_task(arm, samples: list, rows: list) -> None:
-    """⑥ 回零收尾：停止状态机（经 home 回到 zero 位形并失能），再打印逐段汇总表并保存运行数据与统计图。"""
-    print("=============== ⑥ 停止状态机并回零收尾 ===========================")
-    if arm.is_connected_arm is True:
-        try:
-            arm.stop_motion_fsm()                         # 阻塞含回零等待：经 HOME 中转到位后失能
-        except KeyboardInterrupt:                         # 回零期间再按 Ctrl+C
-            print("\n回零期间再次 Ctrl+C：跳过等待直接收尾。")
-
-    if rows:                                              # 跑过至少一个动作段：出运行报告
-        report_results(arm, rows, samples)
-
-
 # ============================================================
 # 八、主流程：① 连接硬件并进入 home 状态 → ② ③ ④（机械臂静止时完成）→ ⑤ 逐段执行 → ⑥ 回零收尾
 # ============================================================
 def main() -> None:
-    """抓取放置全流程：回 home 进入预备状态后才做离线判断；任何异常都保持当前姿态，待人工确认后回零。"""
+    """抓取放置全流程：回 home 进入预备状态后做离线判断；任何异常都保持当前姿态，待人工确认后回零。"""
     args = parse_args()
     samples = []                                          # 运行采样：每行 = 时刻, 段序号, 关节角, 关节速度, 末端位置, 姿态四元数
     rows = []                                             # 逐段结果：(段序号, 段名, 类型, 起止时刻, 到位, 位置误差, 姿态误差, 目标位置)

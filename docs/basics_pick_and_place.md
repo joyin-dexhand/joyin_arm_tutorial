@@ -45,7 +45,7 @@
 |:---:|:---:|:---:|:---:|
 | 1 | 连接硬件并进入 home 状态 | 连接机械臂与夹爪、使能机械臂与夹爪，输入 `yes` 确认后启动状态机，等待机械臂成功进入到 home 状态 | `arm.connect_arm`<br>`arm.connect_end`<br>`arm.enable_arm`<br>`arm.enable_end`<br>`arm.start_motion_fsm`<br>`arm.wait_for_motion_state` |
 | 2 | 获取路点位姿序列 | 由抓取位姿、放置位姿、抓取位姿上方点、放置位姿上方点生成四个路点位姿 | — |
-| 3 | 逆解求解 | 求四个路点的逆解，取距前一路点关节角最近的解 | `arm.set_ikine_solver`<br>`arm.solve_ikine` |
+| 3 | 逆解求解 | 求四个路点的逆解，每个路点以前一路点的关节角为初值参考求解 | `arm.set_ikine_solver`<br>`arm.solve_ikine` |
 | 4 | 逆解预检 | 逐路点检查位置是否在工作空间电子围栏内 | `arm.tcp_limits` |
 | 5 | 逐段执行 | 切换控制器与规划器，执行九段运动。出意外时锁定当前姿态并告警 | `arm.set_ctrl_solver`<br>`arm.set_traj_solver`<br>`arm.set_target_joint`<br>`arm.set_target_cart`<br>`arm.is_in_q_arm`<br>`arm.is_in_pose_arm`<br>`arm.set_action_end` |
 | 6 | 回零收尾 | 停止状态机（经 home 回到 zero 位形并失能），打印逐段汇总表，保存运行数据与统计图 | `arm.stop_motion_fsm` |
@@ -136,9 +136,9 @@ def hold_and_confirm_zero(reason: str, carrying: bool = False) -> None:
 
 | 路点 | 位置 | 姿态 | 作用 |
 |:---:|:---:|:---:|:---:|
-| 抓取点 | 抓取位姿的位置 + 抓取高度偏移 | 抓取姿态 | TCP 对准物块进行抓取 |
+| 抓取点 | 抓取位姿的位置 | 抓取姿态 | TCP 对准物块进行抓取 |
 | 抓取点上方 | $x,y$ = 抓取位置 $x,y$；$z$ = 上方点高度 `LIFT_Z` | 与抓取姿态相同 | 从正上方竖直接近或撤离 |
-| 放置点 | 放置位姿的位置 + 放置高度偏移 | 放置姿态 | TCP 对准放置区位姿 |
+| 放置点 | 放置位姿的位置 | 放置姿态 | TCP 对准放置区位姿 |
 | 放置点上方 | $x,y$ = 放置位置 $x,y$；$z$ = 上方点高度 `LIFT_Z` | 与放置姿态相同 | 从正上方竖直下放或撤离 |
 
 > 💡 **为什么要设上方点**：直接让末端运动到抓取点或放置点，路径无法保证，易与物体或其他障碍物碰撞。先移动到正上方再竖直下探，不会扫到桌面上的其他物体。
@@ -146,9 +146,9 @@ def hold_and_confirm_zero(reason: str, carrying: bool = False) -> None:
 第 ② 步是函数 `get_waypoint_poses`。六维位姿要先转换成位姿类型 `Pose`（位置加四元数，见第二章），类型转换由辅助函数 `pose_from_6d` 完成：
 
 ```python
-def pose_from_6d(pose_6d, z_offset: float = 0.0) -> Pose:
-    """由六维位姿 [x, y, z, roll°, pitch°, yaw°] 与高度偏移构造末端 Pose。"""
-    xyz = np.array(pose_6d[:3], dtype=float) + np.array([0.0, 0.0, z_offset])
+def pose_from_6d(pose_6d) -> Pose:
+    """由六维位姿 [x, y, z, roll°, pitch°, yaw°] 构造末端 Pose。"""
+    xyz = np.array(pose_6d[:3], dtype=float)
     quat = rpy_to_quat(np.deg2rad(pose_6d[3:]))           # RPY 角 (°) → 单位四元数 (wxyz)
     return Pose(position=xyz, orientation=quat)
 ```
@@ -158,8 +158,8 @@ def pose_from_6d(pose_6d, z_offset: float = 0.0) -> Pose:
 ```python
 def get_waypoint_poses() -> dict | None:
     """② 生成四个路点的位姿；上方点不高于抓取点或放置点时返回 None。"""
-    pick_pose = pose_from_6d(PICK_POSE, PICK_Z_OFFSET)   # 抓取位姿（加高度偏移）
-    place_pose = pose_from_6d(PLACE_POSE, PLACE_Z_OFFSET)   # 放置位姿（加高度偏移）
+    pick_pose = pose_from_6d(PICK_POSE)                   # 抓取位姿
+    place_pose = pose_from_6d(PLACE_POSE)                 # 放置位姿
     poses = {                                             # 路点 → 末端位姿：上方点保持对应姿态，高度取 LIFT_Z
         "抓取点上方": Pose(position=np.array([pick_pose.position[0], pick_pose.position[1], LIFT_Z]),
                       orientation=pick_pose.orientation),
@@ -182,30 +182,17 @@ def get_waypoint_poses() -> dict | None:
 
 ```python
 def solve_waypoint_joints(arm, poses: dict) -> dict | None:
-    """③ 逐路点逆解：每个路点取软限位内离前一路点最近的解；任一路点无解时返回 None。"""
-    arm.set_ikine_solver(IK_SOLVER_CHECK)                 # 切换运动学逆解求解器
-    q_prev = np.array(arm.home_arm, dtype=float)          # 逆解的参考关节角
+    """③ 逐路点逆解：每个路点以前一路点的关节角为初值参考求解；任一路点无解时返回 None。"""
+    arm.set_ikine_solver("pin_ikine_solver")              # 切换逆解器
+    q_prev = np.array(arm.home_arm, dtype=float)          # 第一个路点的初值参考
     joints = {}
     for name, pose in poses.items():
-        q = solve_waypoint(arm, pose, q_prev)             # 路点关节角序列：离上一路点最近的一组解
-        if q is None:
+        result = arm.solve_ikine(pose, q0=q_prev)         # 逆解：以上一路点的解为初值参考
+        if not result.success:                            # 软限位内无解，或迭代没有收敛
             print(f"{name}：软限位内无解，任务无法完成。")
             return None
-        joints[name], q_prev = q, q                       # 本路点关节角作为下一路点的关节角参考
+        joints[name], q_prev = result.q, result.q         # 本路点的解，作下一路点的初值参考
     return joints
-```
-
-`IK_SOLVER_CHECK` 是解析法逆解器的注册名，代码库按注册名查找逆解器、控制器和规划器，脚本顶部把用到的注册名都定义成了常量。
-
-单个路点的逆解由辅助函数 `solve_waypoint` 完成：
-
-```python
-def solve_waypoint(arm, pose: Pose, q_ref) -> np.ndarray | None:
-    """求一个路点的关节角：取软限位内离参考关节角最近的一组解，无解时返回 None。"""
-    result = arm.solve_ikine(pose, q0=q_ref)              # 求解运动学逆解
-    if not result.success:                                # 无解，或解都在软限位外
-        return None
-    return np.asarray(result.q, dtype=float)
 ```
 
 #### 3.1.4 逆解预检
@@ -219,7 +206,7 @@ def check_waypoints(arm, poses: dict) -> bool:
     failed = [name for name, pose in poses.items()        # 位置超出立方体的路点
               if np.any(pose.position < box[:, 0]) or np.any(pose.position > box[:, 1])]
     if failed:
-        print(f"预检未通过：{'、'.join(failed)} 超出工作空间电子围栏，请调整路点位姿或高度偏移后重试。")
+        print(f"预检未通过：{'、'.join(failed)} 超出工作空间电子围栏，请调整路点位姿后重试。")
     else:
         print("预检通过。")
     return not failed
@@ -239,16 +226,15 @@ def check_waypoints(arm, poses: dict) -> bool:
 | `single_cart_line_slerp_traj_planner` | 目标末端位姿、到达时刻 | 每一拍的末端位姿参考 | 起点位姿由实测关节角正解得到；位置从起点到终点走直线，姿态在起点与终点的四元数之间做球面插值，两者各配一条终点速度为零的三次时间律 |
 | `cart_pose_direct_controller` | 规划器给出的参考帧、实测关节角 | 每一拍下发给电机的关节位置 | 参考帧带末端位姿时，以实测关节角为初值逆解出关节角；带关节角时不做逆解，直接下发 |
 
-这些求解器的注册名在脚本顶部定义为常量：`JOINT_PLANNER`、`CART_PLANNER`、`CONTROLLER`、`IK_SOLVER_RUN` 等。
+它们的注册名在脚本顶部定义为常量：`JOINT_PLANNER`、`CART_PLANNER`、`CONTROLLER`。
 
 函数 `execute_segments` 按 `SEGMENTS` 的顺序逐段执行：
 
 ```python
 def execute_segments(arm, poses: dict, joints: dict, samples: list, rows: list) -> None:
     """⑤ 逐段执行九个动作段：任一段未完成时锁定当前姿态，待人工确认后返回退出。"""
-    if not (arm.set_ikine_solver(IK_SOLVER_RUN) and arm.set_ctrl_solver(CONTROLLER)
-            and arm.set_traj_solver(JOINT_PLANNER)):      # 先换规划器再发目标：默认直传规划器不做平滑
-        hold_and_confirm_zero(f"逆解器、控制器或规划器切换失败：可选控制器 {arm.get_ctrl_solvers()}，"
+    if not (arm.set_ctrl_solver(CONTROLLER) and arm.set_traj_solver(JOINT_PLANNER)):   # 先换规划器再发目标：默认直传规划器不做平滑
+        hold_and_confirm_zero(f"控制器或规划器切换失败：可选控制器 {arm.get_ctrl_solvers()}，"
                               f"可选规划器 {arm.get_traj_solvers()}")
         return
     arm.set_action_end("open")                            # 先张开夹爪，准备抓取
@@ -376,7 +362,7 @@ uv run python chapt/basics_pick_and_place/basics_pick_and_place.py rebot_arm_b60
 
 **逐段汇总表**在终端打印，九个动作段各占一行，各列分别为：是否运动到位、位置姿态误差、运动耗时。
 
-**数据文件**由函数 `report_results` 在机械臂回零失能之后保存到 `joyarm_code/output/basics_pick_and_place/`，每次运行时会覆盖之前的结果：
+**数据文件**由函数 `report_results` 在机械臂回零失能之后保存到脚本同级的 `output/` 目录（`joyarm_code/chapt/basics_pick_and_place/output/`），每次运行时会覆盖之前的结果：
 
 | 文件 | 内容 |
 |:---:|:---:|
