@@ -26,8 +26,10 @@
     ⓪ 安装 uv（仅首次）
        curl -LsSf https://astral.sh/uv/install.sh | sh     # Linux / macOS
        irm https://astral.sh/uv/install.ps1 | iex          # Windows PowerShell
+
     ① 创建虚拟环境并同步依赖
        cd <仓库路径>/joyarm_code && uv sync && source .venv/bin/activate
+
     ② 运行本脚本（在 joyarm_code/ 目录下；离线脚本，无需硬件）
        python .agents/skills/joyarm-arm-creator/scripts/arm_check.py --model rebot_arm_b601_dm
 

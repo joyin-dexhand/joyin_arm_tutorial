@@ -91,6 +91,7 @@ joyin_arm_tutorial/
 
 - 各章脚本按章存放于嵌套目录 `joyarm_code/chapt/chapt<N>/<章序_功能>.py`（如 `joyarm_code/chapt/chapt2/chapt2_T_demo.py`）；无章号页面的脚本以页面文件名为目录名和文件名前缀（如 `joyarm_code/chapt/basics_pick_and_place/basics_pick_and_place.py`）；脚本自包含，用到的辅助函数直接写在各自脚本里，不设跨章共用模块；仅作一次性教学示例，**优先调用**核心库 `joyarm_code/joyarm_core/` 的功能，单向依赖（`chapt` 依赖 `joyarm_core`）。
 - 脚本文件头部前几行必须添加使用说明段落注释：功能概要，以及新建/激活环境、安装 Python 与依赖、切换目录、运行脚本等步骤。
+- 环境与运行步骤按步骤分块（一步一行标题加命令行），相邻步骤之间空一行。
 - 代码规范（命名 / 注释 / 结构）与代码库维护规则见 [`joyarm_code/AGENTS.md`](./joyarm_code/AGENTS.md)，本文件不展开。
 
 ## 常见陷阱（需避免的情况）

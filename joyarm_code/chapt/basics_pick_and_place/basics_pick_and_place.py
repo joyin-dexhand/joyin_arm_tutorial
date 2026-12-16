@@ -24,8 +24,10 @@
     # 0. 安装 uv（仅首次）
     curl -LsSf https://astral.sh/uv/install.sh | sh            # Linux
     # irm https://astral.sh/uv/install.ps1 | iex               # Windows PowerShell
+
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
+
     # 2. 运行本脚本；可加 --headless：运行结束后不弹出统计图（文件照常保存）
     uv run python chapt/basics_pick_and_place/basics_pick_and_place.py <型号>           # 如：rebot_arm_b601_dm
 
@@ -280,6 +282,7 @@ def finish_task(arm, samples: list, rows: list) -> None:
 
     if rows:                                              # 出运行报告
         report_results(arm, rows, samples)
+
 
 def report_results(arm, rows: list, samples: list) -> None:
     """打印逐段汇总表，并把汇总表、采样数据与三张统计图存到 OUTPUT_DIR（每次运行覆盖，只留最新一次）。"""

@@ -160,7 +160,7 @@ def get_waypoint_poses() -> dict | None:
     """② 生成四个路点的位姿；上方点不高于抓取点或放置点时返回 None。"""
     pick_pose = pose_from_6d(PICK_POSE)                   # 抓取位姿
     place_pose = pose_from_6d(PLACE_POSE)                 # 放置位姿
-    poses = {                                             # 路点 → 末端位姿：上方点保持对应姿态，高度取 LIFT_Z
+    poses = {                                             # 路点 → 末端位姿
         "抓取点上方": Pose(position=np.array([pick_pose.position[0], pick_pose.position[1], LIFT_Z]),
                       orientation=pick_pose.orientation),
         "抓取点": pick_pose,
@@ -302,14 +302,14 @@ def move_to(arm, index: int, goal, samples: list, rows: list) -> bool:
 
 ```python
 def finish_task(arm, samples: list, rows: list) -> None:
-    """⑥ 回零收尾：停止状态机（经 home 回到 zero 位形并失能），再打印逐段汇总表并保存运行数据与统计图。"""
+    """⑥ 回零收尾：停止状态机，再打印逐段汇总表并保存运行数据与统计图。"""
     if arm.is_connected_arm is True:
         try:
-            arm.stop_motion_fsm()                         # 阻塞含回零等待：经 HOME 中转到位后失能
-        except KeyboardInterrupt:                         # 回零期间再按 Ctrl+C
+            arm.stop_motion_fsm()                         # 阻塞回零
+        except KeyboardInterrupt:                         # 回零期间按 Ctrl+C
             print("\n回零期间再次 Ctrl+C：跳过等待直接收尾。")
 
-    if rows:                                              # 跑过至少一个动作段：出运行报告
+    if rows:                                              # 出运行报告
         report_results(arm, rows, samples)
 ```
 

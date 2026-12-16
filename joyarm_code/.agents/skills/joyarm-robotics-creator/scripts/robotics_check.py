@@ -36,6 +36,7 @@ robotics 六域算法离线自检  (joyarm-robotics-creator skill)
     # 0. 安装 uv（仅首次）
     curl -LsSf https://astral.sh/uv/install.sh | sh            # Linux
     # irm https://astral.sh/uv/install.ps1 | iex               # Windows PowerShell
+
     # 1. 创建虚拟环境并同步依赖
     cd <仓库路径>/joyarm_code && uv sync
     source .venv/bin/activate
