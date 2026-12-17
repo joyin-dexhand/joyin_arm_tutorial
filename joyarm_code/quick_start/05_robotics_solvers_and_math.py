@@ -181,11 +181,12 @@ def main() -> None:
         print("   机制：全部关节均在容差内则为 True；容差可经 cfg 文件中的 tol_q / tol_pos / tol_rot 调整")
 
         print("—— rand_q_arm / rand_q_end：限位内随机采样——")
-        # q = arm.rand_q_arm()                              # joint_limits 限位内随机采样，参数缺省取软限位
-        # custom = JointLimits()                            # 自定义限位
-        # q = arm.rand_q_arm(custom)                        # 自定义限位内均匀采样
-        # q = arm.rand_q_end()                              # end 相同调用用法
-        print("   说明：采样均匀且独立、只依赖关节限位；参数缺省取 cfg 配置的机械臂关节软限位。")
+        q = arm.rand_q_arm()                              # 在软限位内采样，仅用于计算，不下发给电机
+        print("   随机本体关节角（rad）", q)
+        print("   随机末端电机角（rad）", arm.rand_q_end())
+        pose = arm.solve_fkine(q)
+        print("   随机位形逆解成功", arm.solve_ikine(pose, q0=q).success)
+        print("   雅可比矩阵形状", arm.get_jac(q).shape, "重力项（N·m）", arm.get_gravity(q))
 
         print("============= ⑤ 重力补偿：MIT tau=G(q)、kp=0、kd 轻阻尼，可轻缓拖动 === ")
         yes = input("【确认】arm 即将进入 MIT 重力补偿拖动模式，输入 yes 执行，其他输入跳过：").strip() == "yes"

@@ -36,7 +36,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # 注入上级目录到搜索路径
-from joyarm_core import joyArm, listArm         # 对象创建入口 + 可用型号列表
+from joyarm_core import get_backend, joyArm, listArm
 
 
 # ============================================================
@@ -111,6 +111,8 @@ def create_and_show(name: str) -> None:
     print("=" * 10 + f" {title} " + "=" * max(46 - len(title), 2) + " ")
     arm = joyArm(name)                            # 任一步校验失败抛带原因的异常
     print(arm)                                    # __str__：多行表格摘要
+    backend_name = arm.get_config()["backend"]["name"]
+    print(f"   硬件后端注册名 {backend_name} 对应类 {get_backend(backend_name).__name__}")
 
     print("========== ③ 关节数与关节名 ===================================== ")
     print(f"   本体关节数 n_arm = {arm.n_arm}，末端电机数 n_end = {arm.n_end}")
@@ -124,10 +126,12 @@ def create_and_show(name: str) -> None:
     print_limits_table("末端 end", arm.get_joint_names_end(), arm.joint_limits_soft_end, "软")
 
     print("========== ⑤ 特征位形与 tcp 限位 ================================ ")
-    print(f"   neutral_arm  = {vec_str(arm.neutral_arm)}")   # 软限位中点（数值ik默认初值）
-    print(f"   home_arm     = {vec_str(arm.home_arm)}")      # cfg 配置的归位位形
-    print(f"   neutral_end  = {vec_str(arm.neutral_end)}")   # 末端软限位中点
-    print(f"   home_end     = {vec_str(arm.home_end)}")      # 末端 cfg 配置的归位位形
+    print(f"   zero_arm     = {vec_str(arm.zero_arm)}")      # 零位位形
+    print(f"   neutral_arm  = {vec_str(arm.neutral_arm)}")   # 软限位中点
+    print(f"   home_arm     = {vec_str(arm.home_arm)}")      # home 位形
+    print(f"   zero_end     = {vec_str(arm.zero_end)}")      # 零位位形
+    print(f"   neutral_end  = {vec_str(arm.neutral_end)}")   # 软限位中点
+    print(f"   home_end     = {vec_str(arm.home_end)}")      # home 位形
     tcp = arm.tcp_limits                                     # 工作空间包围盒 + 速度/力上限
     if tcp.workspace_box is None:                            # 未配置包围盒 → 显示「—」
         print("   tcp 工作空间包围盒 (m)：—（未配置）")
@@ -138,7 +142,7 @@ def create_and_show(name: str) -> None:
 
     title = f"⑥ 运行频率与求解器六域：plan_hz = {arm.plan_hz}，ctrl_hz = {arm.ctrl_hz}"
     print("=" * 10 + f" {title} " + "=" * max(46 - len(title), 2) + " ")
-    domains = [                                   # (域名, 激活查询, 注册清单查询)；切换演示见例程 05
+    domains = [                                   # 各域列出当前算法和已加载数量
         ("fkine", arm.get_activated_fkine_solver, arm.get_fkine_solvers),
         ("ikine", arm.get_activated_ikine_solver, arm.get_ikine_solvers),
         ("jacobian", arm.get_activated_jac_solver, arm.get_jac_solvers),
@@ -146,8 +150,8 @@ def create_and_show(name: str) -> None:
         ("trajectory", arm.get_activated_traj_solver, arm.get_traj_solvers),
         ("control", arm.get_activated_ctrl_solver, arm.get_ctrl_solvers),
     ]
-    for domain, get_act, get_all in domains:      # 每域一行：当前激活 + 注册数
-        print(f"   {pad(domain, 13)}激活：{get_act()}（已注册 {len(get_all())} 个）")
+    for domain, get_act, get_all in domains:
+        print(f"   {pad(domain, 13)}激活：{get_act()}（已加载 {len(get_all())} 个）")
 
     arm.close()                                   # 显式安全收尾（离线仅停线程并清缓存）
     print("========== 运行完毕（收尾时「arm 未连接……豁免跳过」类日志为正常提示）。 ============ ")

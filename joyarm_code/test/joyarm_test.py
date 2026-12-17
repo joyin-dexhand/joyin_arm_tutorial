@@ -127,13 +127,13 @@ if __name__ == "__main__":
         # time.sleep(2)
 
         # ----safe_monitor 监视器 ----
-        # arm.start_monitor()                            # 启动安全监视（内置硬规则）
         # # 自定义监视规则示例：任一关节速度超 2.0 rad/s → 阻尼；返回 None = 无意见
         # def over_speed(state_arm, state_end, motion, event):
         #     if state_arm is not None and np.all(np.isfinite(state_arm.dq)) and np.any(np.abs(state_arm.dq) > 2.0):
         #         return SafetyEvent.DAMPING
         #     return None
         # arm.set_monitor_rules(over_speed)              # 绑定规则（单条或列表）
+        # arm.start_monitor()                            # 启动监视器，执行已注册的规则
         # time.sleep(1000)
         # arm.stop_monitor()                             # 停止监视
 

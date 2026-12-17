@@ -57,7 +57,7 @@ joyarm_code/
 │       └── rebot_arm_b601_dm.yaml           #     正式型号配置
 ├── joyarm_ros2/                     # ROS2 colcon 工作空间（空目录占位已建，Ch10 落地真实包；见 §1.4）
 ├── chapt/                           # 章节教学示例脚本（一次性；基础设施优先复用 joyarm_core，章节算法可自行实现）
-├── test/                            # 测试套件（{fkine,ikine,jac,dyn,traj,ctrl}_test.py：六域离线测试分析；joyarm_test.py：手动冒烟脚本）
+├── test/                            # 六域算法与监视器离线测试、整机真机验证
 ├── quick_start/                     # 快速上手（01~09 例程；库边界见 §2.3）
 ├── .agents/skills/                  # 新型号创建 ×4 / 算法扩展 ×1 / ROS2 ×2 共 7 个 skill（清单见 §3.1）
 ├── pyproject.toml                   # 工程配置（可编辑安装 joyarm_core）
@@ -156,7 +156,7 @@ SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2/src/`（规划）；
 | `joyarm/__init__.py` | `JoyArmFactory`/`joyArm`/`listArm`/`load_config`（对象创建入口，四步校验失败语义见约束4；`listArm` 三条件过滤与失败消息共用实现） | — | ✅ |
 | `joyarm/joyarm.py` 内 `_VizWindow` | 监控页原生窗口封装类（JoyArm 成员 `_viz_window`：init 占位 None、start 时创建赋值、stop 终止；`launch()` 经 `python -c` 拉起子进程跑 `child_main()`——`QMainWindow`+`QWebEngineView` 内嵌 Chromium 加载三栏页，内置早夭看护（主动停止标志防误告警、stop 超时 kill 兜底）；零数据逻辑，数据仍来自 HTTP 服务；关窗即退出子进程） | — | ✅ |
 | `config/rebot_arm_b601_dm.yaml` | 型号 YAML 三段（结构与限位语义见 §1.3） | — | ✅ |
-| `quick_start/01~09_*.py` | 快速上手例程 9 个：01 对象创建 · 02 连接与状态读取 · 03 标零与参数 · 04 直通电机指令 · 05 在线计算与求解器 · 06 FSM 运动 · 07 安全监视 · 08 拖动示教回放（🟡 整文件暂注释待实现）· 09 综合抓取（🟡 整文件暂注释待实现） | 使用篇 | 01~07 ✅ / 08~09 🟡 |
+| `quick_start/01~09_*.py` | 01 对象创建 · 02 连接、读状态与断开 · 03 标零与参数 · 04 直通电机指令 · 05 在线计算、限位采样与求解器 · 06 FSM 运动 · 07 安全监视 · 08 拖动示教回放 · 09 综合抓取 | 使用篇 | 01~07 ✅ / 08~09 🟡（整文件暂注释） |
 | `test/{fkine,ikine,jac,dyn,traj,ctrl}_test.py` | 六域离线测试 6 个（fkine · ikine · jacobian · dynamics · trajectory · control），统一双形态 `uv run python test/<域>_test.py <型号> [--headless]`：默认 GUI 给人看（输入面板 + 「计算」+ 结论表格，fkine/ikine/traj/ctrl 含 3D 视图）、`--headless` 纯命令行给 agent 看（分节明细 + 「分析结论」表 + 断言统计，退出码 0 全过 / 1 有未过），两形态共用同一批检查函数（样板 `fkine_test.py`）；被测成员取法（通用约定见 §2.2「测试面向基类」）：四求解域直连实例跑契约 + 门面切换冒烟小节，traj/ctrl 经 StubArm 鸭子替身；种子分段 fkine 2026~28 / ikine 2040~41 / jac 2050~52 / ctrl 2070~73 / dyn 2080~83（traj 无随机用例）；各脚本检查项与输出结构见文件头 | 使用篇 | ✅ |
 | `test/joyarm_test.py` | JoyArm 手动冒烟脚本（FSM 真机逐状态转移序列等） | 使用篇 | ✅ |
 | `.agents/skills/joyarm-{config,model,backend,arm}-creator/` | 新型号创建四 skill（各含 SKILL.md + scripts/xx_check.py 自检脚本）：joyarm-config-creator（assets 模板 template.yaml + 完整性检查）· joyarm-model-creator（references 机械臂URDF格式规范.md + 资产检查）· joyarm-backend-creator（assets 模板 backend_template.py + 接入自检）· joyarm-arm-creator（整机集成四步校验） | 使用篇 | ✅ |
@@ -215,7 +215,7 @@ JoyArm.is_in_q_arm/end(q, tol_q?) → bool · is_in_pose_arm(pose, tol_pos?, tol
 # 运动状态机 MotionFSM（六状态 DISABLE/ZERO/HOME/MOTION/HOLD/DAMP，home(3) 中枢路线表；状态内硬件操作直连 _backend（不走 arm 侧指令方法，否则被 FSM 外部指令互斥拦成空操作）；进入/维持均核验模式与使能，不符自愈、失败跳过下发且不改安全事件，约束13）；状态表/转移表见 joyarm.py 文件头，状态进出细节见「五」MotionFSM 分节
 JoyArm.start_motion_fsm()（非阻塞，自动 DISABLE→HOME→MOTION；前置校验与初始状态见约束13，前置不满足抛 RuntimeError）· stop_motion_fsm()（阻塞安全停机：事件危险度高于 ZEROING 时直接失能不回零，否则回零失能；等待中升档/失连立即收尾，超时阈值 move_wait_timeout 见 §1.3；未连接抛 RuntimeError）· get_current_motion_state() · get_target_motion_state() · wait_for_motion_state(fsm_state, timeout=5.0)（只读轮询等待：到达返 1，超时/FSM 未运行/非枚举返 0；timeout 非正有限抛 ValueError）✅
 # 安全事件与监视器（事件→目标状态映射：NORMAL→MOTION…DISABLE 危险度最高；FSM 每拍消费，实际响应延迟还受总线 I/O 与线程调度影响）
-JoyArm.set_event(SafetyEvent) · get_event() · start_monitor() / stop_monitor() · set_monitor_rules(rules)    # 监视器独立 daemon 线程（monitor_hz）：硬规则（error≥2→DAMPING；断连或连续 0.1s 无新鲜快照→DISABLE）与自定义规则 rule(state_arm, state_end, motion, event) → SafetyEvent|None 命中合并、统一取危险度最高且只升不降；快照新鲜度过滤与事件锁见 joyarm.py「六」safe_monitor 分节 ✅
+JoyArm.set_event(SafetyEvent) · get_event() · start_monitor() / stop_monitor() · set_monitor_rules(rules)    # 仅执行调用方注册的规则，默认空列表。整表替换，传 [] 清空，保留当前事件。取最严重事件，只升不降，升级时记录命中的规则名。见 joyarm.py「六」safe_monitor ✅
 # 运行状态可视化（HTTP 轮询、零新增依赖、纯被动快照零总线帧、与 FSM/规划控制线程正交）
 JoyArm.start_state_viz(traj_points=200) / stop_state_viz()    # 三栏监控网页（左静态参考 / 中 meshcat 3D / 右动态状态），默认自动弹出 QtWebEngine 原生窗口（`_VizWindow` 子进程；`JOYARM_VIZ_NOWINDOW=1`、无显示器或启动失败时降级为只打 URL）；单一只读 daemon 线程，不下发指令；meshcat 刷新带 zmq 超时看门狗（连续失败降级仅 HTML）；轨迹显示可选（需 MOTION 态）；各栏内容与收尾见 joyarm.py 7.10 ✅
 # 销毁（支持 with 上下文）

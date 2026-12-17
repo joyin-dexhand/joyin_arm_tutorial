@@ -7,7 +7,7 @@ joyarm_code/
 ├── joyarm_core/     # ★ 核心 SDK ：joyarm / robotics / backend / utils / robot_model / config
 ├── joyarm_ros2/  # ROS2 工作空间（Ch10 落地）
 ├── chapt/           # 章节教学示例脚本（一次性演示）
-├── test/            # 测试（fkine/ikine/jac/dyn/traj/ctrl 六域离线测试脚本，双形态）
+├── test/            # 六域算法与安全监视器离线测试、整机真机验证
 ├── quick_start/     # 快速上手
 ├── .agents/skills/  
 └── pyproject.toml   # 工程配置与依赖
@@ -37,7 +37,7 @@ joyarm_code/
 - **`JoyArm` 机械臂类（组合根）**：完整机械臂 = arm 本体 + end 执行器。**型号差异由配置表达**：新型号 = `config/<型号>.yaml` + `robot_model/` URDF 资产 + `backend/backend_*.py`。config 必需且构造时经类内自检。
 - **对象创建入口 `joyArm`**：按型号名（唯一参数）创建机械臂——四步固定顺序校验（config 文件 / backend 注册名 / robot_model 资产路径 / 构造自检），**任一步失败抛携带具体原因的异常（不返回 None）**，错误消息附可用型号列表；型号唯一标识 = yaml 文件名，URDF 目录 `robot_model/<型号>/` 同名。`listArm()` 列出当前可用型号。
 - **运动状态机 MotionFSM**（核心运动能力）：start 后自动经 HOME 进入 MOTION 运动状态，该运动状态由 plan/ctrl 两线程提供。各运动态在进入及维持时检查电机后端的模式与使能，不一致时自动恢复；失败时跳过该拍并在下拍重试。ZERO 状态运动结束、到位后保持失能，HOLD 状态则持续保持锁定位置；退出 MOTION 状态时目标帧立即清空，重新进入须重设。
-- **安全监视器**：状态机运行后启动，状态机运行期间自动按规则进行安全判断与事件设置，用于快速切换状态机的状态。如：某关节速度超速后自动进入状态机的 DAMP 状态，以避免失控和危险。
+- **安全监视器**：用 `arm.set_monitor_rules([rule])` 注册规则，再用 `arm.start_monitor()` 启动监视线程。关节故障、反馈超时等情况需要自行定义响应规则。[例程 07](quick_start/07_safety_monitor.py) 演示关节超速规则。
 - **可视化**：只读显示机械臂实时状态；示波器支持变量勾选、目标对比与近 60 秒历史回看。
 - **robotics算法**：`config/<model>.yaml` 的 `robotics:` 段按各域注册名选型（全部加载+首个激活）；六域算法需注册在各域  `init` 中的 `REGISTRY`。运行时通过 `arm.set_<域>_solver(名)` 切换算法求解器。
 

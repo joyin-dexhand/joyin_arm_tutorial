@@ -66,8 +66,6 @@ def main() -> None:
         ok = arm.connect_end()                            # 连接 end
         print(f"connect_end 返回：{ok}；is_connected_end：{arm.is_connected_end}")
         print("（连接的三种结果：True=已连接、False=未连接、None=未知）")  # 三种结果说明
-        # arm.disconnect_arm()                              # 断开 arm 总线
-        # arm.disconnect_end()                              # 断开 end 总线
 
         print("=============== ② 可视化 ========================================= ")
         print("默认弹出原生监控窗口；无显示器 / 远程环境设 JOYARM_VIZ_NOWINDOW=1 可禁用")  # 弹窗与禁用法
@@ -131,13 +129,12 @@ def main() -> None:
             print(f"arm 状态快照时间戳 {s_arm.t:.6f}｜当前时间戳 {now:.6f}｜陈旧度 {now - s_arm.t:.6f} s")
             print(f"end 状态快照时间戳 {s_end.t:.6f}｜当前时间戳 {now:.6f}｜陈旧度 {now - s_end.t:.6f} s")
 
-        # print("=============== ⑧ 收尾 ========================================== ")
-        # ret_a = arm.disable_arm()                         # 失能 arm
-        # ret_e = arm.disable_end()                         # 失能 end
-        # print(f"disable_arm 返回：{ret_a}；disable_end 返回：{ret_e}")
-        # arm.stop_state_viz()                              # 停可视化
-        # arm.close()                                       # 销毁安全退出（与 with 退出等效）
-    print("=============== 结束自动收尾：机械臂已失能并断开 ==================== ")
+        print("=============== ⑧ 失能、关闭可视化并断开连接 ======================= ")
+        arm.disable_arm()
+        arm.disable_end()
+        arm.stop_state_viz()
+        arm.disconnect_end()
+        arm.disconnect_arm()
 
 
 if __name__ == "__main__":

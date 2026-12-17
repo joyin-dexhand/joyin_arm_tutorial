@@ -10,10 +10,8 @@
     5. 按 stop_monitor() → stop_motion_fsm() 顺序退出收尾，with 退出再兜底。
 
 【原理简介】
-    监视器是独立后台线程，按 monitor_hz（由 cfg.joyarm 配置）周期检查：只读关节状态缓存、FSM 状态与事件，不下发指令；
-    内置规则（故障码 ≥ 2 → DAMPING；断连 / 连续 0.1 s 无新鲜数据 → DISABLE）与自定义规则的安全状态处置意见合并取最严重者，只升不降；
-    命中后经 set_event 改写 FSM 目标状态；
-    监视器只判定、FSM 才执行（故先启 FSM 再启 Monitor）。
+    监视器按 monitor_hz 周期执行已注册的规则，默认规则列表为空。本例只注册 overspeed，缺少速度反馈时跳过判定。
+    多条规则同时命中时取最严重的事件。事件升级时打印规则名，由运动状态机执行防护动作。
 
 【安全须知】
     - 运行前清空机械臂工作半径内的人员与障碍物，备好急停 / 断电
@@ -83,7 +81,7 @@ def overspeed(state_arm, state_end, motion, event):
     return None                                            # 无意见：本周期不触发
 
 # ============================================================
-# 四、演示主流程：启动 FSM 与监视器 → 挂规则 → yes 确认触发 → yes 确认恢复 → 安全收尾
+# 四、演示主流程：启动 FSM → 注册规则 → 启动监视器 → 确认触发与恢复 → 收尾
 # ============================================================
 def main() -> None:
     """监视器演示主流程：连接 → 先启 FSM → 挂规则并启监视器 → yes 确认触发观察 → yes 确认恢复 → 收尾。"""
@@ -116,7 +114,8 @@ def main() -> None:
         ]
         for name, desc in rows:
             print(f"  {pad(name, 12)}{desc}")
-        print("· 返回 None = 无意见；返回 SafetyEvent = 命中，与内置规则（故障码 ≥ 2 → DAMPING；断连 / 连续 0.1 s 无新鲜数据 → DISABLE）合并取最严重者，只升不降。")
+        print("· 监视器只执行已注册的规则。本例仅检查关节超速，规则返回 None 表示未触发。")
+        print("· 多条规则同时触发时取最严重的事件，监视器只升级、不自动降级。")
         arm.set_monitor_rules(overspeed)                        # 规则挂接：传单条或规则列表（整表替换）
         arm.start_monitor()                                     # 启动监视线程
         monitor_hz = arm.get_config()["joyarm"]["MotionFSM"]["monitor_hz"]
@@ -156,7 +155,7 @@ def main() -> None:
             print("· 勿强行拖动机械臂，先排查并消除触发原因，再手动复位。")
             yes = input("【确认】复位后 FSM 经 HOME 自动回 MOTION（机械臂将运动回 home），输入 yes 执行，其他输入跳过：").strip() == "yes"
             if yes:                                             # 确认 yes 才执行恢复
-                arm.set_monitor_rules([])                       # 撤下超速规则
+                arm.set_monitor_rules([])                       # 清空规则后，监视器不再触发事件
                 arm.set_event(SafetyEvent.NORMAL)               # 手动复位；原目标帧已在退出 MOTION 时清空，回到 MOTION 后停在 home
                 ok = arm.wait_for_motion_state(MotionState.MOTION, timeout=5.0)  # DAMP → HOME → MOTION：1=到达 / 0=超时
                 print(f"恢复结果：{ok}（1=已回 MOTION、0=超时）；当前状态 {arm.get_current_motion_state().name}，安全事件 {arm.get_event().name}")

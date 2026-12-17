@@ -1216,8 +1216,8 @@ _VIZ_WORKER_HZ: float = 10.0
 _VIZ_ZMQ_TIMEOUT_MS: int = 1000
 # meshcat 刷新连续失败降级阈值（zmq 超时/状态错误累计达此数即降级仅 HTML 面板并停步进）
 _VIZ_ZMQ_FAIL_MAX: int = 3
-# 监视器「状态连续 None」判 DISABLE 的时长阈值（连续 0.1 s）
-_MONITOR_NONE_TIMEOUT: float = 0.1
+# 关节快照有效期取两个刷新周期，最短 0.1 s，供状态读取和可视化共用。
+_STATE_FRESH_MIN_S: float = 0.1
 
 
 def _json_round(x) -> Optional[float]:
@@ -1469,7 +1469,6 @@ class JoyArm:
         # ---- safe_monitor ----
         self._monitor_periodic: Optional[_PeriodicThread] = None  # 监视器周期线程句柄
         self._monitor_rules: List[Callable] = []         # 自定义规则列表
-        self._monitor_none_since = None                  # 连续 None 的起算时刻
 
         # ---- 运行状态可视化 ----
         self._viz_periodic: Optional[_PeriodicThread] = None   # 可视化周期线程句柄
@@ -2480,7 +2479,7 @@ class JoyArm:
     # 六、safe_monitor 与状态可视化线程体
     # ============================================================
     def _fresh_joint_state(self, family: str) -> Optional[JointState]:
-        """缓存快照过期过滤：槽位未读取（t≤0）或 age 超 max(2×刷新周期) → None。
+        """快照时间戳无效或快照年龄超过 max(0.1 s, 2 × 刷新周期) 时返回 None。
 
         被动只读 backend `joint_state_{family}` 快照槽位（不触发总线帧）；
         供监视器/可视化等消费点使用，需实时者需走 `get_state_*`（读时刷新）。
@@ -2488,43 +2487,21 @@ class JoyArm:
         snap = getattr(self._backend, f"joint_state_{family}")
         hz = float(self._backend.cfg.get("state_refresh_hz", 20.0))
         if (snap is None or not np.isfinite(snap.t) or snap.t <= 0
-                or not 0 <= time.time() - snap.t <= max(_MONITOR_NONE_TIMEOUT, 2.0 / hz)):
+                or not 0 <= time.time() - snap.t <= max(_STATE_FRESH_MIN_S, 2.0 / hz)):
             return None
         return snap
 
     def _monitor_worker(self) -> None:
-        """监视器单拍：只读采集 → 规则判断 → 命中则 `set_event`。
+        """每拍只执行已注册的规则，取最严重的返回事件，允许升级但不自动降级。"""
+        rules = self._monitor_rules
+        if not rules:
+            return
 
-        只读：绝不调用控制/下发方法；事件经 set_event 通路驱动 FSM。
-        仲裁：内置规则与自定义规则命中合并、统一取危险程度最高者；
-        只升不降：命中事件危险程度高于当前事件才 set_event。
-        """
         state_arm = self._fresh_joint_state("arm")
         state_end = self._fresh_joint_state("end")
         motion, event = self._current_motion_state, self._safe_event
-
-        hard: List[SafetyEvent] = []
-        if state_arm is not None and state_arm.error is not None \
-                and np.any(np.asarray(state_arm.error) >= 2):
-            hard.append(SafetyEvent.DAMPING)
-        if self._backend.is_connected_arm is False:
-            hard.append(SafetyEvent.DISABLE)
-            # 断连走本独立规则；同步清零「连续 None」计时器——重连后须重新起算
-            # 连续 0.1 s 判据，防断连前旧时间戳在重连首个 None 拍立即误触发 DISABLE
-            self._monitor_none_since = None
-        else:
-            # 连续无新鲜快照（过期过滤判 None：读取失败/断连致快照陈旧）→ DISABLE
-            if state_arm is None:
-                now = time.monotonic()
-                if self._monitor_none_since is None:
-                    self._monitor_none_since = now
-                elif now - self._monitor_none_since >= _MONITOR_NONE_TIMEOUT:
-                    hard.append(SafetyEvent.DISABLE)
-            else:
-                self._monitor_none_since = None
-
-        custom: List[SafetyEvent] = []
-        for rule in self._monitor_rules:
+        hits: list[tuple[SafetyEvent, str]] = []
+        for rule in rules:
             try:
                 ev = rule(state_arm, state_end, motion, event)
             except Exception as e:
@@ -2534,21 +2511,25 @@ class JoyArm:
             if ev is None:
                 continue
             if isinstance(ev, SafetyEvent):
-                custom.append(ev)
+                name = getattr(rule, "__name__", type(rule).__name__)
+                hits.append((ev, name))
             else:
                 logger.warning("joyarm.py - _monitor_worker：自定义规则 %s 返回非 "
                                "SafetyEvent/None（%r），忽略",
                                getattr(rule, "__name__", rule), ev)
 
-        # 合并取最危险：内置规则与自定义规则命中合并、统一取危险度最高
-        chosen: Optional[SafetyEvent] = None
-        if hard or custom:
-            chosen = max(hard + custom, key=lambda e: _EVENT_DANGER[e])
-        # 只升不降：仅当命中事件危险程度高于当前事件才 set_event，
-        # 防止覆写并发设置的更高危险事件（外部 set_event 不受限，恢复 NORMAL 走外部通路）
+        if not hits:
+            return
+        chosen = max((ev for ev, _ in hits), key=lambda ev: _EVENT_DANGER[ev])
+        # 规则执行期间可能已更换规则或收到更高危事件，提交前复查。
         with self._event_lock:
-            if chosen is not None and _EVENT_DANGER[chosen] > _EVENT_DANGER[self._safe_event]:
-                self.set_event(chosen)
+            previous = self._safe_event
+            if rules is not self._monitor_rules or _EVENT_DANGER[chosen] <= _EVENT_DANGER[previous]:
+                return
+            self.set_event(chosen)
+        names = "、".join(name for ev, name in hits if ev is chosen)
+        logger.warning("joyarm.py - 安全监视：规则 %s 命中，安全事件 %s → %s，目标状态 %s",
+                       names, previous.name, chosen.name, STATE_FROM[chosen].name)
 
     # =============== 状态可视化线程体与面板数据 ===============
     def _state_viz_worker(self) -> None:
@@ -2684,9 +2665,9 @@ class JoyArm:
             return {"t": None, "age": None, "state": "未读取"}
         try:
             hz = float(self._backend.cfg.get("state_refresh_hz", 20.0))
-            fresh_win = max(_MONITOR_NONE_TIMEOUT, 2.0 / hz)
+            fresh_win = max(_STATE_FRESH_MIN_S, 2.0 / hz)
         except (TypeError, ValueError, ZeroDivisionError):
-            fresh_win = _MONITOR_NONE_TIMEOUT
+            fresh_win = _STATE_FRESH_MIN_S
         age = time.time() - t
         return {"t": _json_round(t), "age": _json_round(age),
                 "state": "新鲜" if age <= fresh_win else "陈旧"}
@@ -4141,17 +4122,13 @@ class JoyArm:
     # 7.9 safe_monitor 监视器
     # ============================================================
     def start_monitor(self) -> None:
-        """启动安全监视器（独立 daemon 线程）。
-
-        每拍只读采集（`joint_state_arm/end`、当前状态、当前事件）→ 按规则判断 → 命中则 `set_event`。
-        """
+        """启动独立监视线程。规则列表默认为空，可在运行期间调用 set_monitor_rules 更新。"""
         if self._monitor_periodic is not None and self._monitor_periodic.is_alive():
             logger.info("joyarm.py - start_monitor：监视器已在运行，忽略重复启动")
             return
-        self._monitor_none_since = None
         self._monitor_periodic = _PeriodicThread(self._monitor_worker, self._monitor_hz, name="joyarm-monitor")
         self._monitor_periodic.start()
-        logger.info("joyarm.py - start_monitor：safe_monitor 已启动（monitor_hz=%s）", self._monitor_hz)
+        logger.info("joyarm.py - start_monitor：监视器已启动（%s Hz，%d 条规则）", self._monitor_hz, len(self._monitor_rules))
 
     def stop_monitor(self) -> None:
         """停止安全监视器（join 带超时，超时 warn 不强杀、句柄保留待重试）。"""
@@ -4168,11 +4145,12 @@ class JoyArm:
                 return
             self._monitor_periodic = None
             logger.info("joyarm.py - stop_monitor：safe_monitor 已停止")
+
     def set_monitor_rules(self, rules) -> None:
-        """绑定自定义监视规则（单条或列表）。
+        """替换全部监视规则。传入空列表清空规则，当前安全事件保持不变。
 
         规则签名 `rule(state_arm, state_end, motion, event) -> SafetyEvent | None`
-        仲裁：硬规则与自定义规则命中合并、统一取危险程度最高者（结果与到达顺序无关，返回 `None` 为“无意见”。）。
+        本体或末端快照缺失、过期时，对应参数为 None。规则自行判断触发条件，返回 None 表示未命中。
 
         :param rules: 可调用对象或其列表。
         :raises ValueError: 存在非可调用项。
@@ -4182,7 +4160,8 @@ class JoyArm:
         if bad:
             raise ValueError(
                 f"joyarm.py - set_monitor_rules：存在非可调用规则项：{bad!r}")
-        self._monitor_rules = seq
+        with self._event_lock:
+            self._monitor_rules = seq
 
     # ============================================================
     # 7.10 运行状态可视化（HTTP 轮询）
