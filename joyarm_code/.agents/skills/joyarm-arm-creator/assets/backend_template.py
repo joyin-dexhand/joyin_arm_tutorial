@@ -1,32 +1,30 @@
 """`BackendTemplate` —— Backend 子类实现模板
 
-接入新硬件后端的步骤：
-    1. 拷贝本文件并重命名为 `backend_<型号>.py`，类名为`Backend<型号>`，全文改名（替换 `BackendTemplate` / logger 名）；
-    2. 若不存在 `joyarm_core/config/<型号>.yaml`配置文件，则拷贝 `../../joyarm-config-creator/assets/template.yaml`（相对本文件，属 joyarm-config-creator skill 的配置模板）重命名为 `joyarm_core/config/<型号>.yaml`
-    3. 完善`joyarm_core/config/<型号>.yaml` 的 `backend:` 段的配置；
-    4. 遵循本文件各方法的注释说明实现 backend 的全部 29 个抽象方法（最小可用子集见下方说明）；
-    5. 在 `backend/__init__.py` 顶部导入该子类，并在 `REGISTRY` 注册表加一行注册；
-    6. `<型号>.yaml` 的 `backend.name` 填如该子类 backend 的注册名；
-    7. 子类实现完毕后更新本文件的注释 docstring（由「子类型号模板和实现约束」风格改为「子类型号的介绍说明」风格，包括文件头 docstring、类 docstring、各方法 docstring）。
+接入流程见 .agents/skills/joyarm-arm-creator/SKILL.md，后端细则见同目录下的 references/backend.md。
+    1. 先核对 joyarm_core/backend/ 下的电机 SDK。缺失时请用户复制或移动到该目录，补齐后再继续。
+    2. 新建时复制本模板并改名，按 SDK 实现子类、更新说明，注册到 REGISTRY 并核对配置的 backend.name。已有子类切勿覆盖。
+    3. Agent 先全量审阅，再用 test/backend_test.py 离线检查。现场同意连接及其副作用后，只可联调连接和读取。
+    4. 其余项目由现场人员运行。根据反馈修复并复测，直至适用项通过并经人工确认。
 
 架构约束：
 - 子类**不得新增公开方法/属性**：JoyArm 上层只面向 `Backend` 基类编程，子型号专属功能一律放私有层；
 - 基类负责全部编排，子类只做单关节/单总线的协议操作——**不在子类重复基类已做的操作**；
-- 失败约定：抽象方法失败上抛异常或返回 `False`/`None` 即可，基类统一转 warn。
+- 失败时按各方法约定抛异常或返回失败值。返回类型为 `None` 的写入方法失败时须抛异常。
 
 最小可用子集（29 个抽象方法须全部**定义**以满足抽象方法强制；未实现的能力**保留本模板的 `NotImplementedError`**）：
-- 必实现 14 个：`_connect/_disconnect_arm/end` / `_enable/_disable_joint_arm/end` / `_read_joint_state_arm/end` / `_read/_set_joint_mode_arm/end`
-    ——任何电机/舵机型号的可用底线（协议无模式回读时 `_read_joint_mode_*` 须用本地镜像，恒返 `None` 会使 `get_mode_*` 核实永远失败）；
+- 本体和末端各 7 个基本方法（无末端时末端保留桩）：连接与断开、使能与失能、读取状态、读写模式。
+  协议无模式回读时，`_read_joint_mode_*` 使用本地记录，恒返 `None` 会使 `get_mode_*` 核实失败。
 - 按需实现 15 个：`_read/_write_joint_param_arm/end`（协议支持寄存器读写才需要）、`_set_joint_zero_arm/end`、
   `_send_joint_mit/position/velocity_arm/end`（型号支持哪种模式实现哪种，如舵机通常仅位置）、
   `_send_action_end`（仅离散动作末端）、`_clear_joint_error_arm/end`（固件支持清错才需要）。
 
-联调自检清单（实现完成后逐项核对，每项对应一条基类保障）：
-1. 空 cfg `{}` 即可构造成功（基类 `__init__` 对缺段/缺键全部容错，构造不做任何总线 I/O）；
-2. `connect_*` 成功后 `is_connected_*` 为 `True`；无 MIT 的型号在 yaml 配 `default_mode: position` 后连接无 warn；
-3. `get_state_*` 返回 `JointState`：硬件提供的字段为 `(n,)` 数组、硬件不提供的字段为 `None`，`t` 为各电机数据帧到达时刻的最早值；
+联调自检清单
+1. 空配置 `{}` 即可构造成功，构造不做任何总线 I/O。
+2. `connect_*` 成功后 `is_connected_*` 为 `True`。另查默认模式是否设置成功，纯位置模式的型号应配 `default_mode: position`。
+3. `get_state_*` 返回 `JointState`，各反馈量为 `(n,)` 数组，缺失量为 `None`，`t` 取各电机数据帧的最早到达时刻。
+   整臂真机测试要求各电机的位置 `q` 和状态码 `error` 齐全且及时更新。本模板的指令单位以旋转驱动关节为例。
 4. `set_mode_*` 成功后 `_mode_*` 即为所设模式（乐观更新缓存，发送门禁立即放行）；`get_mode_*` 能读回同一模式（读回以硬件真值纠正缓存）；
-5. 发送越限指令被基类就近裁剪并 warn（内核收到的入参必在硬限位内，子类无需自检）；
+5. 通过审阅核对基类硬限位裁剪路径，勿向真机发送越限指令测试裁剪；
 6. `read_param_*` 返回逐关节**标量** list（子类返回非标量会被基类拦截、整组作废返 `None`）；
 7. `disconnect_*` 后重连可恢复（断连清空模式缓存，重连自动设默认模式并乐观回填）。
 """
@@ -51,7 +49,7 @@ class BackendTemplate(Backend):
 
     ── 线程模型（并发调用方，总线访问务必线程安全）──
     - 应用线程：上层直接调用公开方法（send_* 高频路径在控制线程）；
-    - 基类低频刷新线程（daemon）：按新鲜度承诺节拍供给，周期调用 `_read_joint_mode_*` / `_read_joint_state_*`；
+    - 基类低频刷新线程周期调用 `_read_joint_state_*`，关节模式缓存不完整时才读模式。
     - 因此同一总线会被并发读写：收发同步方案（全双工三件套 / 半双工总线锁）见下方差异总览。
 
     ── 两类硬件的典型差异（总览，具体实施因型号而异）──
@@ -63,18 +61,18 @@ class BackendTemplate(Backend):
     - 参数：关节电机类通常为寄存器 RID 表读写；舵机通常为 RAM 表读写，键名由子类定义。
 
     混合硬件属常态：同一子类可 arm 用关节电机 + end 用舵机——两族 `channel` 不同即各开各的独立总线，相同时才共享一条。
-    无 end 的型号：yaml `end:` 段留空（关节数 0）即可，end 系列方法仍须定义（保留桩）以满足抽象方法强制。
+    没有末端驱动关节时，可在 YAML 的 backend 下写 `end: {joints: []}`，末端方法仍须定义并保留桩。
     """
 
     def __init__(self, cfg: dict) -> None:
         """子类构造：先 `super().__init__(cfg)`，再初始化协议层私有资源。
 
-        :param cfg: yaml `backend:` 段整体。
+        :param cfg: YAML 的 backend 段。后端单测传入整段，JoyArm 选型后移除 name，空字典也须可构造。
         """
         super().__init__(cfg)
         # ---- 基类已初始化、子类可直接消费的成员（勿重复解析，缺省为 None）----
-        # self._cfg                                  yaml backend 段整体（型号自定义顶层键在此取）
-        # self._name                                 backend 注册名（cfg.name）
+        # self._cfg                                  传入的后端配置（型号自定义顶层键在此取）
+        # self._name                                 配置中的注册名，缺省为空字符串
         # self._channel_arm / _channel_end           总线通道（cfg.arm/end.channel）
         # self._baud_arm / _baud_end                 总线波特率（cfg.arm/end.baud_rate）
         # self._protocol_arm / _protocol_end         协议标识（cfg.arm/end.protocol）
@@ -105,7 +103,7 @@ class BackendTemplate(Backend):
         # self._buses = {}                              # channel → 总线封装（arm/end 同 channel 则共享一条）
 
         # ---- 私有助手 `_build_motors(family)` 的契约（子类自建，基类无此方法）----
-        # 按 `self._joint_model_{family}[i]` 选择型号量程参数表（位域打包用 PMAX/VMAX/TMAX 等，逐关节区分），创建电机句柄对象，下标严格对齐 `_jointscfg_{family}`；
+        # 按 `self._joint_model_{family}[i]` 选取量程（PMAX/VMAX/TMAX），创建句柄并对齐 `_jointscfg_{family}` 的下标。
         # 只建对象、不做任何总线 I/O（真正打开总线在 `_connect_*`）。
 
         # ---- 模块级常量三件套（参数寄存器组织范式，详见 `_read_joint_param_*` 注释）----
@@ -132,7 +130,10 @@ class BackendTemplate(Backend):
         :param protocol: 协议标识。
         :return: `True` / `False` 或直接上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _connect_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _connect_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _connect_end(self, channel, protocol) -> bool:
         """连接 end 总线：打开 `channel`，按需创建接收线程与发送锁。
@@ -148,33 +149,42 @@ class BackendTemplate(Backend):
         :param protocol: 协议标识。
         :return: 连接成功 `True`；失败返回 `False` 或直接上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _connect_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _connect_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _disconnect_arm(self) -> None:
         """断开 arm 总线：只关闭子类自建的协议层资源。
 
         实现要点：
-        - 电机失能已由基类在调用本方法前完成（先失能再断连），本方法不用处理电机；
+        - 基类在断开前按需尝试失能，失败仍会继续断开。这里只回收本组资源。
         - 需要关闭的典型资源：接收线程（置停止标志 → join（带超时）→ 关句柄）、串口/CAN 句柄（取锁/关闭同样带超时，防与卡住的总线读互等）；
         - **共享总线的关断要谨慎**：断开 arm 时若 end 仍连接着同一条总线（`is_connected_end` 不为 `False`），只解除 arm 的关联、保留总线本体，待最后一组断开时才真正关闭；
         - 重复调用应安全（幂等）。
 
         :raises Exception: 断开失败上抛，基类转 warn（`is_connected_arm` 停留 `None`）。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _disconnect_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _disconnect_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _disconnect_end(self) -> None:
         """断开 end 总线：只关闭子类自建的协议层资源。
 
         实现要点：
-        - 电机失能已由基类在调用本方法前完成（先失能再断连），本方法不用处理电机；
+        - 基类在断开前按需尝试失能，失败仍会继续断开。这里只回收本组资源。
         - 需要关闭的典型资源：接收线程（置停止标志 → join（带超时）→ 关句柄）、串口/CAN 句柄（取锁/关闭同样带超时，防与卡住的总线读互等）；
         - **共享总线的关断要谨慎**：断开 end 时若 arm 仍连接着同一条总线（`is_connected_arm` 不为 `False`），只解除 end 的关联、保留总线本体，待最后一组断开时才真正关闭；
         - 重复调用应安全（幂等）。
 
         :raises Exception: 断开失败上抛，基类转 warn（`is_connected_end` 停留 `None`）。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _disconnect_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _disconnect_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     # ==================== 使能（enable / disable） ====================
     def _enable_joint_arm(self, i: int) -> bool:
@@ -186,7 +196,10 @@ class BackendTemplate(Backend):
         :param i: arm 关节下标（`0 ≤ i < self._n_joints_arm`）。
         :return: 使能成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _enable_joint_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _enable_joint_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _enable_joint_end(self, i: int) -> bool:
         """使能 end 第 `i` 个电机（上电进入闭环）。
@@ -197,10 +210,13 @@ class BackendTemplate(Backend):
         :param i: end 电机下标（`0 ≤ i < self._n_joints_end`）。
         :return: 使能成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _enable_joint_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _enable_joint_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _disable_joint_arm(self, i: int) -> bool:
-        """失能 arm 第 `i` 个关节电机（退出闭环，电机归零）。
+        """失能 arm 第 `i` 个关节电机，不发送回零指令，不改写零位标定。
 
         实现要点：
         - 电机总线地址取 `self._joint_motor_id_arm[i]`；
@@ -208,10 +224,13 @@ class BackendTemplate(Backend):
         :param i: arm 关节下标（`0 ≤ i < self._n_joints_arm`）。
         :return: 失能成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _disable_joint_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _disable_joint_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _disable_joint_end(self, i: int) -> bool:
-        """失能 end 第 `i` 个电机（退出闭环，电机归零）。
+        """失能 end 第 `i` 个电机，不发送回零指令，不改写零位标定。
 
         实现要点：
         - 电机总线地址取 `self._joint_motor_id_end[i]`；
@@ -219,7 +238,10 @@ class BackendTemplate(Backend):
         :param i: end 电机下标（`0 ≤ i < self._n_joints_end`）。
         :return: 失能成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _disable_joint_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _disable_joint_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     # ============================================================
     # 第二部分：读取（6 个抽象方法）
@@ -228,9 +250,9 @@ class BackendTemplate(Backend):
         """读 arm 第 `i` 个关节的电机参数寄存器，返回参数值。
 
         实现要点：
-        - `key` 为参数名，映射到厂商寄存器由子类定义——建议维护模块级常量表 `_PARAM_RIDS_arm: dict[str, int]`（参数名 → 寄存器 RID，如 `"pos_kp"` → 27）；若 arm 与 end 共用同一套寄存器表，统一为 `_PARAM_RIDS`；
+        - 用 `_PARAM_RIDS_arm` 将 `key` 映射到厂商寄存器（如 `"pos_kp"` → 27）。与 end 共用时统一为 `_PARAM_RIDS`。
           配套 `_READONLY_KEYS`（只读参数集）与 `_UINT_RIDS`（uint32 寄存器集，其余按 float32 解析）两个模块级常量，读写两侧共用（舵机类对应 RAM 表，组织方式相同）；
-        - 寄存器值分整型（uint32）与浮点（float32）两类，按厂商手册解析；float32 读回与写入值必有低位差异，读回核对（含容差比较）由上层 JoyArm 负责，子类无需处理；
+        - 按厂商资料解析寄存器类型。后端测试第 37 项由现场人员执行，读原值、写回、按容差比对读回值。
         - 请求-应答式协议建议发读帧后按 RID 等应答（Event 同步），失败/超时上抛；超时约 0.1s、重试 2~3 次为宜（本方法仅由用户显式调用，不走刷新线程）；
         - 半双工舵机在总线锁内完成「发读帧 + 等应答 + 解析」整个事务。
 
@@ -239,15 +261,18 @@ class BackendTemplate(Backend):
         :return: 该参数的当前值（int 或 float，**必须是标量**）。
         :raises Exception: 读取失败/超时上抛，基类让整组读取作废返回 `None`。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_param_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_param_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _read_joint_param_end(self, i: int, key: str):
         """读 end 第 `i` 个电机的参数寄存器，返回参数值。
 
         实现要点：
-        - `key` 为参数名，映射到厂商寄存器由子类定义——建议维护模块级常量表 `_PARAM_RIDS_end: dict[str, int]`（参数名 → 寄存器 RID，如 `"pos_kp"` → 27）；若 arm 与 end 共用同一套寄存器表，统一为 `_PARAM_RIDS`；
+        - 用 `_PARAM_RIDS_end` 将 `key` 映射到厂商寄存器（如 `"pos_kp"` → 27）。与 arm 共用时统一为 `_PARAM_RIDS`。
           配套 `_READONLY_KEYS`（只读参数集）与 `_UINT_RIDS`（uint32 寄存器集，其余按 float32 解析）两个模块级常量，读写两侧共用（舵机类对应 RAM 表，组织方式相同）；
-        - 寄存器值分整型（uint32）与浮点（float32）两类，按厂商手册解析；float32 读回与写入值必有低位差异，读回核对（含容差比较）由上层 JoyArm 负责，子类无需处理；
+        - 按厂商资料解析寄存器类型。后端测试第 37 项由现场人员执行，读原值、写回、按容差比对读回值。
         - 请求-应答式协议建议发读帧后按 RID 等应答（Event 同步），失败/超时上抛；超时约 0.1s、重试 2~3 次为宜（本方法仅由用户显式调用，不走刷新线程）；
         - 半双工舵机在总线锁内完成「发读帧 + 等应答 + 解析」整个事务。
 
@@ -256,7 +281,10 @@ class BackendTemplate(Backend):
         :return: 该参数的当前值（int 或 float，**必须是标量**）。
         :raises Exception: 读取失败/超时上抛，基类让整组读取作废返回 `None`。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_param_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_param_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _read_joint_mode_arm(self, i: int) -> Optional[ControlMode]:
         """读 arm 第 `i` 个关节电机当前的控制模式。
@@ -272,7 +300,10 @@ class BackendTemplate(Backend):
         :return: 三分支——:class:`ControlMode` 枚举=读到（**必须枚举**）；`None`=无回读能力或本地镜像未初始化；读取失败上抛（见 :raises:）。
         :raises Exception: 读取失败上抛，基类让本次 `get_mode_arm` 返回 `None`。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_mode_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_mode_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _read_joint_mode_end(self, i: int) -> Optional[ControlMode]:
         """读 end 第 `i` 个电机当前的控制模式。
@@ -288,7 +319,10 @@ class BackendTemplate(Backend):
         :return: 三分支——:class:`ControlMode` 枚举=读到（**必须枚举**）；`None`=无回读能力或本地镜像未初始化；读取失败上抛（见 :raises:）。
         :raises Exception: 读取失败上抛，基类让本次 `get_mode_end` 返回 `None`。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_mode_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_mode_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _read_joint_state_arm(self, i: int) -> dict:
         """读 arm 第 `i` 个关节电机当前状态，返回可用量字典。
@@ -306,7 +340,10 @@ class BackendTemplate(Backend):
         :return: 该关节当前可用量的字典（每值均为**标量**）。
         :raises Exception: 读取失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_state_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_state_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _read_joint_state_end(self, i: int) -> dict:
         """读 end 第 `i` 个电机当前状态，返回可用量字典。
@@ -324,7 +361,10 @@ class BackendTemplate(Backend):
         :return: 该电机当前可用量的字典（每值均为**标量**）。
         :raises Exception: 读取失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _read_joint_state_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _read_joint_state_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     # ============================================================
     # 第三部分：写入（6 个抽象方法）
@@ -341,7 +381,10 @@ class BackendTemplate(Backend):
         :param value: 目标值（float 标量）。
         :raises Exception: 写入失败/超时上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _write_joint_param_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _write_joint_param_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _write_joint_param_end(self, i: int, key: str, value: float) -> None:
         """写 end 第 `i` 个电机的参数寄存器为 `value`。
@@ -355,7 +398,10 @@ class BackendTemplate(Backend):
         :param value: 目标值（float 标量）。
         :raises Exception: 写入失败/超时上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _write_joint_param_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _write_joint_param_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _set_joint_mode_arm(self, i: int, mode: ControlMode) -> None:
         """设置 arm 第 `i` 个关节电机的控制模式（写模式寄存器 + 配置增益寄存器）。
@@ -373,7 +419,10 @@ class BackendTemplate(Backend):
         :param mode: 目标控制模式（:class:`ControlMode` 枚举，基类已做类型检查）。
         :raises Exception: 设置失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _set_joint_mode_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _set_joint_mode_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _set_joint_mode_end(self, i: int, mode: ControlMode) -> None:
         """设置 end 第 `i` 个电机的控制模式（写模式寄存器 + 配置增益寄存器）。
@@ -391,7 +440,10 @@ class BackendTemplate(Backend):
         :param mode: 目标控制模式（:class:`ControlMode` 枚举，基类已做类型检查）。
         :raises Exception: 设置失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _set_joint_mode_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _set_joint_mode_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _set_joint_zero_arm(self, i: int) -> bool:
         """把 arm 第 `i` 个关节的当前位置记为零点。
@@ -402,7 +454,10 @@ class BackendTemplate(Backend):
         :param i: arm 关节下标（`0 ≤ i < self._n_joints_arm`）。
         :return: 设零成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _set_joint_zero_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _set_joint_zero_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _set_joint_zero_end(self, i: int) -> bool:
         """把 end 第 `i` 个电机的当前位置记为零点。
@@ -413,7 +468,10 @@ class BackendTemplate(Backend):
         :param i: end 电机下标（`0 ≤ i < self._n_joints_end`）。
         :return: 设零成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _set_joint_zero_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _set_joint_zero_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     # ============================================================
     # 第四部分：发送（7 个抽象方法，入参均已由基类校验裁剪）
@@ -436,7 +494,10 @@ class BackendTemplate(Backend):
         :param kd: 速度阻尼标量（已过空值检查、未裁剪）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_mit_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_mit_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_joint_mit_end(self, i: int, tau: float, q: float, dq: float, kp: float, kd: float) -> None:
         """向 end 第 `i` 个电机发一帧 MIT 指令。
@@ -454,7 +515,10 @@ class BackendTemplate(Backend):
         :param kd: 速度阻尼标量（已过空值检查、未裁剪）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_mit_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_mit_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_joint_position_arm(self, i: int, q: float, vlim: float, flim: float) -> None:
         """向 arm 第 `i` 个关节电机发一帧位置模式指令。
@@ -469,7 +533,10 @@ class BackendTemplate(Backend):
         :param flim: 归一化力矩电流上限标量（0~1，已裁）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_position_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_position_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_joint_position_end(self, i: int, q: float, vlim: float, flim: float) -> None:
         """向 end 第 `i` 个电机发一帧位置模式指令。
@@ -484,7 +551,10 @@ class BackendTemplate(Backend):
         :param flim: 归一化力矩电流上限标量（0~1，已裁）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_position_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_position_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_joint_velocity_arm(self, i: int, dq: float) -> None:
         """向 arm 第 `i` 个关节电机发一帧速度模式指令。
@@ -496,7 +566,10 @@ class BackendTemplate(Backend):
         :param dq: 目标速度标量（rad/s，已裁至 ±dq_max）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_velocity_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_velocity_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_joint_velocity_end(self, i: int, dq: float) -> None:
         """向 end 第 `i` 个电机发一帧速度模式指令。
@@ -508,7 +581,10 @@ class BackendTemplate(Backend):
         :param dq: 目标速度标量（rad/s，已裁至 ±dq_max）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_joint_velocity_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_joint_velocity_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _send_action_end(self, action: str, **kwargs) -> None:
         """向 end 执行器发送离散动作指令（整组粒度，无单关节语义）。
@@ -524,7 +600,10 @@ class BackendTemplate(Backend):
         :param kwargs: 动作的可选配置（由子类解释）。
         :raises Exception: 发送失败上抛。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _send_action_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _send_action_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     # ============================================================
     # 第五部分：清错（2 个抽象方法）
@@ -539,7 +618,10 @@ class BackendTemplate(Backend):
         :param i: arm 关节下标（`0 ≤ i < self._n_joints_arm`）。
         :return: 清除指令发送成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _clear_joint_error_arm：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _clear_joint_error_arm：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )
 
     def _clear_joint_error_end(self, i: int) -> bool:
         """清除 end 第 `i` 个电机的硬件错误（仅发错误清除指令）。
@@ -551,4 +633,7 @@ class BackendTemplate(Backend):
         :param i: end 电机下标（`0 ≤ i < self._n_joints_end`）。
         :return: 清除指令发送成功 `True`；失败返回 `False` 或上抛异常。
         """
-        raise NotImplementedError(f"{self._name or 'backend_<型号>.py'} - _clear_joint_error_end：功能缺失：子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。")
+        raise NotImplementedError(
+            f"{self._name or 'backend_<型号>.py'} - _clear_joint_error_end：功能缺失："
+            "子类内核方法未实现，若需实现请参照backend子类实现模板约束实现。"
+        )

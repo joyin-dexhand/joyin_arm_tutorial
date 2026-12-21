@@ -239,20 +239,23 @@ URDF 本身不负责求解逆运动学或控制电机；它提供的是这些程
 | `Automatically Detect`（自动识别） | 由插件根据装配体中的配合关系推断关节类型；这是插件选项，不是 URDF 的关节类型。 | 导出后检查实际生成的 `type`、运动轴与限位；本教程已明确各节点的运动方式，建议手动选择。 | 辅助识别装配体中的关节 |
 | `continuous`（连续旋转） | 绕一条固定轴旋转，角度没有上、下限，可连续转过多圈；具有 1 个旋转自由度。 | 设置 `axis`，角度单位为弧度；不设置角度的 `lower`、`upper`，仍需设置速度与力矩限制。 | 可连续旋转的车轮或转盘 |
 | `revolute`（有限旋转） | 绕一条固定轴在规定角度范围内旋转；具有 1 个旋转自由度。 | 设置 `axis` 和 `limit`，角度上、下限单位为弧度。 | 本体 `joint1`～`joint6`、夹爪驱动关节 `joint_end1` |
-| `prismatic`（直线移动） | 沿一条固定轴在规定行程内平移，不产生相对旋转；具有 1 个平移自由度。 | 设置 `axis` 和 `limit`，位移上、下限单位为米。 | 两侧手指关节 `joint_end_pris1`、`joint_end_pris2` |
-| `fixed`（固定连接） | 父、子 link 的相对位置和方向保持不变；具有 0 个自由度。 | 用 `origin` 设置固定变换，不需要运动轴或运动限位。 | 夹爪安装关节 `joint_end`、两个工具参考系的固定关节 |
+| `prismatic`（直线移动） | 沿一条固定轴在规定行程内平移，不产生相对旋转；具有 1 个平移自由度。 | 设置 `axis` 和 `limit`，位移上、下限单位为米。 | 两侧手指关节 `joint_end_fingerright`、`joint_end_fingerleft` |
+| `fixed`（固定连接） | 父、子 link 的相对位置和方向保持不变；具有 0 个自由度。 | 用 `origin` 设置固定变换，不需要运动轴或运动限位。 | 夹爪安装关节 `joint_end0`、两个工具参考系的固定关节 |
 
-`continuous` 不表示“转动范围恰好为一圈”，而是没有角度上、下限。即使电机本身可以连续旋转，只要机构或线缆限制了实际转角，就应使用 `revolute` 并填写对应限位。`fixed` 表示两个 link 之间没有相对运动；父 link 运动时，子 link 仍会随它一起运动。
+上表列出插件支持的通用选项。JoyArm 要求每个驱动关节都有位置上下限、速度和力或力矩限制。本例的旋转关节有实际转角范围，选 `revolute`。`fixed` 关节不写 `axis`，子连杆始终随父连杆一起运动。
 
-<div style="display: flex; align-items: center; gap: 16px;">
-  <img src="images/chapt7_urdf/move.png" alt="关节类型" style="width: calc(50% - 8px); aspect-ratio: 4 / 3; object-fit: cover; object-position: center;" />
-  <img src="images/chapt7_urdf/link_and_joint.jpeg" alt="连杆与关节的关系" style="width: calc(50% - 8px); aspect-ratio: 4 / 3; object-fit: cover; object-position: center;" />
+<div markdown="1" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 16px;">
+
+![SW2URDF 的关节类型菜单](images/chapt7_urdf/move.png)
+
+![六轴机械臂的连杆与关节](images/chapt7_urdf/link_and_joint.jpeg)
+
 </div>
 
-例如 `joint3` 连接 `link2` 与 `link3`：靠近基座的一侧是父连杆 `parent`，下一侧是子连杆 `child`。按这个关系继续连接，例如六轴本体可以形成以下运动链：
+上图中的基座在 JoyArm 中命名为 `link0`。从基座向末端依次连接各级连杆。以 `joint3` 为例，靠近基座的 `link2` 是父连杆（`parent`），下一级的 `link3` 是子连杆（`child`）。
 
 ```text
-link_base
+link0
 └── joint1 → link1
     └── joint2 → link2
         └── joint3 → link3
@@ -261,7 +264,7 @@ link_base
                     └── joint6 → link6
 ```
 
-> 💡 只改变 `joint3`，你预计哪些部件会动？`link3` 以及它后面的腕部、工具会随之运动，`link_base`、`link1`、`link2` 应保持原位。这可以直接用来检查导出分组。
+> 💡 只改变 `joint3` 时，`link3` 及其后的腕部、工具应随之运动，`link0`、`link1`、`link2` 应保持原位。可用这个方法检查零件分组。
 
 ### 4.4 关节轴线与连杆坐标系
 
@@ -269,9 +272,7 @@ link_base
 
 接着在零件上固定一把“三维尺子”，也就是连杆坐标系。它的原点决定从哪里量，坐标轴决定向哪个方向量。转轴给出一条直线，但不能单独决定沿这条线的原点位置，也不能决定 X 轴朝向，所以还需要装配基准和建系规则。
 
-本章沿用[第二章](chapt2_fkine.md)的 MDH 建系约定，使坐标系能够与前文运动学对应。相邻轴平行时，需要选定公共法线；相交时可用交点定位；异面时利用最短公共法线定位。实际点击哪个参考面和参考点，在第 5 节说明。
-
-**URDF 本身不要求使用 MDH 坐标系。** 本项目保持一致，是为了让 CAD 测量、URDF 和前文计算可以逐项核对。导出时不必重新推导 MDH 公式，但需要按照约定把原点和方向放对。
+JoyArm 推荐按[第二章](chapt2_fkine.md)的 MDH 法建系，便于对照 CAD 测量和运动学计算。相邻轴平行时选定公共法线，相交时用交点定位，异面时利用最短公共法线定位。采用其他建系方法时，也要保证零位变换和关节轴向与实物一致。
 
 建立坐标系之前，要先确定装配体的零位。这里的零位是“关节角记为零时的姿态”，不一定是机械臂完全伸直的姿态。编码器读数与这个约定可以存在偏置，但必须记录对应关系。
 
@@ -281,14 +282,14 @@ link_base
 
 定义电机正转轴向前，必须明确观察方向：按电机资料规定的观察端，确认输出端相对定子的逆时针转动对应反馈角增大，再用右手定则确定该正转轴向。不能以屏幕上的逆时针直接判断，也不能混用电机转子角与减速器输出角。
 
-对于连接 `link(i-1)` 与 `linki` 的 `jointi`，关节运动描述的是子连杆相对父连杆的转动。定子安装在哪一侧，决定它与电机相对转动的对应关系：
+以本体第 i 个关节为例，`jointi` 描述子连杆 `linki` 相对父连杆 `link(i-1)` 的转动。关节轴与电机输出轴重合，正向取决于定子安装在哪一侧。
 
-| 定子安装位置 | 子连杆相对父连杆的运动 | 关节坐标系 Z 轴正向 |
+| 定子安装位置 | 子连杆相对父连杆的运动 | 关节轴正向 |
 |:---:|:---:|:---:|
 | 上一个连杆 `link(i-1)` | 输出端带动子连杆，相对运动与电机正转一致 | 取电机正转轴向 |
 | 同序号连杆 `linki`，输出端连接父连杆 | 子连杆随定子运动，相对运动与输出端相对定子的转动相反 | 取电机正转轴向的反方向 |
 
-这里的反向来自父、子连杆的相对运动关系，并不要求把电机反馈值取负。将关节 Z 轴按上表设置，并使导出的旋转轴沿本地正 Z，即 `<axis xyz="0 0 1" />`，就能在模型中表达电机角增大时的实际运动方向。
+按上表确定正向后，无需再把电机反馈值取负。本例将六个本体关节的本地正 Z 对准关节正向，因此它们的 `axis` 均为 `0 0 1`。夹爪驱动关节的正向则沿本地正 X。
 
 ### 4.5 关节位置与轴向表示
 
@@ -299,7 +300,7 @@ link_base
 对应的零位变换为：
 
 ```xml
-<origin xyz="0.264 0 0" rpy="3.141592653589793 0 -2.9226" />
+<origin xyz="0.264 0 0" rpy="3.141592653589793 0 -2.92257466236989" />
 ```
 
 `xyz` 是零位关节原点在**父 link 坐标系**中的位置，单位为 m。`rpy` 表示零位时的相对朝向，单位为 rad，由 CAD 坐标系之间的方向确定，不是运行时的关节角。
@@ -310,7 +311,7 @@ link_base
 <axis xyz="0 0 1" />
 ```
 
-`axis` 用**关节坐标系**表达运动轴。右手拇指指向正 Z，四指弯曲方向就是关节角增大的方向。
+`axis` 用**关节坐标系下的单位向量**表达运动轴。右手拇指指向正 Z，四指弯曲方向就是关节角增大的方向。
 
 ![沿本地正 Z 定义关节正转方向](images/chapt7_urdf/joint_axis_positive_direction.png)
 
@@ -320,7 +321,7 @@ link_base
 <joint name="joint3" type="revolute">
   <parent link="link2" />
   <child link="link3" />
-  <origin xyz="0.264 0 0" rpy="3.141592653589793 0 -2.9226" />
+  <origin xyz="0.264 0 0" rpy="3.141592653589793 0 -2.92257466236989" />
   <axis xyz="0 0 1" />
   <limit lower="-3.14" upper="0" effort="30" velocity="5" />
 </joint>
@@ -330,13 +331,11 @@ link_base
 
 ### 4.6 工具参考系
 
-使用工具时，需要明确实际作用的位置，例如夹爪的夹持中心或加工工具的作用点，因此需要定义 **TCP（Tool Center Point，工具中心点）**及其参考坐标系。只要该参考系相对末连杆固定，就可以通过固定关节连接，程序便能从基座一路计算到工具中心。
+**TCP（Tool Center Point，工具中心点）**表示工具实际作用的位置，如夹爪的夹持中心。JoyArm 用 `link` 开头的名称表示实体连杆，用 `frame_end_<位置>` 表示工具参考系。
 
-但“叫作 `tcp`”不意味着这个 link 必须没有质量。要先看模型怎样分组：如果它只是参考系，可以是空 link；如果它同时承载实际工具的几何和惯性，就需要保留这些真实属性。任何工具质量都应被计入一次，不能遗漏或重复。
+本例将夹爪固定本体的质量和几何计入 `link_end0`，把夹持中心 `frame_end_tcp` 和闭合指尖 `frame_end_fingertip` 各定义为一个空连杆。两个参考系分别用固定关节接到 `link_end0`，随夹爪本体运动。闭合指尖参考系记录闭合时的位置，张开时仍保持不变。
 
-同样，是否描述夹爪开合取决于任务：计算本体到固定工具参考点的位姿，与模拟手指运动和接触，所需关节关系不同。如果要模拟抓取过程，应保留相应活动部件，并确认仿真工具支持其约束。不能仅为方便导出就把实际需要的运动删掉。
-
-本章最终导出的模型将继续用于后续计算。用于正逆运动学时，首先要核对关节几何、限位及末端参考系；用于动力学仿真时，还要确认质量、质心、惯量和碰撞属性，并在仿真环境中配置驱动与接触等条件。
+要模拟开合，还需保留手指和驱动齿轮的活动关节，设置[第 5.5.2 节](#552)中的 `mimic` 联动关系。
 
 ### 4.7 质量、质心与惯性张量
 
@@ -413,22 +412,20 @@ CAD 根据零件几何、材料密度或指定质量属性计算这些数据。�
 
 准备完整的机械臂与夹爪总装、子装配体和零件文件，保留相互引用的目录关系。打开总装后检查缺失引用和错误配合，重建并另存导出副本。确认夹爪固定本体、驱动齿轮、两侧手指及齿条齐全，旋转与导轨配合正确。
 
-下面的本体节点统一写作 `link_base`、`link1`～`link6`、`joint1`～`joint6`，末端使用 `link_end`、`link_end1`、`link_end_finger1/2`，工具参考系使用 `frame_end_tcp` 和 `frame_end_fingertip`。配置时保持节点名称一致。
+本章以 `rebot_arm_b601_dm` 为例。CAD 坐标系和相应连杆使用同一名称。基准轴和原点分别加 `axis_`、`origin_` 前缀，如 `axis_joint3` 和 `origin_link3`。
 
-配套模型 `rebot_arm_b601_dm.urdf` 中部分节点使用了不同的实名，与本教程命名的对照如下：
+| 部位 | 连杆 | 关节 |
+|:---:|:---:|:---:|
+| 基座 | `link0` | 根连杆，无对应关节 |
+| 本体 | `link1`～`link6` | `joint1`～`joint6` |
+| 夹爪固定本体 | `link_end0` | `joint_end0`（固定） |
+| 驱动齿轮 | `link_end1` | `joint_end1`（主动） |
+| 右指与齿条 | `link_end_fingerright` | `joint_end_fingerright`（从动） |
+| 左指与齿条 | `link_end_fingerleft` | `joint_end_fingerleft`（从动） |
+| 夹持中心 | `frame_end_tcp` | `joint_frame_end_tcp`（固定） |
+| 闭合指尖 | `frame_end_fingertip` | `joint_frame_end_fingertip`（固定） |
 
-| 教程命名 | 模型实名 |
-|:---:|:---:|
-| `link_base` | `link0` |
-| `link_end` | `link_end0` |
-| `joint_end` | `joint_end0` |
-| `link_end_finger1` | `link_end_fingerright` |
-| `link_end_finger2` | `link_end_fingerleft` |
-| `joint_end_pris1` / `joint_end_pris2` | `joint_end_fingerright` / `joint_end_fingerleft` |
-
-其余节点（`link1`～`link6`、`joint1`～`joint6`、`link_end1`、`joint_end1`、`frame_end_tcp`、`frame_end_fingertip`）两侧同名。第 5.5.2 节运动树与第 5.6 节参数表按模型实名书写，便于与导出结果逐项核对。
-
-运行后续程序前，确认加载的模型路径、末端参考系名称和关节顺序与导出结果一致。
+> 部分截图沿用旧版装配体的名称和参数，仅用于定位界面。截图中的第一侧手指对应右指，第二侧对应左指。复现配套模型时按上表命名，参数见[第 5.6 节](#56)。
 
 #### 5.1.2 安装并启用导出插件
 
@@ -446,11 +443,7 @@ SW2URDF 用于将 SolidWorks 装配体转换为 URDF 模型。安装前，在[�
 
 固定基座，将六个本体关节调整到约定零位。夹爪采用闭合零位：电机7角度和两侧手指位移均设为 0。保存该装配配置，后续创建参考几何体和导出时均使用这一姿态。
 
-按第 4.2 节的方法划分实体零件：夹爪固定本体归入 `link_end`，电机7转子及驱动齿轮归入 `link_end1`，两侧手指和对应齿条分别归入 `link_end_finger1/2`。检查每个实体只属于一个 link。
-
-![图片占位：夹爪实体零件分组]()
-
-**本阶段检查：** 总装能够完整重建；零位可以恢复；每个实体部件只有一个归属。夹爪按第 5.5.2 节分为固定本体、旋转驱动部件和两侧平移手指，不全部并入 `link6`。
+按[第 4.2 节](#42-link)的方法划分零件。将电机 1 的定子归入 `link0`。夹爪按第 5.1.1 节的表分成固定本体、转子与驱动齿轮、右指与齿条、左指与齿条四组。确认总装能完整重建、零位可恢复，且每个零件只属于一个连杆。
 
 #### 5.1.4 设置材料与等效密度
 
@@ -496,9 +489,9 @@ $$
 
 | 步骤 | 说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 建立电机7旋转轴 | 选择电机输出轴或驱动齿轮轴的同轴圆柱面，确认轴线穿过传动中心，命名为 `axis_joint_end1`。正方向沿 `link_end` 的正 X。 | ![建立电机7旋转轴](images/chapt7_urdf/axis_gripper_motor7.png) |
-| 2. 建立第一侧平移轴 | 利用第一侧导轨中心线，或两相交基准面的交线创建轴，命名为 `axis_joint_end_pris1`。正方向沿 `link_end` 的正 Y。 | ![建立第一侧平移轴](images/chapt7_urdf/axis_gripper_pris1.png) |
-| 3. 建立第二侧平移轴 | 退出“孤立”后对另一侧重复操作，命名为 `axis_joint_end_pris2`。正方向沿 `link_end` 的负 Y。 | ![建立第二侧平移轴](images/chapt7_urdf/axis_gripper_pris2.png) |
+| 1. 建立电机7旋转轴 | 选择电机输出轴或驱动齿轮轴的同轴圆柱面，确认轴线穿过传动中心，命名为 `axis_joint_end1`。正方向沿 `link_end0` 的正 X。 | ![建立电机7旋转轴](images/chapt7_urdf/axis_gripper_motor7.png) |
+| 2. 建立右指平移轴 | 利用右指的导轨中心线，或两相交基准面的交线创建轴，命名为 `axis_joint_end_fingerright`。正方向接近 `link_end0` 的正 Y。 | ![建立右指平移轴](images/chapt7_urdf/axis_gripper_pris1.png) |
+| 3. 建立左指平移轴 | 退出“孤立”后对另一侧重复操作，命名为 `axis_joint_end_fingerleft`。正方向接近 `link_end0` 的负 Y。 | ![建立左指平移轴](images/chapt7_urdf/axis_gripper_pris2.png) |
 
 两侧平移轴与各自导轨中心线重合，方向相反。关节配置时选择对应轴，并与第 5.5.2 节的同号 `mimic` 倍率配合。
 
@@ -524,7 +517,7 @@ $$
 
 | 步骤 | 操作说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 确定基座原点 | 装配体 → 参考几何体 → 点 → 选取基座底面安装面中心 → 圆弧中心 → 确定 | ![确定基座原点](images/chapt7_urdf/origin_link_base.png) |
+| 1. 确定基座原点 | 装配体 → 参考几何体 → 点 → 选取基座底面安装面中心 → 圆弧中心 → 确定，命名为 `origin_link0` | ![确定基座原点](images/chapt7_urdf/origin_link_base.png) |
 | 2. 确定 `origin_link1` 原点 | 选择 `axis_joint1` 和 `基准面1` → 选择“交叉点” → 确定 | ![确定 `origin_link1` 原点](images/chapt7_urdf/origin_link_by_link1.png) |
 | 3. 确定 `origin_link2` 原点 | 选择 `axis_joint2` 和 `上视基准面` → 选择“交叉点” → 确定 | ![确定 `origin_link2` 原点](images/chapt7_urdf/origin_link_by_link2.png) |
 | 4. 确定 `origin_link3` 原点 | 选择 `axis_joint3` 和 `上视基准面` → 选择“交叉点” → 确定 | ![确定 `origin_link3` 原点](images/chapt7_urdf/origin_link_by_link3.png) |
@@ -540,10 +533,10 @@ $$
 
 | 步骤 | 说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 建立固定本体原点 | 选择夹爪电机底部法兰盘的中心轴与底面的交点，命名为 `origin_link_end`。 | ![建立固定本体原点](images/chapt7_urdf/origin_link_end.png) |
+| 1. 建立固定本体原点 | 选择夹爪电机底部法兰盘的中心轴与底面的交点，命名为 `origin_link_end0`。 | ![建立固定本体原点](images/chapt7_urdf/origin_link_end.png) |
 | 2. 建立传动中心原点 | 定位齿轮齿条传动中心，即驱动齿轮旋转中心，确认点位于 `axis_joint_end1` 上，命名为 `origin_link_end1`。 | ![建立传动中心原点](images/chapt7_urdf/origin_link_end1.png) |
-| 3. 建立第一侧手指原点 | 选择第一侧夹持面与导轨中心线的交点，命名为 `origin_link_end_finger1`。该点随手指移动。 | ![建立第一侧手指原点](images/chapt7_urdf/origin_link_end_finger1.png) |
-| 4. 建立第二侧手指原点 | 对另一侧重复操作，命名为 `origin_link_end_finger2`，检查两侧原点的对称关系。 | ![建立第二侧手指原点](images/chapt7_urdf/origin_link_end_finger2.png) |
+| 3. 建立右指原点 | 选择右指夹持面与导轨中心线的交点，命名为 `origin_link_end_fingerright`。该点随手指移动。 | ![建立右指原点](images/chapt7_urdf/origin_link_end_finger1.png) |
+| 4. 建立左指原点 | 对另一侧重复操作，命名为 `origin_link_end_fingerleft`，检查两侧原点的对称关系。 | ![建立左指原点](images/chapt7_urdf/origin_link_end_finger2.png) |
 
 #### 5.3.4 确定夹持中心与闭合指尖参考点
 
@@ -554,7 +547,7 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 | 1. 建立夹持中心点 | 利用 `基准面3`、夹持面及对称基准定位夹持中心，进入“参考几何体 → 点”，命名为 `origin_frame_end_tcp`。 | ![建立夹持中心点](images/chapt7_urdf/origin_link_by_tcp.png) |
 | 2. 建立闭合指尖点 | 在夹爪闭合时的指尖参考位置建立点，命名为 `origin_frame_end_fingertip`。 | ![建立闭合指尖点](images/chapt7_urdf/origin_frame_end_fingertip.png) |
 
-两个工具参考系固定到 `link_end`，闭合指尖参考点不随当前手指开合移动。记录两点相对 `link_end` 的位置。
+两个工具参考系固定到 `link_end0`，闭合指尖参考点不随当前手指开合移动。记录两点相对 `link_end0` 的位置。
 
 | 步骤 | 操作说明 | 操作图片 |
 |:---:|:---:|:---:|
@@ -568,7 +561,7 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 | 步骤 | 说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 建立基座坐标系 | 进入“参考几何体 → 坐标系”，原点选择 `origin_link_base`，Z 向上、X 沿基座前向，命名为 `link_base`。 | ![建立基座坐标系](images/chapt7_urdf/coordinate_link_base.png) |
+| 1. 建立基座坐标系 | 进入“参考几何体 → 坐标系”，原点选择 `origin_link0`，Z 向上、X 沿基座前向，命名为 `link0`。 | ![建立基座坐标系](images/chapt7_urdf/coordinate_link_base.png) |
 | 2. 建立 link3 坐标系 | 原点选择 `origin_link3`，Z 选择 `axis_joint3`，X 使用从 `origin_link3` 指向 `origin_link4` 的公共法线参考，检查右手系并命名。 | ![建立 link3 坐标系](images/chapt7_urdf/coordinate_link3.png) |
 
 使用已命名的关节轴与原点连线作为方向参考。若使用零件边作为参考，确认它与目标方向平行。
@@ -587,7 +580,7 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 **Z 轴正方向的确定：** 按第 4.4.1 节的表，由定子安装位置决定正 Z 取电机正转轴向还是其反方向。
 
-在 SolidWorks 中选择对应关节轴，按该表检查 Z 轴箭头，必要时点击“反转方向”。这样本体关节正方向与电机反馈角增大的方向一致，六个关节均使用 `axis="0 0 1"`。注意，输出轴的正转轴向由转动方向确定，不一定是轴伸出电机的一侧。
+在 SolidWorks 中选择对应关节轴，按该表检查 Z 轴箭头，必要时点击“反转方向”。这样本体关节正方向与电机反馈角增大的方向一致，六个关节均使用 `<axis xyz="0 0 1" />`。注意，输出轴的正转轴向由转动方向确定，不一定是轴伸出电机的一侧。
 
 夹爪各坐标系的正 Z 统一朝上，负 Z 朝下；电机7和手指的运动轴另按旋转轴及导轨方向设置。
 
@@ -595,18 +588,18 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 **建立夹爪与工具参考系**
 
-从“参考几何体 → 坐标系”进入。零位时以下坐标系均采用 `link_end` 的方向：X 朝前，Z 朝上，Y 按右手系确定。
+从“参考几何体 → 坐标系”进入。零位时以下坐标系均采用 `link_end0` 的方向：X 朝前，Z 朝上，Y 按右手系确定。
 
 | 步骤 | 说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 建立固定本体坐标系 | 原点选择 `origin_link_end`，用装配基准设置 X、Z 正向，命名为 `link_end`。 | ![建立固定本体坐标系](images/chapt7_urdf/coordinate_link_end.png) |
-| 2. 建立驱动齿轮坐标系 | 原点选择 `origin_link_end1`，方向使用与 `link_end` 相同的参考，命名为 `link_end1`。运动轴另选电机7轴，沿本地 X。 | ![建立驱动齿轮坐标系](images/chapt7_urdf/coordinate_link_end1.png) |
-| 3. 建立第一侧手指坐标系 | 原点选择 `origin_link_end_finger1`，方向与 `link_end` 相同，命名为 `link_end_finger1`。 | ![建立第一侧手指坐标系](images/chapt7_urdf/coordinate_link_end_finger1.png) |
-| 4. 建立第二侧手指坐标系 | 原点选择 `origin_link_end_finger2`，方向与 `link_end` 相同，命名为 `link_end_finger2`。 | ![建立第二侧手指坐标系](images/chapt7_urdf/coordinate_link_end_finger2.png) |
-| 5. 建立夹持中心坐标系 | 原点选择 `origin_frame_end_tcp`，方向与 `link_end` 相同，命名为 `frame_end_tcp`。 | ![建立夹持中心坐标系](images/chapt7_urdf/coordinate_frame_end_tcp.png) |
-| 6. 建立闭合指尖坐标系 | 原点选择 `origin_frame_end_fingertip`，方向与 `link_end` 相同，命名为 `frame_end_fingertip`。 | ![建立闭合指尖坐标系](images/chapt7_urdf/coordinate_frame_end_fingertip.png) |
+| 1. 建立固定本体坐标系 | 原点选择 `origin_link_end0`，用装配基准设置 X、Z 正向，命名为 `link_end0`。 | ![建立固定本体坐标系](images/chapt7_urdf/coordinate_link_end.png) |
+| 2. 建立驱动齿轮坐标系 | 原点选择 `origin_link_end1`，方向使用与 `link_end0` 相同的参考，命名为 `link_end1`。运动轴另选电机7轴，沿本地 X。 | ![建立驱动齿轮坐标系](images/chapt7_urdf/coordinate_link_end1.png) |
+| 3. 建立右指坐标系 | 原点选择 `origin_link_end_fingerright`，方向与 `link_end0` 相同，命名为 `link_end_fingerright`。 | ![建立右指坐标系](images/chapt7_urdf/coordinate_link_end_finger1.png) |
+| 4. 建立左指坐标系 | 原点选择 `origin_link_end_fingerleft`，方向与 `link_end0` 相同，命名为 `link_end_fingerleft`。 | ![建立左指坐标系](images/chapt7_urdf/coordinate_link_end_finger2.png) |
+| 5. 建立夹持中心坐标系 | 原点选择 `origin_frame_end_tcp`，方向与 `link_end0` 相同，命名为 `frame_end_tcp`。 | ![建立夹持中心坐标系](images/chapt7_urdf/coordinate_frame_end_tcp.png) |
+| 6. 建立闭合指尖坐标系 | 原点选择 `origin_frame_end_fingertip`，方向与 `link_end0` 相同，命名为 `frame_end_fingertip`。 | ![建立闭合指尖坐标系](images/chapt7_urdf/coordinate_frame_end_fingertip.png) |
 
-夹爪运动时，驱动齿轮坐标系旋转、两侧手指坐标系平移，两个工具参考系相对 `link_end` 保持固定。
+夹爪运动时，驱动齿轮坐标系旋转、两侧手指坐标系平移，两个工具参考系相对 `link_end0` 保持固定。
 
 显示全部坐标系，逐一检查原点是否位于前一步创建的参考点。本体坐标系的 Z 轴与对应关节轴重合；夹爪坐标系按统一的前向和上向设置，运动轴另外选择对应基准轴。
 
@@ -618,7 +611,7 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 #### 5.5.1 选择本体的零件组与参考几何体
 
-打开 `Export as URDF`，从根连杆开始配置。根名称填写 `link_base`，参考坐标系选择 `link_base`，选择全部固定基座零件。
+打开 `Export as URDF`，从根连杆开始配置。根名称填写 `link0`，参考坐标系选择 `link0`，选择全部固定基座零件。
 
 对于 `link3`，在树中选择父节点 `link2` 并添加子节点，依次填写：
 
@@ -637,7 +630,7 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 | 子 link | 父 link | Joint Name | 坐标系 | 参考轴 |
 |:---:|:---:|:---:|:---:|:---:|
-| `link1` | `link_base` | `joint1` | `link1` | `axis_joint1` |
+| `link1` | `link0` | `joint1` | `link1` | `axis_joint1` |
 | `link2` | `link1` | `joint2` | `link2` | `axis_joint2` |
 | `link3` | `link2` | `joint3` | `link3` | `axis_joint3` |
 | `link4` | `link3` | `joint4` | `link4` | `axis_joint4` |
@@ -650,18 +643,16 @@ TCP 对应夹持物体时的约定中心。保持夹爪闭合零位，按有效�
 
 #### 5.5.2 接入末端夹爪与工具参考系
 
-本体配置到 `link6` 后，继续建立夹爪分支。`link6` 只包含电机6的转子及其法兰盘；通过 `joint_end` 将夹爪固定本体 `link_end` 接到 `link6`。
+本体配置到 `link6` 后，继续建立夹爪分支。`link6` 只包含电机6的转子及其法兰盘；通过 `joint_end0` 将夹爪固定本体 `link_end0` 接到 `link6`。
 
 | 步骤 | 说明 | 操作图片 |
 |:---:|:---:|:---:|
-| 1. 添加夹爪固定本体 | 选择父节点 `link6`，添加 `link_end`；Joint Name 为 `joint_end`，类型为 `fixed`，参考坐标系为 `link_end`，选择电机7定子、连接件及其余非活动部件。 | ![添加夹爪固定本体](images/chapt7_urdf/urdf_config_link_end.png) |
-| 2. 添加电机7驱动节点 | 选择父节点 `link_end`，添加 `link_end1`；关节为 `joint_end1`、类型为 `revolute`，选择同名坐标系及 `axis_joint_end1`，分配转子与齿轮。 | ![添加电机7驱动节点](images/chapt7_urdf/urdf_config_link_end1.png) |
-| 3. 添加第一侧手指 | 在 `link_end` 下添加 `link_end_finger1`；关节为 `joint_end_pris1`、类型为 `prismatic`，选择同名坐标系及 `axis_joint_end_pris1`，分配手指与齿条。 | ![添加第一侧手指](images/chapt7_urdf/urdf_config_finger1.png) |
-| 4. 添加第二侧手指 | 在 `link_end` 下添加 `link_end_finger2`；关节为 `joint_end_pris2`、类型为 `prismatic`，选择同名坐标系及 `axis_joint_end_pris2`，分配另一侧手指与齿条。 | ![添加第二侧手指](images/chapt7_urdf/urdf_config_finger2.png) |
-| 5. 添加夹持中心参考系 | 插件中跳过该空参考节点；导出后按第 5.6 节“导出后补充工具参考系”手动添加。 | ![图片占位：在导出的 URDF 中添加夹持中心参考系]() |
-| 6. 添加闭合指尖参考系 | 插件中跳过该空参考节点；导出后按第 5.6 节“导出后补充工具参考系”手动添加。 | ![图片占位：在导出的 URDF 中添加闭合指尖参考系]() |
+| 1. 添加夹爪固定本体 | 选择父节点 `link6`，添加 `link_end0`；Joint Name 为 `joint_end0`，类型为 `fixed`，参考坐标系为 `link_end0`，选择电机7定子、连接件及其余非活动部件。 | ![添加夹爪固定本体](images/chapt7_urdf/urdf_config_link_end.png) |
+| 2. 添加电机7驱动节点 | 选择父节点 `link_end0`，添加 `link_end1`；关节为 `joint_end1`、类型为 `revolute`，选择同名坐标系及 `axis_joint_end1`，分配转子与齿轮。 | ![添加电机7驱动节点](images/chapt7_urdf/urdf_config_link_end1.png) |
+| 3. 添加右指 | 在 `link_end0` 下添加 `link_end_fingerright`；关节为 `joint_end_fingerright`、类型为 `prismatic`，选择同名坐标系及 `axis_joint_end_fingerright`，分配手指与齿条。 | ![添加右指](images/chapt7_urdf/urdf_config_finger1.png) |
+| 4. 添加左指 | 在 `link_end0` 下添加 `link_end_fingerleft`；关节为 `joint_end_fingerleft`、类型为 `prismatic`，选择同名坐标系及 `axis_joint_end_fingerleft`，分配另一侧手指与齿条。 | ![添加左指](images/chapt7_urdf/urdf_config_finger2.png) |
 
-夹爪分支的运动树如下，节点按配套模型实名书写（与教程命名的对照见第 5.1.1 节）：
+插件中只分配实体零件。两个工具参考系在导出后按[第 5.6 节](#56)补充。完整的夹爪分支如下。
 
 ```text
 link6
@@ -681,11 +672,7 @@ link6
 
 手指位移满足 $q_{finger}=0.00842q_{end1}$，倍率单位为 m/rad。两侧倍率同号、轴向相反，实现对称开合。
 
-| 步骤 | 说明 | 操作图片 |
-|:---:|:---:|:---:|
-| 设置两侧手指的 mimic | 操作步骤见第 5.6 节第 2 步。 | ![图片占位：在 SW2URDF 关节属性界面设置手指 mimic]() |
-
-**本阶段检查：** 六轴本体连续连接；夹爪分支的父子关系、运动轴和 `mimic` 配置正确；两个工具参考节点留待导出后手动添加。保存导出配置。
+检查各节点的父子关系、零件分组和运动轴，保存导出配置。接下来在关节属性界面填写限位和联动参数。
 
 ### 5.6 检查参数并导出
 
@@ -693,9 +680,9 @@ link6
 
 **1. 检查轴向与运动限制**
 
-逐个选择本体关节，检查关节类型、参考坐标系及 `Axis`。本教程本体各关节的本地 Z 轴与转轴对齐，因此轴向应为 `(0, 0, 1)`，即 x、y、z 分别为 `0`、`0`、`1`。若不一致，应返回检查所选基准轴及坐标系方向。
+逐个选择关节，核对关节类型、参考坐标系和 `Axis`。本例六个本体关节的轴向均为 `0 0 1`。若不一致，先检查所选基准轴和坐标系方向。
 
-在同一界面的 `Limit` 区域检查 `lower`、`upper`（位置下限与上限）、`effort`（力/力矩限制）和 `velocity`（速度限制）。图中数值仅作为界面示例，实际限制按对应关节与硬件填写。
+在 `Limit` 区域为每个驱动关节填写 `lower` 和 `upper`（位置下限和上限）、`velocity`（速度上限）、`effort`（力或力矩上限）。
 
 ![检查本体关节的轴向、位置限位、力矩与速度限制](images/chapt7_urdf/axis001.png)
 
@@ -705,7 +692,7 @@ $$
 \theta_{\mathrm{rad}}=\theta_{\mathrm{deg}}\frac{\pi}{180}
 $$
 
-以下参数读取自配套模型 `joyarm_code/joyarm_core/robot_model/rebot_arm_b601_dm/urdf/rebot_arm_b601_dm.urdf`，关节名按模型实名书写（与教程命名的对照见第 5.1.1 节），检查时按对应关节逐项核对：
+下表列出配套模型 `rebot_arm_b601_dm.urdf` 的限位。其他型号按实际机构行程、驱动能力和传动关系填写。
 
 | 关节 | 类型 | 位置范围（lower～upper） | 速度上限（velocity） | 力／力矩上限（effort） |
 |:---:|:---:|:---:|:---:|:---:|
@@ -719,20 +706,24 @@ $$
 | `joint_end_fingerright` | `prismatic` | -0.04625～0 m | 0.06736 m/s | 178.15 N |
 | `joint_end_fingerleft` | `prismatic` | -0.04625～0 m | 0.06736 m/s | 178.15 N |
 
-`joint_end0`、`joint_frame_end_tcp` 和 `joint_frame_end_fingertip` 为固定关节，不设置运动限位。
-
-夹爪关节另需核对轴向：`joint_end1` 本地轴沿 X，两侧手指分别沿正 Y、负 Y；`joint_end0` 为 `fixed`，父节点 `link6`、子节点 `link_end0`，零位变换正确。
+夹爪驱动关节 `joint_end1` 沿本地正 X。右指和左指的平移轴分别接近正 Y、负 Y，沿实际导轨取方向相反的单位向量。保留导轨在 Z 方向的小分量。三个固定关节 `joint_end0`、`joint_frame_end_tcp`、`joint_frame_end_fingertip` 均不写 `axis` 和 `limit`。
 
 **2. 检查两侧手指的 mimic 设置**
 
-依次选择 `joint_end_pris1` 和 `joint_end_pris2`，勾选 `Mimic Other Joint`，将 `Joint to Mimic` 设为 `joint_end1`，`Multiplier` 设为 `0.00842`，`Offset` 设为 `0`。
+依次选择 `joint_end_fingerright` 和 `joint_end_fingerleft`，勾选 `Mimic Other Joint`，将 `Joint to Mimic` 设为 `joint_end1`，`Multiplier` 设为 `0.00842`，`Offset` 设为 `0`。
+
+> 下图展示联动选项的位置。复现本例时，两指的速度上限和力上限按上表填写为 0.06736 m/s 和 178.15 N。
 
 | 关节 | 操作图片 |
 |:---:|:---:|
-| 第一侧手指 `joint_end_pris1` | ![第一侧手指的轴向、限位与 mimic 设置](images/chapt7_urdf/pris1.png) |
-| 第二侧手指 `joint_end_pris2` | ![第二侧手指的轴向、限位与 mimic 设置](images/chapt7_urdf/pris2.png) |
+| 右指 `joint_end_fingerright` | ![右指的轴向、限位与 mimic 设置](images/chapt7_urdf/pris1.png) |
+| 左指 `joint_end_fingerleft` | ![左指的轴向、限位与 mimic 设置](images/chapt7_urdf/pris2.png) |
 
-`mimic` 只定义位置关联，两侧关节的限位、速度与力限制仍需分别设置。
+`mimic` 只定义位置关系。用同一段行程内的单指位移变化量除以驱动角变化量，核对 `Multiplier` 的大小和符号。在驱动角为零时，核对单指位置是否等于 `Offset`。
+
+本例驱动角从 0 变到 −5.49 rad，按倍率计算的单指行程为 5.49 × 0.00842 = 0.0462258 m，即 46.2258 mm，比模型允许的单指行程 46.25 mm 少 0.0242 mm。复现时保留模型原值。判断这项差异是否符合实物，需要核对实测行程和测量精度。
+
+两指的速度和力限制需单独填写。按本例倍率换算，单指速度上限为 8 × 0.00842 = 0.06736 m/s。模型中的力限值与 1.5 ÷ 0.00842 ≈ 178.15 N 相符。实际夹持力还取决于传动效率和两指受力分配，需另行核实。
 
 **3. 检查质量属性并导出**
 
@@ -740,57 +731,66 @@ $$
 
 ![核对各连杆的质量及其他物理属性](images/chapt7_urdf/mass.png)
 
-检查时区分 `link_end` 的固定本体、`link_end1` 的转子与齿轮，以及两侧手指与齿条，避免实体重复计入。两个空工具参考系不承载实体质量，留待导出后添加。
+检查时区分 `link_end0` 的固定本体、`link_end1` 的转子与齿轮，以及两侧手指与齿条，避免实体重复计入。两个空工具参考系不承载实体质量，留待导出后添加。
 
 确认参数后，点击 `Export URDF and Meshes`，选择导出目录，保存 URDF 与各实体网格。
 
-导出目录应包含 URDF 和对应网格，例如：
+**4. 整理文件与网格引用**
+
+将 `urdf/` 和 `meshes/` 一起放入 `joyarm_code/joyarm_core/robot_model/<型号>/`。配套模型的目录如下。
 
 ```text
 rebot_arm_b601_dm/
 ├── urdf/
 │   └── rebot_arm_b601_dm.urdf
 └── meshes/
-    ├── link_base.STL
+    ├── link0.STL
     ├── link1.STL
     ├── ...
-    ├── link_end.STL
+    ├── link6.STL
+    ├── link_end0.STL
     ├── link_end1.STL
-    ├── link_end_finger1.STL
-    └── link_end_finger2.STL
+    ├── link_end_fingerright.STL
+    └── link_end_fingerleft.STL
 ```
 
-目录名和网格名称以实际导出结果为准；移动模型时保留 URDF 与网格的完整目录关系。
+使用单个纯 URDF 文件，不使用 xacro。将根标签的 `name` 设为型号名，本例为 `<robot name="rebot_arm_b601_dm">`。按实体连杆名命名 STL，将外观和碰撞几何中的网格引用改为相对路径，如 `<mesh filename="../meshes/link0.STL" />`。逐个核对文件名和大小写，再从 `meshes/` 反查每个网格都有引用。
 
-**导出后补充工具参考系**
+**5. 补充工具参考系**
 
-两个空工具参考节点不在插件中配置。导出后，打开 URDF 文件，在末尾的 `</robot>` 标签之前手动添加以下内容：
+在 `</robot>` 前补齐两个空连杆和相应的固定关节。若已存在，核对原有节点，避免重复添加。
 
 ```xml
-<!-- ============================ frame_end_tcp =========================== -->
+<!-- ==================        frame_end_tcp        ================== -->
 <link name="frame_end_tcp" />
+
+<!-- ==================     joint_frame_end_tcp     ================== -->
 <joint name="joint_frame_end_tcp" type="fixed">
-  <origin xyz="0.12510 0 0" rpy="0 0 0" />
-  <parent link="link_end" />
+  <origin xyz="0.117620014536282 0 0" rpy="0 0 0" />
+  <parent link="link_end0" />
   <child link="frame_end_tcp" />
 </joint>
 
-<!-- ======================= frame_end_fingertip =========================== -->
+<!-- ==================     frame_end_fingertip     ================== -->
 <link name="frame_end_fingertip" />
+
+<!-- ==================  joint_frame_end_fingertip  ================== -->
 <joint name="joint_frame_end_fingertip" type="fixed">
-  <origin xyz="0.15071 0 -0.00001" rpy="0 0 0" />
-  <parent link="link_end" />
+  <origin xyz="0.159710014536282 0 0" rpy="0 0 0" />
+  <parent link="link_end0" />
   <child link="frame_end_fingertip" />
 </joint>
 ```
 
-上述 `xyz` 为本模型中相对 `link_end` 坐标系的位置，单位为米；`rpy="0 0 0"` 表示两个参考系的方向与 `link_end` 一致。空 link 不添加 `visual`、`collision` 或 `inertial`，固定关节不添加 `axis`。更换夹爪或调整参考点后，需重新测量并更新对应的 `xyz`。
+`xyz` 表示参考点相对 `link_end0` 的位置，单位为 m。`rpy="0 0 0"` 表示方向与 `link_end0` 一致。更换工具时，按[第 5.3.4 节](#534)重新测量位置，并核对坐标系朝向。
 
-**补充后检查：** 打开导出的 URDF，确认 `frame_end_tcp` 和 `frame_end_fingertip` 各定义一次，对应关节均为 `fixed`，父 link 均为 `link_end`；核对上述 `xyz` 和 `rpy` 后保存文件。重新导出模型后，需再次补充这两个参考系。随后按第 5.7 节加载模型，检查它们的位置与随动关系。
+保存前，用三行注释分别标出 `arm` 和 `end` 分区。每个 `link` 和 `joint` 前各写一条同名分隔注释，按示例统一两侧的 `=` 数量并对齐。重新导出后复查路径、联动和工具参考系。
 
 ### 5.7 加载模型并检查
 
-将导出的 URDF 与网格加载到 [URDF Studio](https://urdf.enkeebot.com/) （将整个文件夹拖进页面即可加载）或本地模型查看器，检查以下内容：
+先打开 URDF，沿运动树检查命名与连接。连杆和关节各自名称唯一，使用小写 `snake_case`。本体从 `link0` 起，`joint1`～`jointN` 与子连杆同号，连续编号且 N ≤ 9。末端基座用编号 0，驱动关节从 1 连续编号，从动关节与子连杆共用部件名后缀。
+
+再将整个型号目录加载到本地模型查看器或 [URDF Studio](https://urdf.enkeebot.com/)，逐项检查运动效果。
 
 ![在 URDF Studio 中加载并查看机械臂模型](images/chapt7_urdf/URDF_vis.png)
 
@@ -799,4 +799,9 @@ rebot_arm_b601_dm/
 - **夹爪开合**：确认两侧手指按 `mimic` 关系对称运动，行程正确；工具参考系随夹爪本体运动，不随手指开合移动。
 - **正运动学**：统一基座与末端参考系、关节顺序及零位，用相同关节角对照[第二章](chapt2_fkine.md)的计算结果。
 
-发现异常时，返回检查零件分组、父子关系、坐标系、轴向及参数设置；若查看器不执行 `mimic`，应换用支持该关系的工具。检查完成后，保存 CAD、导出配置、URDF 与网格，供后续章节使用。
+若查看器不执行 `mimic`，换用支持联动的工具再检查。保留同一版本的 CAD、导出配置、URDF 和网格。
+
+按[程序代码库第 5.1 节](joyarm_code.md#51-urdf)将型号和模型目录告诉 Agent。`joyarm-arm-creator` 会直接读取 URDF、网格目录和已有配置，按九项规则核对模型。
+
+- **已有配置**时，`backend.arm.joints` 和 `backend.end.joints` 须按 URDF 顺序列出全部同名驱动关节，跳过固定和从动关节。四项硬限位与 URDF 对应值的绝对差均不得超过 `1e-4`，`joyarm.frame_end` 指定的工具参考系须在模型中存在。
+- **尚无配置**时，记录驱动关节顺序、硬限位和工具参考系，继续[接入硬件后端](joyarm_code.md#52)。待[型号配置](joyarm_code.md#53)就绪后再比对。

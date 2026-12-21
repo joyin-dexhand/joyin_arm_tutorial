@@ -134,7 +134,7 @@ def catch(call):
 def yaml_dyn_specs(model: str) -> dict:
     """解析型号 yaml 的 robotics.dynamics 段 → {注册名: 构造参数}（已剥离选型名）。
 
-    规格形态同 JoyArm._parse_domain_specs 与 robotics_check.yaml_specs：注册名字符串、
+    规格形态同 JoyArm._parse_domain_specs 与 本测试脚本的 YAML 解析：注册名字符串、
     {name:..., **参数} 字典或二者的列表；构造只消费条目参数，选型名不传构造器。
 
     :param model: 型号名（定位 config/<型号>.yaml）。

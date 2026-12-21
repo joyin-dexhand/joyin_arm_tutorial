@@ -20,11 +20,8 @@ listArm：列出当前可用的机械臂型号（「有效型号校验规则」=
 
 命名约定：类名驼峰，文件名小写 snake_case。
 
-**新型号接入步骤**：
-
-    1. 完善配置文件：拷贝 `.agents/skills/joyarm-config-creator/assets/template.yaml` 为 `<型号>.yaml` 并完成型号的配置填写；
-    2. 放置模型资产：按照本库约定，将导出或修复后的机械臂URDF和Mesh资产放入到`robot_model/<型号>/` ；
-    3. 连接硬件后端：拷贝 `.agents/skills/joyarm-backend-creator/assets/backend_template.py` 为 `backend/backend_<型号>.py`，并实现子类。
+接入新型号时，先核对 URDF 和网格、注册硬件后端，再完善 `joyarm_core/config/<型号>.yaml`。
+新型号接入流程与已有型号的测试方法见 `.agents/skills/joyarm-arm-creator/SKILL.md`。
 """
 from __future__ import annotations
 

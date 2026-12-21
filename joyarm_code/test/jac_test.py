@@ -186,7 +186,7 @@ def typical_configs(arm) -> list:
 def yaml_jac_specs(model: str) -> dict:
     """解析型号 yaml 的 robotics.jacobian 段 → {注册名: 构造参数}（已剥离选型名）。
 
-    规格形态同 JoyArm._parse_domain_specs 与 robotics_check.yaml_specs：注册名字符串、
+    规格形态同 JoyArm._parse_domain_specs 与 本测试脚本的 YAML 解析：注册名字符串、
     {name:..., **参数} 字典或二者的列表；构造只消费条目参数，选型名不传构造器。
 
     :param model: 型号名（定位 config/<型号>.yaml）。
@@ -716,7 +716,7 @@ def run_headless(model: str) -> None:
     obs_note = f"，另有观察项 {n_obs} 项不计断言" if n_obs else ""
     print(f"断言统计：{n_pass}/{n_all} 项通过{obs_note}")
     close_quiet(arm)                           # 离线收尾（幂等；静默未连接类既有告警）
-    sys.exit(0 if n_pass == n_all else 1)      # 全过 0 / 任一未过 1（与 robotics_check.py 同口径）
+    sys.exit(0 if n_pass == n_all else 1)      # 全过 0 / 任一未过 1（与本测试脚本同口径）
 
 
 # ============================================================

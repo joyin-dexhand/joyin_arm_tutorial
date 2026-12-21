@@ -7,7 +7,7 @@
     └── Backend<...>
 
 每个机械臂型号对应一个单独的硬件后端子类（第三方 `backend_<型号>` ↔ `<型号>`，官方 `backend_<版本>` ↔ `joyarm_<版本>`）；
-新后端创建流程见 `.agents/skills/joyarm-backend-creator/assets/backend_template.py`文件头 docstring。
+新型号后端的实现、注册与测试见 `.agents/skills/joyarm-arm-creator/references/backend.md`。
 """
 from .backend import Backend
 from .backend_rebot_arm_b601_dm import BackendRebotArmB601DM

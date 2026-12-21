@@ -9,7 +9,7 @@
 ```text
 joyarm_code/
 ├── .agents/
-│   └── skills/                               # Agent-Skill 
+│   └── skills/                               # 型号接入、算法扩展与 ROS2 技能
 ├── chapt/                                    # 教程各章的配套程序
 ├── joyarm_core/                              # 机械臂核心库
 │   ├── __init__.py                           # 库介绍与功能导出
@@ -343,171 +343,174 @@ arm.stop_motion_fsm()
 | `limits_from_joint_cfgs(joint_cfgs)`、`soft_limits_from_cfg(cfg, n)`、`tcp_limits_from_cfg(tl)` | 分别根据关节配置、软限位配置和 TCP 配置创建限位对象 |
 | `rand_within_limits(limits, size=None, rng=None)` | 在位置限位内随机采样，`size=10` 时返回 10 组关节角 |
 
-## 5 新型号机械臂接入方法
+## 5 接入新型号的机械臂
 
-接入一个型号，需要让同一份配置找到对应的 URDF、网格文件和硬件后端。下列路径和命令均以 `joyarm_code/` 为起点。每项 Skill 的操作说明位于 `.agents/skills/<Skill 名>/SKILL.md`。
+新型号接入所需的三类文件：
 
-| 步骤 | 配套 Skill | 主要文件 |
+| 文件 | 文件内容 | 文件位置（相对 `joyarm_core/`） |
 |:---:|:---:|:---:|
-| 导出并检查模型 | `joyarm-model-creator` | `references/机械臂URDF格式规范.md`、`scripts/urdf_check.py` |
-| 实现并测试硬件后端 | `joyarm-backend-creator` | `assets/backend_template.py`、`scripts/backend_check.py` |
-| 编写型号配置 | `joyarm-config-creator` | `assets/template.yaml`、`scripts/config_check.py` |
-| 验证整臂 | `joyarm-arm-creator` | `scripts/arm_check.py` |
+| [数字模型](#51-urdf) | 机械臂 URDF 和 STL 网格，描述外观与构型 | `robot_model/<型号>/` |
+| [硬件后端](#52) | 电机型号、通信协议、ID 地址等，建立与电机的硬件通讯 | `backend/backend_*.py` 和 `backend/__init__.py` |
+| [型号配置](#53) | 零位、限位、工具位置、home 位形和算法等配置，便于灵活调参 | `config/<型号>.yaml` |
 
-### 5.1 URDF 模型的导出规范与步骤
+以 `joyarm_code/` 为工作目录，`.agents/skills/` 下的 `joyarm-arm-creator` 可由 Agent 协助完成新型号的接入：
 
-先按第七章的[模型描述规则](chapt7_urdf.md#4-cad-urdf)核对 CAD 装配关系，再按[使用 SolidWorks 导出并验收 URDF](chapt7_urdf.md#5-solidworks-joyarm-urdf)完成以下步骤。
+使用编程 Agent 接入新型号的参考提示词（先完善方括号中内容）：
 
-1. 将装配体置于机械臂零位。将相对固定的零件归为同一连杆，核对材料、质量、质心和惯量。
-2. 建立关节轴、原点和右手坐标系。逐关节核对正方向，记录与电机正方向的对应关系。
-3. 在 SW2URDF 中从基座开始建立运动树，指定父子连杆、关节类型、轴向与限位。为联动的从动关节设置 `mimic`。
-4. 导出 URDF 和网格。用空 `link` 和固定关节补充工具坐标系，如 `frame_end_tcp`。加载模型，逐个改变关节角，核对运动方向和随动部件。
+```text
+请用 joyarm-arm-creator 接入 [型号名]。
+URDF 和网格在 [路径]，电机厂商的 SDK 在 [路径]，电机清单和接线情况为 [路径或直接给出]。
+先检查文件并列出缺失资料。电机地址、方向或限位不明确或存在冲突时，请先向我确认。
+依次完善 “URDF 模型”、“硬件后端”和“型号配置”，说明各步改动拟进行操作和执行汇总。
+初次完成文件后，仅离线测试后端和整臂，不连接真机。
+离线自主测试通过后，向我列出真机测试步骤和需记录的结果。由我手动逐步进行真机测试并向你反馈真机情况，你来修复异常。
+```
 
-| 检查项 | 接入规范 |
+### 5.1 URDF 数字模型导出
+
+URDF 描述连杆的连接关系、关节运动方向和范围，STL 网格描述部件外形。已有完整的 URDF 和配套网格时，可从第 3 步开始。完整导出步骤可参照[第七章](chapt7_urdf.md)。
+
+1. **整理装配体**。在 CAD 软件中将始终一起运动的零件装配为同一连杆，建议依次装配基座、连杆和末端执行器。然后将子装配体组装为整臂装配体并置于零位，核对质量、质心和惯量，建立关节轴、原点和连杆坐标系。
+2. **导出模型**。在 SolidWorks 的 SW2URDF 插件中设置父子连杆、关节类型、轴向和限位。导出 URDF 和全部 STL，补全从动关节的联动关系（`mimic`）和工具坐标系。
+3. **放置文件**。在 `joyarm_core/robot_model/` 下，将 URDF 保存为 `<型号>/urdf/<型号>.urdf`，STL 放入 `<型号>/meshes/`。若模型缺少部件，可先核对 URDF 中的网格路径和文件名，再考虑重新导出文件。
+4. **检查核对**。用 VS Code 的 URDF Visualizer 等插件打开 URDF，对照实物检查零位、运动范围和工具位置。每次只改变一个关节角，观察转轴、转向和随动部件。
+
+### 5.2 硬件后端接入与注册
+
+硬件后端子类作为抽象中间件，将 joyarm 上层与不同厂商和型号的电机进行连接。接入步骤如下：
+
+1. **核对接线**。按机械臂实机的关节顺序记录各关节模组的电机型号、通信适配器、通道、协议、电机 ID 和反馈 ID 等信息。
+2. **准备后端文件**。先将 `backend_template.py` 复制为 `joyarm_core/backend/backend_<型号>.py`。其中，原电机厂商 SDK 需放入 `joyarm_core/backend/`。
+3. **实现并注册后端**。参照 SDK 实现 `Backend` 子类，在同目录的 `__init__.py` 中导入并注册该后端子类。
+4. **检查指令与反馈**。逐关节核对电机及转向、单位换算、零位、限位、指令参数和反馈来源等。检查通信超时或断连时的处理。
+
+### 5.3 填写型号配置
+
+将 `template.yaml` 复制为 `joyarm_core/config/<型号>.yaml`，按驱动关节数增删条目，填写所有标为 `null` 的参数。并且，配置文件 `my_arm_v1.yaml`、模型目录 `my_arm_v1/`、模型文件 `my_arm_v1.urdf` 和 `joyArm("my_arm_v1")` 须使用同一型号名。
+
+| 配置段 | 配置要求 |
 |:---:|:---:|
-| 型号名 | 模型目录名、URDF 和 YAML 的文件主名、`<robot name="...">` 中的名称一致 |
-| 文件位置 | 在 `joyarm_core/robot_model/<型号>/` 下存放 `urdf/<型号>.urdf` 和 `meshes/`，网格使用相对路径，如 `../meshes/link1.STL` |
-| 关节与单位 | 本体驱动关节从 `joint1` 开始，末端驱动关节从 `joint_end1` 开始。长度、质量、角度和时间使用 m、kg、rad 和 s |
-| 限位 | 每个驱动关节的 `limit` 包含 `lower`、`upper`、`velocity` 和 `effort`，数值与型号配置逐项对应 |
+| `joyarm` | `frame_end` 填 URDF 中的工具坐标系名。零位和软限位须在硬限位内，home 位形须在软限位内。按任务设置工作空间和到位容差 |
+| `robotics` | 每类算法默认启用列表首项。设置规划频率 `plan_hz` 和控制频率 `ctrl_hz`（Hz），核对规划器、控制器和电机是否匹配 |
+| `backend` | `name` 填硬件后端注册名。与 URDF 同顺序将驱动关节分别填入 `arm.joints` 和 `end.joints`，跳过固定关节和从动关节。`q_min`、`q_max`、`dq_max`、`tau_max` 须依次对应 URDF 的 `lower`、`upper`、`velocity`、`effort` |
 
-### 5.2 硬件后端的接入与测试
+### 5.4 测试硬件后端与整臂
 
-1. 将后端模板复制到 `joyarm_core/backend/`。第三方型号用 `backend_<型号>.py`，官方型号 `joyarm_<版本>` 对应 `backend_<版本>.py`。文件主名就是后端注册名。
-2. 按模板继承 `Backend`，分别实现本体和末端的连接、使能、模式设置及状态读取。按硬件能力实现电机指令、参数读写、标零、清错和末端动作。保留模板中全部抽象方法的定义，未支持的操作沿用模板的 `NotImplementedError`。
-3. 在 `joyarm_core/backend/__init__.py` 中导入新类，在已有 `REGISTRY` 字典中加入注册名与类的对应关系。以现有型号为例，字典项为 `"backend_rebot_arm_b601_dm": BackendRebotArmB601DM`。
-4. 运行后端自检，核对注册名、继承关系及离线构造结果。配置文件尚未创建时，使用型号配置构造后端的检查会显示 `SKIP`，完成下一节后再复查。
+首次运行前，先按[快速上手](quick_start.md#71)准备环境，在 `joyarm_code/` 下执行 `uv sync`。
 
-以下命令以现有型号为例。测试新型号时，`--backend` 和 `--sub` 使用后端注册名，`--model` 和例程的位置参数使用型号名。
+**离线测试**
+
+以 `rebot_arm_b601_dm` 为例，运行第一条命令，确认“测试组或编号”为 `offline`，点击“运行测试”。窗口和终端均显示结果。后端测试通过后，关闭，再测试整臂。
 
 ```bash
-uv run python .agents/skills/joyarm-backend-creator/scripts/backend_check.py --backend backend_rebot_arm_b601_dm
+uv run python test/backend_test.py --sub backend_rebot_arm_b601_dm --step offline
+uv run python test/joyarm_test.py --model rebot_arm_b601_dm --step offline
 ```
 
-### 5.3 编写型号配置文件
-
-复制 `.agents/skills/joyarm-config-creator/assets/template.yaml` 到 `joyarm_core/config/<型号>.yaml`，按实际机械臂填写三个配置段。
-
-| 配置段 | 填写内容 | 核对方法 |
+| 测试对象 | 型号参数 | 离线检查内容 |
 |:---:|:---:|:---:|
-| `joyarm` | 末端坐标系、软限位、`home` 位形、运行参数和到位容差 | `frame_end` 在 URDF 中存在。零位在硬限位内，软限位在硬限位内，`home` 在软限位内 |
-| `robotics` | 各类算法的注册名与构造参数 | 注册名与所在模块的 `REGISTRY` 一致。规划器填写 `plan_hz`，控制器填写 `ctrl_hz`，频率为不小于 1 的整数，单位 Hz |
-| `backend` | 后端注册名、通信参数、本体和末端的电机列表 | `name` 匹配第 5.2 节的注册名。`arm.joints` 与 `end.joints` 按 URDF 顺序只列出驱动关节，跳过固定和从动关节 |
+| 后端 | `--sub` 填配置中的 `backend.name` | 后端注册、对象创建、初始状态和硬限位 |
+| 整臂 | `--model` 填型号名（不含 `.yaml`） | 模型加载、关节顺序、home 位形、算法切换和运动学等计算 |
 
-逐个核对 `q_min`、`q_max`、`dq_max` 和 `tau_max`，它们依次对应 URDF 的 `lower`、`upper`、`velocity` 和 `effort`。修改配置后重新创建对象，运行中的对象继续使用创建时读取的配置。
-
-### 5.4 整臂离线和在线测试
-
-**离线测试**需要用到 YAML 中的末端坐标系和关节列表。配置完成后，重新运行第 5.2 节的后端自检，再检查模型、配置、后端初始化和整臂对象。
+仅在终端中运行的离线测试（--headless）：
 
 ```bash
-uv run python .agents/skills/joyarm-model-creator/scripts/urdf_check.py --model rebot_arm_b601_dm
-uv run python .agents/skills/joyarm-config-creator/scripts/config_check.py --model rebot_arm_b601_dm
-uv run python joyarm_core/backend/backend_verify.py --sub=backend_rebot_arm_b601_dm --step=offline
-uv run python .agents/skills/joyarm-arm-creator/scripts/arm_check.py --model rebot_arm_b601_dm
-uv run python quick_start/01_arm_create_and_print.py rebot_arm_b601_dm
+uv run python test/backend_test.py --headless --sub backend_rebot_arm_b601_dm --step offline
+uv run python test/joyarm_test.py --headless --model rebot_arm_b601_dm --step offline
 ```
 
-`arm_check.py` 分别检查配置文件、后端注册、模型路径和对象构造。四项通过后，对照实物核对例程 01 打印的关节顺序、限位、预设位形和算法，再按[第 6.3 节](#63)测试所选算法。
+**真机测试**
 
-**在线测试**前，按[快速上手](quick_start.md#6)完成整机初始化与标定。先测试连接和状态读取。
+> ⚠️ 连接前务必阅读[操作安全须知](quick_start.md#1)，固定好机械臂，清空工作区，确认急停可用。
+
+可用 `--list` 查看测试编号，`--help` 查看参数说明：
 
 ```bash
-uv run python joyarm_core/backend/backend_verify.py --sub=backend_rebot_arm_b601_dm --step=connect,read
+uv run python test/backend_test.py --list
+uv run python test/joyarm_test.py --list
 ```
 
-逐项查看测试结果，`SKIP` 表示该项尚未验证。确认各关节反馈与实际姿态一致后，按[例程一览表](quick_start.md#72)的命令逐步验证。
+同样以 `rebot_arm_b601_dm` 为例，如下两条命令分别进行后端和整臂测试。
 
-| 例程 | 验证内容 | 通过判据 |
-|:---:|:---:|:---:|
-| 02、05 | 使能、状态读取和在线计算 | 状态码正常，实测关节角和计算出的末端位姿与实际姿态一致 |
-| 04 | 直接控制电机和夹爪 | 支持的控制模式可切换，运动方向和夹爪动作正确 |
-| 06 | 整臂运动 | 状态机进入 `MOTION`，目标可达，正常停机后回零失能 |
-| 07 | 安全监视 | 规则触发后，事件和运动状态符合[第 4.6 节](#46)的映射 |
+```bash
+uv run python test/backend_test.py --sub backend_rebot_arm_b601_dm --step connect,read # 须先完成标定
+uv run python test/joyarm_test.py --model rebot_arm_b601_dm --step 10 # 须先完成第一行测试验收
+```
 
-## 6 新算法的接入方法
+**结果检查与复测**
 
-`joyarm_core/robotics/` 按计算任务分为六个子模块，下文称为六个算法域。每个域用基类规定接口，用子类实现算法，用注册表 `REGISTRY` 将名称对应到具体的类。六类模板和测试说明见 `.agents/skills/joyarm-robotics-creator/SKILL.md`。
+`PASS` 表示通过，`FAIL` 表示失败，`SKIP` 表示未验证。
 
-### 6.1 六个算法域的基类接口规则
+出现失连、故障码、异常运动或超时时，立即停止测试并确认设备状态。记录型号、命令、测试编号、预期动作和实际表现，保留日志。修正后重新创建对象，先重跑离线测试，再复测失败和受影响的项目。
 
-下表第一列为子目录名，也是 YAML 中 `robotics` 下的配置键。方法定义省略 `self`，`n` 为本体关节数。
+**成果接入**的判断标准：三类文件齐全，型号配置中无待填的 `null`，测试项全部通过，且实机运动、反馈和停机等表现均符合预期。
 
-| 算法域 | 基类 | 子类实现的方法 | 返回值与要求 |
+## 6 接入新算法
+
+已加载的算法可按[第 4.4 节](#44)切换，无需改动。新算法以正运动学为例，介绍如何离线实现、注册、配置和测试新求解器。
+
+本节同样以 `joyarm_code/` 为工作目录（先执行 `uv sync`），使用编程 Agent 接入新型号的参考提示词（先完善方括号中内容）：
+
+```text
+请用 joyarm-robotics-creator 为 [特定型号名、或全部型号] 添加 [算法名]。
+输入量为 [已知量]，输出量为 [计算结果]，公式或参考代码位于 [路径]。
+按现有接口实现并注册算法，保留原有的默认算法，支持切换到新算法。
+运行离线测试，最后汇总新算法的实现情况和复核测试的方法。
+```
+
+### 6.1 选择算法域与接口
+
+`joyarm_core/robotics/` 下具有六个**算法域**，接入时分别继承对应的基类并实现下表中的方法（表中省略 `self`，`n` 为 arm 关节数）：。
+
+| 算法域与目录 | 基类 | 需实现的方法 | 返回值或作用 |
 |:---:|:---:|:---:|:---:|
-| `fkine` | `FkineSolver` | `solve(arm, q, frame)` | 指定坐标系相对基座的 `Pose` |
-| `ikine` | `IkineSolver` | `solve(arm, pose, frame, q0, *, tol=1e-4, iters=200, **kwargs)` | 返回 `IKResult`，无解时 `success=False`。解析法可另实现 `solve_all(arm, pose, **kwargs)` |
-| `jacobian` | `JacobianSolver` | `jac(arm, q, frame)` | 返回 `(6, n)` 矩阵，先线速度后角速度。基类提供 `jac_pinv_damped(arm, q, frame, damping=1e-3)` |
-| `dynamics` | `DynamicsSolver` | `idyn(arm, q, dq, ddq)`、`mass_matrix(arm, q)`、`coriolis(arm, q, dq)`、`gravity(arm, q)` | 质量矩阵为 `(n, n)`，其余为 `(n,)` 向量 |
-| `trajectory` | `TrajPlanner` | `_plan(arm, target, now)`、`sample(t)` | 继承公共入口 `plan(arm, target)`。规划返回布尔值，失败时保留原轨迹。按绝对时间采样返回 `TrajFrame` |
-| `control` | `Controller` | `step(arm, target, joint_state)` | 用类属性 `MODE` 声明电机模式，每个控制周期通过 `arm` 下发匹配的指令，返回布尔值 |
+| 正运动学 `fkine` | `FkineSolver` | `solve(arm, q, frame)` | 指定坐标系相对基座的位姿 `Pose` |
+| 逆运动学 `ikine` | `IkineSolver` | `solve(arm, pose, frame, q0, *, tol=1e-4, iters=200, **kwargs)` | 返回 `IKResult`。解析法还可实现 `solve_all` 求全部解 |
+| 雅可比矩阵 `jacobian` | `JacobianSolver` | `jac(arm, q, frame)` | 基座系下的 `(6, n)` 矩阵，前三行对应线速度 |
+| 动力学 `dynamics` | `DynamicsSolver` | `idyn`、`mass_matrix`、`coriolis`、`gravity` | 质量矩阵形状为 `(n, n)`，其余结果为 `(n,)` |
+| 轨迹规划 `trajectory` | `TrajPlanner` | `_plan(arm, target, now)`、`sample(t)` | 前者返回规划是否成功，后者返回时刻 `t` 的轨迹帧 `TrajFrame` |
+| 运动控制 `control` | `Controller` | `step(arm, target, joint_state)` | 每个控制周期计算并下发指令，返回是否成功 |
 
-构造函数只接收算法参数。计算时通过传入的 `arm.pin_model` 或 `arm.get_config()` 读取模型和配置，避免在算法模块中导入 `joyarm`。方法的通用参数排在前面，算法特有参数放在 `*` 后并设置默认值。
+特定计算方法的特有参数放在 `*` 后，并设置默认值。模型和配置在算法计算时可通过 `arm.pin_model` 和 `arm.get_config()` 读取，避免了导入 `joyarm`。
 
-### 6.2 算法实现与注册
+### 6.2 实现与注册求解器
 
-以新增正运动学求解器 `AllFramesFkineSolver` 为例。它先用 Pinocchio 更新模型中所有坐标系的位姿，再取出指定坐标系的结果。
+以正运动学为例，新求解器 `AllFramesFkineSolver` 的实现步骤如下：
 
-**实现子类时**，参考 `.agents/skills/joyarm-robotics-creator/assets/fkine_solver_template.py`，在 `joyarm_core/robotics/fkine/` 下创建 `fkine_solver_all_frames.py`。
+**复制模板并改名**（六类算法的模板均位于 `.agents/skills/joyarm-robotics-creator/assets/`）：
 
-```python
-import pinocchio as pin
-
-from .fkine_solver import FkineSolver
-from ...utils.types import Pose
-
-
-class AllFramesFkineSolver(FkineSolver):
-    def solve(self, arm, q, frame):
-        model = arm.pin_model
-        frame_id = model.getFrameId(frame) if isinstance(frame, str) else int(frame)
-        if not 0 <= frame_id < model.nframes:
-            raise ValueError(f"fkine_solver_all_frames.py - solve 找不到坐标系 {frame}")
-
-        data = model.createData()
-        pin.framesForwardKinematics(model, data, q)
-        return Pose.from_T(data.oMf[frame_id].homogeneous)
+```bash
+cp .agents/skills/joyarm-robotics-creator/assets/fkine_solver_template.py joyarm_core/robotics/fkine/fkine_solver_all_frames.py
 ```
 
-在 `joyarm_core/robotics/fkine/__init__.py` 中**注册算法**。注册名由类名转成小写并用下划线分词。
+**实现计算函数**。将 `TemplateFkineSolver` 改为 `AllFramesFkineSolver`，将 `<new>` 和 `<New>` 分别替换为 `all_frames` 和 `AllFrames`，并实现新正运动学算法子类。
 
-| 位置 | 新增内容 |
+**注册求解器**。在 `joyarm_core/robotics/fkine/__init__.py` 中导入新子类，在 `REGISTRY` 中注册，将类名加入 `__all__`。其中，注册名 `all_frames_fkine_solver` 由类名按单词拆分，转为小写并用下划线连接。
+
+### 6.3 配置与切换算法
+
+在需要使用该算法的型号配置文件的 `robotics.fkine` 列表追加新求解器的注册名。保存并重新创建对象，`JoyArm` 会加载列表中的全部算法（默认启用首项）。
+
+域缩写 `fkine`、`ikine` 与配置键同名，`jacobian`、`dynamics`、`trajectory`、`control` 分别简写为 `jac`、`dyn`、`traj`、`ctrl`。
+
+对于控制器，机械臂的电机须支持控制器声明的 `MODE`。
+
+### 6.4 离线测试
+
+六类算法均可在窗口或终端离线测试：
+
+| 测试脚本 | 检查内容 |
 |:---:|:---:|
-| 导入区 | `from .fkine_solver_all_frames import AllFramesFkineSolver` |
-| 已有的 `REGISTRY` 字典 | `"all_frames_fkine_solver": AllFramesFkineSolver,` |
-| 已有的 `__all__` 列表 | `"AllFramesFkineSolver"` |
+| `fkine_test.py` | 各求解器对同一组关节角算出的末端位姿是否一致 |
+| `ikine_test.py` | 将逆解代回正运动学能否得到目标位姿，无解或未收敛时是否返回 `success=False` |
+| `jac_test.py` | 关节角微小变化引起的末端位姿变化是否符合雅可比矩阵的预测 |
+| `dyn_test.py` | 是否满足 `idyn = M·ddq + C + G`，静止时是否只剩重力项 |
+| `traj_test.py` | 规划失败时是否保留原轨迹，到达终点后是否保持终点 |
+| `ctrl_test.py` | 指令与电机模式是否匹配，输入异常时是否会下发无效指令 |
 
-要让当前型号**加载新算法**，在 `joyarm_core/config/rebot_arm_b601_dm.yaml` 的 `robotics.fkine` 列表末尾追加一项，保留原有默认求解器。
-
-```yaml
-robotics:
-  fkine:
-    - { name: pin_fkine_solver }
-    - { name: mdh_fkine_solver }
-    - { name: all_frames_fkine_solver }
-```
-
-重新创建机械臂对象，确认 `arm.get_fkine_solvers()` 包含新注册名，再调用 `arm.set_fkine_solver("all_frames_fkine_solver")`。其他算法域按相同方式接入。配置中的 `plan_hz` 和 `ctrl_hz` 由 `JoyArm` 读取，其余除 `name` 外的参数传给算法构造函数。
-
-### 6.3 算法测试
-
-在 `joyarm_code/` 下先检查新算法，再与同一域中的其他算法对比。以下命令对应第 6.2 节的新增求解器。
+测试示例：
 
 ```bash
-uv run python .agents/skills/joyarm-robotics-creator/scripts/robotics_check.py --model rebot_arm_b601_dm --domain fkine --name all_frames_fkine_solver
-uv run python test/fkine_test.py rebot_arm_b601_dm --headless
+uv run python test/fkine_test.py rebot_arm_b601_dm  # 人工测试：可视化 GUI
+uv run python test/fkine_test.py rebot_arm_b601_dm --headless # CLI 无头测试
 ```
-
-第一条命令依次检查注册与命名、实例构造、接口与计算结果、整机调用。若整机调用显示 `SKIP`，先核对当前型号的算法列表。第二条命令输出对比结果和断言统计，去掉 `--headless` 可打开图形界面。
-
-| YAML 配置键与 `--domain` | API 中的缩写 | 离线测试脚本 | 重点检查 |
-|:---:|:---:|:---:|:---:|
-| `fkine` | `fkine` | `test/fkine_test.py` | 相同关节角下的位置和姿态误差 |
-| `ikine` | `ikine` | `test/ikine_test.py` | 将逆解代回正运动学后的位姿误差 |
-| `jacobian` | `jac` | `test/jac_test.py` | 与数值差分结果的一致性 |
-| `dynamics` | `dyn` | `test/dyn_test.py` | 质量矩阵的对称性及逆动力学各项的一致性 |
-| `trajectory` | `traj` | `test/traj_test.py` | 起点连续性、采样结果、终点及过期目标处理 |
-| `control` | `ctrl` | `test/ctrl_test.py` | 电机模式、指令类型与模拟反馈下的控制结果 |
-
-确认新算法已列入测试结果，再省略 `--domain` 和 `--name` 运行自检，检查全部注册算法及六类模板。
-
-解读轨迹测试结果时，先核对目标帧的含义。例如，`cart_heart_traj_planner` 将目标位姿作为心形的绘制中心，目标时间表示到达绘制起点的时刻。检查终点时，应计入停顿和绘制时间，并将最终位置与心形起点比较。通用测试按目标位姿判断终点，会在这一项报告偏差。

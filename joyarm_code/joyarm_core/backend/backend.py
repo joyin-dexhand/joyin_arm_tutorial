@@ -13,7 +13,7 @@
 - 发送指令前自动做模式检查、维度/空值检查与越限裁剪（就近裁剪 + 告警）；
 - 状态码统一约定： `0`=失能、`1`=使能（均正常）、`≥2`=故障（子类负责映射厂商原始码）。
 
-子类：实现全部 `@abstractmethod`。详见`.agents/skills/joyarm-backend-creator/assets/backend_template.py`的说明。
+子类须实现全部抽象方法，参见 `.agents/skills/joyarm-arm-creator/assets/backend_template.py`。
 """
 
 from __future__ import annotations

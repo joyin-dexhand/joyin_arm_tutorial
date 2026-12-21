@@ -46,7 +46,6 @@ joyarm_code/
 │   │   ├── backend.py               #     Backend（整机 ABC；详见 §3.1）✅
 │   │   ├── backend_rebot_arm_b601_dm.py            #     BackendRebotArmB601DM（DM 整机 7 电机，U2CAN 串口转 CAN 桥；RX 收取线程+全操作内核验证）✅
 │   │   ├── backend_rebot_arm_b601_dm_mujoco.py     #     BackendRebotArmB601DMMujoco（DM 机械臂 MuJoCo 仿真后端桩；文件待创建）🟡
-│   │   ├── backend_verify.py        #     Backend 子类真机验收 CLI（上层视角 00~50 六组分项；独立工具，不入门面）
 │   │   ├── u2can/                   #     厂商 DM 参考库（协议参照用，不依赖不导入）
 │   │   └── __init__.py              #     REGISTRY（backend_rebot_arm_b601_dm）+ get_backend(name) 选型
 │   ├── joyarm/                      #   设备模型层（主类 + FSM + 监视器 + 可视化 + 对象创建入口）
@@ -57,9 +56,9 @@ joyarm_code/
 │       └── rebot_arm_b601_dm.yaml           #     正式型号配置
 ├── joyarm_ros2/                     # ROS2 colcon 工作空间（空目录占位已建，Ch10 落地真实包；见 §1.4）
 ├── chapt/                           # 章节教学示例脚本（一次性；基础设施优先复用 joyarm_core，章节算法可自行实现）
-├── test/                            # 六域算法与监视器离线测试、整机真机验证
+├── test/                            # 六域算法离线测试、后端接入测试与整机验证
 ├── quick_start/                     # 快速上手（01~09 例程；库边界见 §2.3）
-├── .agents/skills/                  # 新型号创建 ×4 / 算法扩展 ×1 / ROS2 ×2 共 7 个 skill（清单见 §3.1）
+├── .agents/skills/                  # 型号接入与测试 ×1 / 算法扩展 ×1 / ROS2 ×2 共 4 个 skill（清单见 §3.1）
 ├── pyproject.toml                   # 工程配置（可编辑安装 joyarm_core）
 ├── README.md                        # 用户向入口
 └── AGENTS.md                        # 本文件
@@ -115,11 +114,13 @@ backend: {name: backend_rebot_arm_b601_dm, 可选运行键 state_refresh_hz/writ
 | **共享类型单定义** | 跨层类型只在 `utils/types.py`（约束12）；ROS2 消息仅在 ws 的 `adapters.py` 互转 |
 | **核心轻依赖** | 核心包代码仅 `numpy`/`pin`/`pyyaml`/`pyserial`/`meshcat`/`pyzmq`（pyserial 供硬件后端串口、meshcat 供可视化 3D——直接依赖顶层导入，初始化失败降级为仅 HTML 面板；pyzmq 供可视化 meshcat 刷新的超时看门狗：给 meshcat 套接字置收包超时并捕获 `ZMQError`）；`rclpy` 仅 ws；matplotlib/PySide6/mujoco 为工程级教学依赖 |
 | **行宽上限** | 代码、注释与 docstring 每行均 ≤ 120 字符（PEP8 基线统一放宽至 120）；过短则禁止提前分行；超长则先精简表述，确需折行保证语法完整 |
-| **测试面向基类** | `test/` 六域测试与 `robotics_check.py` 只写面向基类契约的通用测试：成员 = `sorted(REGISTRY)` 全量动态发现（yaml 条目参数优先、缺省无参）；构造/适用性探测失败按二分——已配置进型号 yaml = 断言失败（或 check 指名 FAIL），未配置 = 观察行 ok=None / SKIP（显式注明本型号不适用）；能力路由一律**行为探测**（traj 目标形态五类 battery 试探 + 采样帧 q/pose 输出域判定、ctrl 按 MODE 类属性、ikine 按 solve_all 是否覆写）。**禁止按注册名点名、禁止 import 具体求解器/规划器/控制器子类、禁止逐实现专属断言**——未来新注册子类零编辑测试代码即自动纳入（逐实现的深度验证属开发期一次性工作，不入站立测试套件） |
+| **测试面向基类** | `test/` 六个域测试脚本只写面向基类契约的通用测试：成员 = `sorted(REGISTRY)` 全量动态发现（yaml 条目参数优先、缺省无参）；构造/适用性探测失败按二分——已配置进型号 yaml = 断言失败（或 check 指名 FAIL），未配置 = 观察行 ok=None / SKIP（显式注明本型号不适用）；能力路由一律**行为探测**（traj 目标形态五类 battery 试探 + 采样帧 q/pose 输出域判定、ctrl 按 MODE 类属性、ikine 按 solve_all 是否覆写）。**禁止按注册名点名、禁止 import 具体求解器/规划器/控制器子类、禁止逐实现专属断言**——未来新注册子类零编辑测试代码即自动纳入（逐实现的深度验证属开发期一次性工作，不入站立测试套件） |
 
 编码约定：`q=(n,)`、`T=(4,4)`、角度弧度、四元数 wxyz；关节序号 1 基（cfg 列表位置）；`ControlMode` 三态（纯力矩经 MIT `kp=kd=0`）；接口参数排序遵约束5；运行状态可视化的包归属见 §1.2（源码 joyarm.py §7.10）；异常消息统一格式**『文件名 - 故障的功能：具体原因』**（含 NotImplementedError 教学桩，新代码一律遵守；backend 子类模板桩例外——前缀自动取注册名 `self._name`（cfg `backend.name`，按惯例 = 文件名去 `.py`），未传 name 回退占位前缀 `backend_<型号>.py`）。
 
 ### 2.3 库边界
+
+`test/` 下每个测试脚本独立运行。GUI 和命令行入口保留在各自脚本内，仅在启动 GUI 时导入 Qt。
 
 SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2/src/`（规划）；快速上手示例脚本 → `quick_start/`；教学脚本 → `chapt/`。
 
@@ -144,8 +145,8 @@ SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2/src/`（规划）；
 | `backend/backend.py` | `Backend(ABC)` 整机后端抽象基类：向下接入型号硬件（总线、协议），向上提供硬件无关的统一后端接口；三段式（公开方法 → 族通用 `_*_impl` → 29 个抽象内核：24 单 joint + 4 总线级 + 1 整组动作，子类按型号实现）；cfg 发送默认见 §1.3，读时刷新与快照/只读属性语义见 §2.1「属性约定」与 §3.3；分层与主要约定（失败处理、三值生命周期标志、发送前自动检查与越限裁剪、状态码）见 `backend.py` 文件头；成员变量全私有化，运行期 warn/info 直接输出 | Ch2 | ✅ |
 | `backend/backend_rebot_arm_b601_dm.py` | `BackendRebotArmB601DM` DM（达妙）机械臂硬件后端：7 电机经 U2CAN 串口转 CAN 桥接入（模块私有 `_DMMotor`/`_DMBus`）；协议说明（总线帧 / 模式寄存器 / 反馈帧双温度 / 参数寄存器无 save / 末端离散动作）、线程模型与读回验证重试见文件头，运行键 `rx_hz`/`state_refresh_hz`/`write_settle` 见 §1.3；组帧/解码与厂商库 `u2can/DM_CAN.py` 比特级一致（重写、不导入）；僵尸总线重连先关再重建、断连清扫无主总线见 `_connect_family`/`_disconnect_family` docstring | Ch6/13 | ✅ |
 | `backend/backend_rebot_arm_b601_dm_mujoco.py` | `BackendRebotArmB601DMMujoco` DM 机械臂 MuJoCo 仿真后端桩（与 `backend_rebot_arm_b601_dm` 同型号配套；文件待创建，实现后 REGISTRY 注册 `backend_rebot_arm_b601_dm_mujoco`） | — | 🟡 |
-| `.agents/skills/joyarm-backend-creator/assets/backend_template.py` | `BackendTemplate` 子类实现模板：29 个抽象方法全 `NotImplementedError` 桩（未实现的能力由基类转 warn 降级）；七步接入、架构约束、最小可用子集（必实现 14 / 按需 15）与联调自检清单见文件头，关节电机 / 舵机两类硬件差异（含混合硬件、无 end 型号）见类 docstring，逐方法实现指引与契约块、私有成员台账随代码注释；复制为 `backend/backend_<型号>.py` 用，不入 REGISTRY、不被 `__init__` 导入；接入自检跑 `scripts/backend_check.py`（两级离线自检，见脚本文件头） | — | ✅ |
-| `backend/backend_verify.py` | Backend 子类真机验收 CLI（上层视角只调基类公开面；00~50 六组分项 = 初始化/连接/只读/控制/运动/清错，PASS/SKIP/FAIL 三分 + 高危交互确认；`--param`/`--action` 适配子类） | — | ✅ |
+| `.agents/skills/joyarm-arm-creator/assets/backend_template.py` | 保留 29 个抽象方法定义，按 SDK 实现适用能力。注册、审阅与测试见[后端细则](.agents/skills/joyarm-arm-creator/references/backend.md) | 使用篇 | ✅ |
+| `test/backend_test.py` | 后端统一测试。默认打开可交互 GUI，`--headless` 为 Agent CLI。默认离线检查注册、构造、限位、初值和模板桩。现场确认允许连接时设模式、写增益及断开时失能后，Agent 仅可跑 `connect,read`。其余真机项目由现场人员交互执行 | 使用篇 | ✅ |
 | `robotics/fkine/` | `FkineSolver(ABC)`（`solve` 单内核：q → 指定 frame 位姿）+ `PinFkineSolver`（`fkine_solver_pin.py`：pinocchio 原生 FK，任意 URDF 构型、任意 frame 通用）✅ + `MdhFkineSolver`（`fkine_solver_mdh.py`：MDH 参数逐关节连乘的白盒 FK，仅末端 frame，教学数据经 `arm.get_config()` 读取）✅；算法 / 数据 / 用法见各文件头 | Ch2 | ✅ |
 | `robotics/ikine/` | `IkineSolver(ABC)`（`solve` 单解 / `solve_all` 全解，默认 `NotImplementedError`）+ `PinIkineSolver`（`ikine_solver_pin.py`：pinocchio 数值法，LM 自适应阻尼 + 限位内随机重启，任意构型通用，不可达返 `success=False`）✅ + `AnalyticIkineSolver`（`ikine_solver_analytic.py`：解析法，适用第 2/3/4 轴平行、第 5/6 轴相交的六轴构型，枚举肩 / 肘 / 腕分支 ≤8 组候选并经 MDH FK 回代剔伪解）✅；选解、限位归位与缓存细节见各文件头及 `solve`/`solve_all` docstring | Ch3 | ✅ |
 | `robotics/jacobian/` | `JacobianSolver(ABC)`（衍生量模板：jac/jac_pinv_damped）+ `PinJacobianSolver`（computeFrameJacobian，基座系）✅ | Ch4 | ✅ |
@@ -158,9 +159,9 @@ SDK（`arm.xx`）→ `joyarm_core/`；ROS2 → `joyarm_ros2/src/`（规划）；
 | `config/rebot_arm_b601_dm.yaml` | 型号 YAML 三段（结构与限位语义见 §1.3） | — | ✅ |
 | `quick_start/01~09_*.py` | 01 对象创建 · 02 连接、读状态与断开 · 03 标零与参数 · 04 直通电机指令 · 05 在线计算、限位采样与求解器 · 06 FSM 运动 · 07 安全监视 · 08 拖动示教回放 · 09 综合抓取 | 使用篇 | 01~07 ✅ / 08~09 🟡（整文件暂注释） |
 | `test/{fkine,ikine,jac,dyn,traj,ctrl}_test.py` | 六域离线测试 6 个（fkine · ikine · jacobian · dynamics · trajectory · control），统一双形态 `uv run python test/<域>_test.py <型号> [--headless]`：默认 GUI 给人看（输入面板 + 「计算」+ 结论表格，fkine/ikine/traj/ctrl 含 3D 视图）、`--headless` 纯命令行给 agent 看（分节明细 + 「分析结论」表 + 断言统计，退出码 0 全过 / 1 有未过），两形态共用同一批检查函数（样板 `fkine_test.py`）；被测成员取法（通用约定见 §2.2「测试面向基类」）：四求解域直连实例跑契约 + 门面切换冒烟小节，traj/ctrl 经 StubArm 鸭子替身；种子分段 fkine 2026~28 / ikine 2040~41 / jac 2050~52 / ctrl 2070~73 / dyn 2080~83（traj 无随机用例）；各脚本检查项与输出结构见文件头 | 使用篇 | ✅ |
-| `test/joyarm_test.py` | JoyArm 手动冒烟脚本（FSM 真机逐状态转移序列等） | 使用篇 | ✅ |
-| `.agents/skills/joyarm-{config,model,backend,arm}-creator/` | 新型号创建四 skill（各含 SKILL.md + scripts/xx_check.py 自检脚本）：joyarm-config-creator（assets 模板 template.yaml + 完整性检查）· joyarm-model-creator（references 机械臂URDF格式规范.md + 资产检查）· joyarm-backend-creator（assets 模板 backend_template.py + 接入自检）· joyarm-arm-creator（整机集成四步校验） | 使用篇 | ✅ |
-| `.agents/skills/joyarm-robotics-creator/` | 算法扩展 skill：六域「新算法创建 → 四级自检 → 对比测试 → 分析迭代 → 全域回归」离线闭环；七步接入流程、assets 六域子类模板（fkine/ikine/jacobian/dynamics/trajectory/control）、`scripts/robotics_check.py` 四级离线自检的检查项与判据、六域测试脚本对比测试用法均见 SKILL.md | Ch2~6/8 | ✅ |
+| `test/joyarm_test.py` | JoyArm 整臂功能测试（默认可交互 GUI，`--headless` 为 Agent CLI，`--model` 指定型号，`--step factory` 为工厂四步，CLI 默认 `offline`，真机仅限现场人员按编号逐项确认） | 使用篇 | ✅ |
+| `.agents/skills/joyarm-arm-creator/` | 接入新型号或测试、完善已有型号时使用[主流程](.agents/skills/joyarm-arm-creator/SKILL.md)。按需加载[模型](.agents/skills/joyarm-arm-creator/references/model.md)、[后端](.agents/skills/joyarm-arm-creator/references/backend.md)、[配置](.agents/skills/joyarm-arm-creator/references/config.md)细则。Agent 直接核对 URDF、网格和 YAML，配置模板为 `assets/template.yaml`，配置核对不使用专用脚本 | 使用篇 / Ch7 | ✅ |
+| `.agents/skills/joyarm-robotics-creator/` | 算法扩展 skill：六域「子类实现 → 显式注册 → 离线验收」闭环；assets 六域子类模板（fkine/ikine/jacobian/dynamics/trajectory/control）、六个测试脚本的 Agent 自动测试与人工 GUI 测试流程均见 SKILL.md | Ch2~6/8 | ✅ |
 | `.agents/skills/joyarm-ros2pkg-creator/` | ROS2 包创建 skill（目前只有 SKILL.md；assets 节点包 / 接口包模板与 scripts/ros2pkg_check.py 尚未入库，待补充） | Ch10~13/15 | 🟡 |
 | `.agents/skills/joyarm-ros2-operator/` | ROS2 agent 操控 skill：scripts/arm_operator.py JSON CLI（status/tcp/move_joints/gripper/event/wait_state，运动级 --confirm 门控与软限位校验）+ 操作规程 SKILL.md + operator_check.py 三级自检 | Ch15 | ✅ |
 
@@ -237,7 +238,7 @@ Controller：step(arm, target, jointstate) → bool（当前帧+JointState，算
 ```python
 Backend(ABC, cfg) ✅   # 整机后端公开面：connect/disconnect_* · enable/disable_* · get_mode_*/get_state_* · read/write_param_* · set_zero_* · set_mode_*（缺省 MIT）· get/check/clear_error_* · send_action_end · close；@property：cfg / name / n_joints_* / is_connected_* / is_enabled_* / joint_limits_* / joint_state_*（无 mode_* 直读属性）；各方法行为见 backend.py 方法 docstring；限位裁剪唯一执行点（语义见 §1.3）
 send_mit_{arm,end}(q, dq=None, tau=None, kp=None, kd=None) · send_position_{arm,end}(q, vlim=None, flim=None) · send_velocity_{arm,end}(dq)   # 三模式整组下发（公开薄委托 + 缺省解析；校验全在 *_impl：①维度→②空值/越限裁剪→③连接/模式门禁→④逐 joint 内核）；缺省值见 backend.py 方法 docstring
-get_backend(name) · REGISTRY     # config backend.name 选型（REGISTRY 现有 backend_rebot_arm_b601_dm；新型号接入 = 复制 .agents/skills/joyarm-backend-creator/assets/backend_template.py 七步接入）✅
+get_backend(name) · REGISTRY     # config backend.name 选型（现有 backend_rebot_arm_b601_dm，接入与测试见 joyarm-arm-creator）✅
 limits_from_joint_cfgs(joint_cfgs) · soft_limits_from_cfg(cfg, n) · tcp_limits_from_cfg(tl) · rand_within_limits(limits)   # ✅
 transforms.py（23 函数，清单见 §3.1）✅ · types.py 枚举+数据类（见 §3.1）✅
 ```

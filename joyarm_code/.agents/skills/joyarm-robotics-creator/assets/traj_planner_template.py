@@ -1,14 +1,14 @@
 """`TemplateTrajPlanner` —— TrajPlanner 子类实现模板（轨迹规划）
 
-新增算法七步（详见 SKILL.md 第 3 节）：
+新增算法步骤（详见 SKILL.md 第 3 节）：
     1. 拷贝本文件为 `traj_planner_<new>.py`，类名改 `<New>TrajPlanner`，全文替换占位符 `<new>` / `<New>`；
     2. 实现 `_plan` 与 `sample`；
     3. 在 `robotics/trajectory/__init__.py` 的 `REGISTRY` 加一行 `"<new>_traj_planner": <New>TrajPlanner`；
-    4. `uv run python .agents/skills/joyarm-robotics-creator/scripts/robotics_check.py`
-       `--domain trajectory --name <new>_traj_planner`，按 FAIL 行修到退出码 0；
-    5. `uv run python test/traj_test.py <型号> --headless` 按「分析结论」表对比优化到退出码 0（GUI 去掉 --headless）；
-    6. 需经 FSM 使用时在 `config/<型号>.yaml` 的 `robotics.trajectory` 末尾追加（必配 `plan_hz`），复跑第 4 步；
-    7. 全域回归与文档同步（命令见 SKILL.md 第 7 步）：头 docstring 改为算法介绍（参照
+    4. 运行本域测试脚本的 `--headless` Agent 自动测试，按 FAIL 行证据逐项修复，循环至退出码 0：
+       `uv run python test/traj_test.py <型号> --headless`；
+    5. 省略 `--headless` 运行同一测试脚本的 GUI 人工测试，检查结果并确认与 Agent 自动测试结论一致；
+    6. 需经 FSM 使用时在 `config/<型号>.yaml` 的 `robotics.trajectory` 末尾追加（必配 `plan_hz`），重新运行本域测试；
+    7. 六域回归与文档同步（命令见 SKILL.md 第 4.4 节）：头 docstring 改为算法介绍（参照
        `traj_planner_single_joint_cubic.py` 的三段式）。
 
 契约：

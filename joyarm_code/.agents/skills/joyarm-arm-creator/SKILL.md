@@ -1,68 +1,122 @@
 ---
 name: joyarm-arm-creator
-description: "为 JoyArm 机械臂新型号做整机集成时使用——四件套装配核对、joyArm 工厂四步校验排障、整机自检与「离线→真机」验收阶梯；覆盖整机创建失败排查、缺件定位、新型号交付验收、型号维护/固件升级后的回归冒烟等场景，串联 joyarm-config-creator / joyarm-model-creator / joyarm-backend-creator 三个制作 skill。"
+description: "接入 JoyArm 新型号机械臂，或测试、排障和完善已有型号时使用。覆盖 URDF 与网格、硬件后端与电机 SDK、型号配置 YAML、离线回归和真机验收指引。"
 ---
 
-# JoyArm 整机集成创建
+# JoyArm 型号接入与测试
 
-把 [joyarm-config-creator](../joyarm-config-creator/)、[joyarm-model-creator](../joyarm-model-creator/)、[joyarm-backend-creator](../joyarm-backend-creator/) 三个制作 skill 的产出装配成一台可被 `joyArm("<型号>")` 直接创建的完整机械臂：核对四件套、跑四步校验定位缺件、按验收阶梯逐级交付。
+在 `joyarm_code/` 下工作。接收任务后先确定型号、参考资料和目标，再查看 `joyarm_core/robot_model/`、`backend/` 和 `config/` 中的实际文件。首次回复先列出已具备资料、缺失资料、待确认参数和拟执行步骤，不要直接开始执行任务。
 
-## 1. 新型号 = 四件套
+新型号由三类文件组成。数字模型、硬件后端和型号配置必须相互匹配，三类文件完成后才进行完整离线测试。真机测试默认由现场人员人工执行，Agent 负责提供命令、说明风险、整理反馈和修复代码。
 
-一台新型号机械臂由四件套构成，前三件分别由三个制作 skill 制作（各自配有件级自检脚本），第四件「注册与自检」由本 skill 完成：
+- **新型号**按第 1～4 步完成接入。
+- **已有型号**按问题所在步骤开始。仅检查时报告差异，不改文件。要求完善时只修改有依据或用户指定的内容。
+- **资料不全**时列出具体关节、字段、单位和所需依据。不得猜测电机地址、方向、零位、限位、工具位姿或增益，也不得复制其他型号充当模型。
+- **真机边界**默认停在离线阶段。只有现场人员明确授权连接和读取，并且用户要求 Agent 执行时，才可按第 4.2 节运行受限的连接读取项目。Agent 不代替现场人员执行控制、运动、清错、设零或整臂真机验收。
 
-| # | 件 | 库内位置 | 制作 skill | 件级自检 |
-|:---:|:---:|:---:|:---:|:---:|
-| 1 | 型号配置 | `joyarm_core/config/<型号>.yaml` | [joyarm-config-creator](../joyarm-config-creator/) | `config_check.py` |
-| 2 | 模型资产 | `joyarm_core/robot_model/<型号>/`（URDF + meshes） | [joyarm-model-creator](../joyarm-model-creator/) | `urdf_check.py` |
-| 3 | 硬件后端 | `joyarm_core/backend/backend_<型号>.py`（REGISTRY 注册） | [joyarm-backend-creator](../joyarm-backend-creator/) | `backend_check.py` |
-| 4 | 注册与自检 | 无新增文件（四步校验 + 验收阶梯） | 本 skill | `arm_check.py` |
+## 1. 准备数字模型
 
-前三件由**型号名**贯穿：`config/<型号>.yaml` 文件名 = `robot_model/<型号>/` 目录名 = `urdf/<型号>.urdf` 文件名；backend 与型号一一对应，注册命名因来源而异（第三方 `backend_<型号>` ↔ `<型号>`，官方 `backend_<版本>` ↔ `joyarm_<版本>`）。`listArm()` 列出的「可用型号」正是三件外部资源全部就位的型号（config 三顶层段齐全 + backend 命中 REGISTRY + 模型四路径齐全），自行验证（在 `joyarm_code/` 目录下执行）：
+按[模型细则](references/model.md)查看 `joyarm_core/robot_model/<型号>/`。
+
+- 已有 `urdf/<型号>.urdf` 和完整 `meshes/*.STL` 时，直接通读 URDF，按九项规则核对网格、运动树、轴向、限位、联动和工具参考系，不重新导出，也不编写或运行专用 URDF 检查脚本。
+- URDF 和网格都缺失时，告知用户先由 CAD 文件导出 URDF，并指引[第七章第 5 节](../../../../docs/chapt7_urdf.md#5-本章实践使用-solidworks-导出并验收-joyarm-urdf)。等待文件就绪后再继续，不手写替代模型。
+- 只有部分文件时，列出实际缺项、路径和大小写问题。保留已有文件，要求用户重新导出或补齐。
+
+模型文件就绪后，记录本体和末端驱动关节的名称与顺序、每个驱动关节的四项硬限位、`mimic` 关系和工具参考系。没有 YAML 时先记录结果，待第 3 步完成后再做跨文件核对。
+
+## 2. 接入硬件后端
+
+按[后端细则](references/backend.md)逐关节核实电机、通信适配器和 SDK。
+
+1. 确认电机型号、协议、通道、地址、反馈地址、单位、方向和支持的控制模式。缺少匹配 SDK 时列出缺件，请用户将 SDK 按原目录结构放入 `joyarm_core/backend/`，暂停依赖该 SDK 的实现和联调。
+2. 新建后端时复制[后端模板](assets/backend_template.py)，按来源改名并实现 `Backend` 子类。第三方型号使用 `backend_<型号>.py`，官方 `joyarm_<版本>` 使用 `backend_<版本>.py`。
+3. 在[后端注册表](../../../joyarm_core/backend/__init__.py)显式导入并注册后端，核对配置中的 `backend.name` 与注册名相同。
+4. 通读整个子类和私有辅助函数，对照 SDK、模型和配置检查关节顺序、地址、单位换算、方向、零位、限位、指令参数、应答归属、超时、异常处理、线程退出和断开收尾。导入和构造对象时不得打开总线、使能或运动。
+
+三件套未完成时可以做静态审阅和缺项整理。完整后端离线测试放到第 4.1 节，与整臂一起执行。
+
+## 3. 完善型号配置
+
+按[配置细则](references/config.md)处理 `joyarm_core/config/<型号>.yaml`。新建时复制[配置模板](assets/template.yaml)，再按实际关节数增删条目。配置文件名、模型目录名、URDF 主名和 `joyArm` 入参必须一致。`null` 表示参数待标定，不能当作可用配置。
+
+1. **`backend`**。填写实际注册名。按 URDF 顺序登记本体和末端的驱动关节，跳过 `fixed` 和 `mimic`。按接线记录填写通道、协议、波特率、型号、地址、反馈地址、默认模式和后端专用参数。
+2. **`joyarm`**。填写模型中存在的 `frame_end`。核对零位、软限位和 `home` 位形，确认工作空间、到位容差、阻尼和状态机参数适合实际构型。
+3. **`robotics`**。核对六个算法域的注册名和构造参数。每个域的首项为默认项，规划器和控制器的输入输出及电机模式必须匹配，并填写 `plan_hz` 和 `ctrl_hz`。
+4. **限位对照**。每个驱动关节的 `q_min`、`q_max`、`dq_max`、`tau_max` 分别对应 URDF 的 `lower`、`upper`、`velocity`、`effort`，逐项绝对差不超过 `1e-4`。存在差异、缺值或实测冲突时询问用户，不修改 URDF 来迁就配置。
+
+缺少归位姿态、工具位姿、活动范围、控制模式、增益或规划频率等使用要求时，集中列出问题并等待用户确认。确认后重新读取模型、后端和配置，再进入离线测试。
+
+## 4. 测试、修正与验收
+
+### 4.1 离线检查
+
+测试命令在 `joyarm_code/` 目录下运行。首次使用先执行 `uv sync`。两个测试脚本默认打开可交互 GUI，Agent 使用 `--headless` 进入 CLI。GUI 需要桌面显示环境，服务器或无显示环境使用 `--headless`。`--sub` 填后端注册名，`--model` 填型号名。
 
 ```bash
-python -c "from joyarm_core import listArm; listArm()"
+cd joyarm_code
+uv sync
+uv run python test/backend_test.py --headless --sub backend_rebot_arm_b601_dm --step offline
+uv run python test/joyarm_test.py --headless --model rebot_arm_b601_dm --step offline
 ```
 
-## 2. 四步校验流程
+离线检查只读取文件、构造对象和运行模拟计算，不连接电机。Agent 还要直接读取目标 YAML、URDF、后端注册表和六个算法域的注册表，按[配置细则](references/config.md)核对三段配置、跨文件一致性、限位和待填项，不能只把构造成功当作配置完整。
 
-`joyArm("<型号>")` 工厂在创建对象前按**固定顺序**做四步校验（口径见 `joyarm_core/joyarm/__init__.py` 文件头「工厂四步固定顺序校验」）：任一步失败抛携带具体原因的异常，错误消息附可用型号列表；四步全过才进入对象使用。
+- 后端 `offline` 检查注册、继承、配置读取、构造与收尾、初始状态、硬限位和模板方法。后端测试不能代替模型和配置的直接核对。
+- 整臂 `offline` 检查配置和模型路径、工厂构造、关节顺序与位形、算法加载和切换、运动学、动力学、目标帧及监视规则。规划器使用模拟反馈，不会驱动真机。
+- `--step factory` 可单独定位整臂的 YAML、后端注册、模型路径和对象构造问题。根据失败项使用单个编号复测，算法问题转交[对应的 robotics skill](../joyarm-robotics-creator/SKILL.md)。
+- `PASS` 表示通过，`FAIL` 表示需要修复，`SKIP` 表示尚未验证或能力不适用。每个 `SKIP` 都要记录原因，确认不影响本型号目标后才能继续。
 
-| 步骤 | 校验内容 | 典型失败原因 | 不通过时回退 |
-|:---:|:---:|:---:|:---:|
-| ① config | `config/<型号>.yaml` 存在且解析为非空 dict | 文件未建 / 空文件 / yaml 语法错 | [joyarm-config-creator](../joyarm-config-creator/) |
-| ② backend | cfg 的 `backend.name` ∈ `backend/__init__.py` 的 `REGISTRY` 键 | 注册名拼写不一致 / 子类未导入注册 | [joyarm-backend-creator](../joyarm-backend-creator/)（注册）；[joyarm-config-creator](../joyarm-config-creator/)（yaml 填写） |
-| ③ robot_model | 四路径按序存在：`robot_model/<型号>/`、`meshes/`、`urdf/`、`urdf/<型号>.urdf` | 目录未建 / 文件名与型号名不符 | [joyarm-model-creator](../joyarm-model-creator/) |
-| ④ 构造自检 | `JoyArm(<型号>)` 类内初始化自检（cfg → pin 模型 → 限位 → backend → 求解器依序装配） | config 数值与 URDF 不一致 / URDF 内容不合规 | 按报错前缀定位，回 [config](../joyarm-config-creator/) 或 [urdf](../joyarm-model-creator/) creator |
+修改模型、后端或配置后，重新读取受影响文件，重新创建对象，按“后端 → 整臂”的顺序复测。完整接入必须先完成三件套，再完成两条离线命令。
 
-第 ①②③ 步查**外部资源就位**（缺文件、错命名立即暴露）；第 ④ 步查**内容正确**（限位逐键一致、`frame_end` 帧存在等由构造自检把关）。件级自检（三个制作 skill 的 check 脚本）通过 ≠ 整机可创建——四件之间的**互检**（如 ② 要求 config 的 yaml 与 backend 的注册名一致）只能由整机自检发现，三件产出后务必运行 `arm_check.py`。
+### 4.2 真机测试
 
-## 3. 整机自检：scripts/arm_check.py
-
-在 `joyarm_code/` 目录下运行（离线脚本，无需硬件）：
+离线检查通过后，先用下面的命令查看测试编号和参数，再向现场人员说明预期表现、副作用和停止条件。
 
 ```bash
-python .agents/skills/joyarm-arm-creator/scripts/arm_check.py --model <型号>    # --model 缺省 rebot_arm_b601_dm
+uv run python test/backend_test.py --list
+uv run python test/joyarm_test.py --list
+uv run python test/backend_test.py --help
+uv run python test/joyarm_test.py --help
 ```
 
-脚本把工厂的四步校验**拆开逐项执行**：哪一步 FAIL 就打印该步的具体原因与回退 skill 指引，不必对着工厂一整串报错逐行猜；第 ④ 步用 `with joyArm(<型号>)` 离线构造（不触碰任何硬件），构造成功即打印关节数、关节名、规划/控制频率、home 位形等装配证据。判定标准：**四步全 PASS → 打印验收阶梯建议、退出码 0**；任一 FAIL → 打印回退指引、退出码 1（收尾时「未连接……豁免跳过」类日志属正常提示，非报错）。
+现场人员需要固定好机械臂，清空工作区，确认急停和断电方式可用，并核对设备、端口和通信参数。连接可能设置默认模式、写入增益，退出时可能失能。脚本中的角度和角速度参数只适用于旋转驱动关节。
 
-## 4. 验收阶梯
+- **后端**先由现场人员验收连接、反馈、模式、参数、使能、控制、运动和清错。只有现场人员明确允许本轮连接、读取、设置默认模式、可能写入增益和断开时失能，并且用户明确要求 Agent 代为处理时，Agent 才可运行下面的连接读取命令。`--confirm-connection` 只记录许可，不能替代现场检查。
 
-整机四步全 PASS 只代表「能创建」；「能用」须按以下阶梯逐级验收——先离线后真机、先只读后运动，均通过即可交付该型号。各级命令均在 `joyarm_code/` 目录下运行：
+  ```bash
+  uv run python test/backend_test.py --headless --sub backend_rebot_arm_b601_dm --step connect,read --confirm-connection
+  ```
 
-| 级 | 例程 | 硬件 | 验证内容 | 通过产出 | 不通过时回退 |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1 | [`quick_start/01_arm_create_and_print.py`](../../../quick_start/01_arm_create_and_print.py) | 离线 | 对象创建与核心信息（限位 / 位形 / 求解器六域） | 控制台整机核心信息表 | 重跑 `arm_check.py` 定位缺件 → 回对应 skill |
-| 2 | [`quick_start/05_robotics_solvers_and_math.py`](../../../quick_start/05_robotics_solvers_and_math.py) | 离线 | fk / ik / jac / dyn 离线计算与求解器设置切换 | 各域数值结果与切换日志 | 数值异常多为 config 与 URDF 参数不一致 → [config](../joyarm-config-creator/) / [urdf](../joyarm-model-creator/) |
-| 3 | [`quick_start/02_connect_and_read_state.py`](../../../quick_start/02_connect_and_read_state.py) | 真机 | 连接 / 断开、双口径状态读取、模式与状态码 | 连接成功 + 结构化状态表 | 总线联调 → [backend](../joyarm-backend-creator/)；通道/波特率等参数 → [config](../joyarm-config-creator/) |
-| 4 | [`quick_start/04_direct_motor_command.py`](../../../quick_start/04_direct_motor_command.py) | 真机 | 使能、清错、位置 / 速度 / MIT 直通指令、夹爪动作 | 指令执行与到位确认 | 协议实现 → [backend](../joyarm-backend-creator/)；增益 / 限位 → [config](../joyarm-config-creator/) |
-| 5 | [`quick_start/06_fsm_motion.py`](../../../quick_start/06_fsm_motion.py) | 真机 | 运动状态机启停、安全事件、关节 / 笛卡尔运动 | FSM 状态转移与小幅运动完成 | MotionFSM 段与 robotics 段参数 → [config](../joyarm-config-creator/) |
-| 6 | [`test/joyarm_test.py`](../../../test/joyarm_test.py) | 真机 | 真机冒烟：创建 + 连接 + 状态可视化（FSM 段按需启用） | 监控窗口 / 页面正常显示 | 按失败环节定位，回对应 skill |
+  控制、运动、清错和设零项目仅由现场人员在交互终端逐项执行。设零会永久改写整组标定，只能单独选择对应编号。
+- **整臂**在后端人工验收和必要标定完成后，由现场人员逐项执行 `test/joyarm_test.py` 的全部真机项目。先用 10 核对连接与反馈，再测试位姿、算法、控制、状态机、监视规则和末端动作。
+- 未获授权或现场未就绪时停在离线阶段。不得代输确认、通过管道或伪终端绕过交互，也不得直接调用 SDK 替代人工验收。
 
-阶梯使用要点：
+整臂真机单项示例由现场人员在交互终端执行。
 
-1. **逐级推进，不过不升阶**：低级失败时先按回退列修正对应件、重跑 `arm_check.py` 确认四步仍全 PASS，再重试本级；
-2. **真机级（3~6 级）前置**：清空机械臂工作半径内的人员与障碍物、手持急停手段，各级脚本自身的安全须知见其文件头；
-3. 第 6 级 `test/joyarm_test.py` 的「FSM 段」指脚本内 ④『MotionFSM 真机测试』注释段（`arm.start_motion_fsm()` 等语句默认被注释）——需要验证 FSM 状态转移时取消该段注释再运行，启用后运动会真实发生，注意现场安全；该脚本亦是日后型号维护、固件升级后的快速回归入口；
-4. 阶梯各级脚本首次运行前的环境准备（uv 安装、`uv sync`、激活环境）见各脚本文件头【环境与运行】段。
+```bash
+uv run python test/joyarm_test.py --model rebot_arm_b601_dm --step 10
+```
+
+指导现场人员按编号核对预览和实测表现。
+
+| 整臂编号 | 现场核对重点 |
+|:---:|:---:|
+| 10、11 | 连接、模式、反馈、工具位姿和可视化是否与实物一致 |
+| 23、30、33、37、50 | 参数读写、模式和使能。37 只写回已确认可写的参数原值，50 清错前先排除故障 |
+| 38 | 永久改写所选电机组的零位标定，仅重新标定时单独确认 |
+| 41～44 | 原位保持、位置、速度和末端动作。42、43 的关节、方向和数值由现场人员确认 |
+| 60～63 | 状态机目标、监视暂停与恢复及单个事件响应。61 须选择匹配的 `--planner` 和 `--controller` |
+
+启动状态机前核对从当前位置经 `home` 到目标及停机的完整路径。正常停机经 `home` 回零后失能，阻尼或失能事件下直接失能。回零沿用已有标定。
+
+现场人员应记录每项的型号、配置、命令、测试编号、日志、预期和实测表现。不能只凭退出码或“指令已发送”判定通过，还要核对方向、幅度、反馈、联动、到位、停机、回零和失能。
+
+### 4.3 根据反馈复测
+
+遇到失连、故障码、异常运动或超时，立即停止后续测试并确认设备状态。根据现场反馈定位模型、后端、配置或算法问题，只修改有依据的内容。
+
+修正后重新读取受影响文件，重新创建对象，重跑后端和整臂离线检查，再按原权限复测失败项及受影响项。用户尚未提供真机结果时注明“待人工验收”，不能把离线通过报告成整机验收通过。
+
+用户反馈仍不符合预期时，继续按“定位 → 修正 → 离线复测 → 现场复测”的顺序处理，不提前报告接入完成。
+
+分列 `PASS`、`FAIL`、`SKIP` 和未执行项，注明不适用原因。后端出现 `SKIP` 时仍可能返回 0，整臂出现跳过且无失败时返回 3，不能只看退出码。全部必测项通过、`SKIP` 均有明确且可接受的原因、配置没有未确认的 `null`，并且现场确认实物表现符合预期后，才能报告型号接入完成。

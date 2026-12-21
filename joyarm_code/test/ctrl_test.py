@@ -16,7 +16,7 @@ ctrl 控制律双形态交互测试
 【原理简介】
     测试面向 Controller 基类契约、不针对具体子类——测试逻辑不按注册名点名、不 import
     任何具体控制器/规划器子类，未来新注册成员自动纳入。被测成员遍历
-    robotics.control.REGISTRY 全体注册成员逐个构造（口径同 robotics_check 的
+    robotics.control.REGISTRY 全体注册成员逐个构造（口径同本测试脚本的
     build_instance）：型号 yaml robotics.control 段已配置的成员用其条目参数（剥离
     ctrl_hz 起搏键）构造，未配置成员缺省无参构造；构造失败与 MODE 非法二分——已配置
     进型号 yaml 的成员记断言失败，未配置成员记观察行（本型号不适用，ok=None 不计断言）。
@@ -33,7 +33,7 @@ ctrl 控制律双形态交互测试
     50 拍 @50 Hz 末态误差 < 0.01 rad 判到位，供 POSITION/VELOCITY
     成员复用；逐拍恰一次本模式下发为断言、逐拍下发 == 参考值为观察项（直传型全一致、
     滤波/缓动型可低于——跟踪质量由到位断言承载）；MIT 保持型成员记闭环不适用
-    观察项（SKIP 语义同 robotics_check）。
+    观察项（SKIP 语义同 本测试脚本）。
     被控对象用自包含 StubArm（一阶仿真：send_position_arm 记录并按 tau 时间常数推进
     关节；send_velocity_arm 记录并按速度积分推进；send_mit_arm 记录五元组；重力从
     离线 joyArm 实例的 pin 门面取真值），下发通道按成员 MODE 选用。
@@ -215,7 +215,7 @@ class StubArm:
     def send_velocity_arm(self, dq) -> None:
         """记录速度指令，并按速度积分把关节推进一拍（VELOCITY 通道）。
 
-        与 robotics_check 的 ProbeArm.send_velocity_arm 同口径：q += dq·dt，状态速度置为指令值。
+        与本测试脚本的 StubArm.send_velocity_arm 同口径：q += dq·dt，状态速度置为指令值。
 
         :param dq: 目标关节速度向量 (n,)，rad/s。
         """
@@ -240,7 +240,7 @@ def check_mode_mechanism() -> list:
 
 
 def ctrl_yaml_params(arm) -> dict:
-    """型号 yaml `robotics.control` 段 → {注册名: 构造参数}（口径同 robotics_check 的 yaml_specs）。
+    """型号 yaml `robotics.control` 段 → {注册名: 构造参数}（口径同本测试脚本的 yaml_specs）。
 
     规格单项为注册名字符串或 {name:..., **参数} 字典；`ctrl_hz` 是 JoyArm 剥离消费的起搏键、
     不传构造器，此处连同选型键 `name` 一并剥离。键存在 = 该成员已配置进 yaml。
@@ -260,7 +260,7 @@ def ctrl_yaml_params(arm) -> dict:
 
 
 def build_ctrl_instance(name: str, params_of: dict) -> tuple:
-    """按 robotics_check 的 build_instance 口径构造注册成员：yaml 已配置用其条目参数，否则缺省无参。
+    """按本测试脚本的成员构造口径构造注册成员：yaml 已配置用其条目参数，否则缺省无参。
 
     :param name: 注册名（REGISTRY 键）。
     :param params_of: ctrl_yaml_params 的结果（键存在 = 已配置；参数已剥离 ctrl_hz 起搏键）。
@@ -292,7 +292,7 @@ def build_members(arm, params_of: dict) -> list:
     for name, cls in sorted(REGISTRY.items()):            # 注册表全成员逐个构造（新成员自动纳入）
         mode = getattr(cls, "MODE", None)                 # 类属性 MODE（合法性在 ② 判定）
         try:
-            inst, src = build_ctrl_instance(name, params_of)   # 与 robotics_check 第二级同口径
+            inst, src = build_ctrl_instance(name, params_of)   # 与本测试脚本的构造检查同口径
             members.append({"name": name, "cls": cls, "mode": mode, "inst": inst, "src": src, "err": None,
                             "params": params_of.get(name, {}), "configured": name in params_of})
         except Exception as e:                            # 构造失败：② 按配置二分记断言/观察，成员保留供展示
@@ -561,7 +561,7 @@ def run_all_checks(arm, q_goal: np.ndarray, t_traj: float) -> dict:
         if m["name"] in loop_names or m["inst"] is None:
             continue                                      # 已进闭环集 / 构造失败（② 已记结论，不进 ③）
         if m["mode"] is ControlMode.MIT:                  # MIT：离线一阶模型无法判定收敛
-            reason = "MIT 模式离线一阶模型无法判定收敛（SKIP 语义，同 robotics_check，真机/仿真验收）"
+            reason = "MIT 模式离线一阶模型无法判定收敛（SKIP 语义，同 本测试脚本，真机/仿真验收）"
         else:                                             # MODE 非法：合法性已在 ② 二分记结论
             reason = f"MODE={m['mode']} 非 POSITION/VELOCITY，闭环不适用（MODE 合法性见 ②）"
         item = f"闭环不适用（{m['name']}）"                 # 测试项文案（结果列显「观察」，不计断言）
@@ -613,7 +613,7 @@ def print_headless(res: dict, arm, model: str) -> int:
     print(f"    StubArm 一阶仿真：ctrl_hz={CTRL_HZ:g} Hz、tau={SIM_TAU} s、起点 zeros({arm.n_arm})、"
           f"重力经 joyArm 门面 get_gravity")
     print(f"    被测成员遍历 REGISTRY 构造（{len(REGISTRY)} 个）：yaml robotics.control 已配置用"
-          f"条目参数（剥离 ctrl_hz）、未配置缺省无参（口径同 robotics_check）")
+          f"条目参数（剥离 ctrl_hz）、未配置缺省无参（口径同本测试脚本）")
     fx = res["fixture"]                                   # ③ 参考 fixture 探测结果
     if fx["cls"] is not None:                             # 命中：展示成员名与探测依据
         print(f"    闭环参考轨迹 fixture：{fx['name']}（trajectory REGISTRY 字典序行为探测首个命中："

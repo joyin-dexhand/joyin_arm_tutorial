@@ -7,9 +7,9 @@ joyarm_code/
 ├── joyarm_core/     # ★ 核心 SDK ：joyarm / robotics / backend / utils / robot_model / config
 ├── joyarm_ros2/  # ROS2 工作空间（Ch10 落地）
 ├── chapt/           # 章节教学示例脚本（一次性演示）
-├── test/            # 六域算法与安全监视器离线测试、整机真机验证
+├── test/            # 六域算法离线测试、后端接入测试与整机验证
 ├── quick_start/     # 快速上手
-├── .agents/skills/  
+├── .agents/skills/  # 型号接入与测试、算法扩展、ROS2
 └── pyproject.toml   # 工程配置与依赖
 ```
 
@@ -35,13 +35,15 @@ joyarm_code/
 核心概念：
 
 - **`JoyArm` 机械臂类（组合根）**：完整机械臂 = arm 本体 + end 执行器。**型号差异由配置表达**：新型号 = `config/<型号>.yaml` + `robot_model/` URDF 资产 + `backend/backend_*.py`。config 必需且构造时经类内自检。
+- **型号接入与维护**见[程序代码库第 5 节](../docs/joyarm_code.md#5-新型号机械臂接入方法)。在 `joyarm_code/` 下向 Agent 说明型号和任务，[joyarm-arm-creator](.agents/skills/joyarm-arm-creator/SKILL.md) 可引导新型号接入，也可单独检查或完善已有型号。缺少 URDF 和网格时，先按[第七章第 5 节](../docs/chapt7_urdf.md#5-本章实践使用-solidworks-导出并验收-joyarm-urdf)从 CAD 导出。文件齐全后由 Agent 直接核对模型。
 - **对象创建入口 `joyArm`**：按型号名（唯一参数）创建机械臂——四步固定顺序校验（config 文件 / backend 注册名 / robot_model 资产路径 / 构造自检），**任一步失败抛携带具体原因的异常（不返回 None）**，错误消息附可用型号列表；型号唯一标识 = yaml 文件名，URDF 目录 `robot_model/<型号>/` 同名。`listArm()` 列出当前可用型号。
+- **整臂测试**运行 `uv run python test/joyarm_test.py` 打开脚本自带的交互窗口。Agent 用 `uv run python test/joyarm_test.py --headless --model rebot_arm_b601_dm --step offline` 离线验证。用 `--step factory` 单查对象创建，用 `--list` 查看编号。完成[离线检查、后端验收和标定](../docs/joyarm_code.md#54-新型号机械臂的测试与完善)后，整臂真机项目仅由现场人员逐项执行。
 - **运动状态机 MotionFSM**（核心运动能力）：start 后自动经 HOME 进入 MOTION 运动状态，该运动状态由 plan/ctrl 两线程提供。各运动态在进入及维持时检查电机后端的模式与使能，不一致时自动恢复；失败时跳过该拍并在下拍重试。ZERO 状态运动结束、到位后保持失能，HOLD 状态则持续保持锁定位置；退出 MOTION 状态时目标帧立即清空，重新进入须重设。
 - **安全监视器**：用 `arm.set_monitor_rules([rule])` 注册规则，再用 `arm.start_monitor()` 启动监视线程。关节故障、反馈超时等情况需要自行定义响应规则。[例程 07](quick_start/07_safety_monitor.py) 演示关节超速规则。
 - **可视化**：只读显示机械臂实时状态；示波器支持变量勾选、目标对比与近 60 秒历史回看。
 - **robotics算法**：`config/<model>.yaml` 的 `robotics:` 段按各域注册名选型（全部加载+首个激活）；六域算法需注册在各域  `init` 中的 `REGISTRY`。运行时通过 `arm.set_<域>_solver(名)` 切换算法求解器。
 
-- **Backend**：`Backend` 基类（`*_arm` / `*_end` 区分）→ `Backend*` 子类；config 的 `backend:` 段 `name` 负责选硬件后端。
+- **硬件后端**由 `backend.name` 选择。运行 `uv run python test/backend_test.py` 打开脚本自带的交互窗口，Agent 用 `uv run python test/backend_test.py --headless --sub backend_rebot_arm_b601_dm --step offline` 测试对应子类。连接会设置默认模式，可能写入增益，断开时可能失能。经现场人员明确许可后，Agent 仅可执行后端连接和读取测试，其他真机项目由现场人员执行。
 
 控制器按目标与反馈所在空间分层：`JointPositionDirectController` 用 POSITION 模式直传 q；`JointPositionVelocityController` 用 MIT 跟踪 q/dq；`CartPoseDirectController` 将 pose 经 IK 转为 q；`CartPoseTwistJointController` 将 pose/twist 经 IK 与雅可比伪逆转为 q/dq 后交给 MIT；`CartPoseFeedbackPositionController` 用实测 q 的 FK 位姿误差生成 POSITION 指令；`CartPoseTwistFeedbackController` 用实测 FK/J 形成笛卡尔位姿与速度闭环（dq 先经可调一阶低通），再将 q/dq 目标交给 MIT。`CartPosePinvController` 是基于内部指令位形积分的 POSITION 实现；`CartImpedanceController` 输出笛卡尔阻抗力矩，面向后续接触任务。
 
