@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "default_can_channel": "dev0_ch0",
+  "default_motor": "J1",
+
+  "features": {
+    "host_timestamp": true,
+    "multi_channel_sync": true
+  },
+
+  "devices": {
+    "zeroth_0": {
+      "backend": "usb2can",
+      "auto_detect": true,
+      "device_index": 0
+    },
+    "zeroth_1": {
+      "backend": "usb2can",
+      "auto_detect": true,
+      "device_index": 1
+    }
+  },
+
+  "can_channels": {
+    "dev0_ch0": {
+      "device": "zeroth_0",
+      "physical_channel": 0
+    },
+    "dev0_ch1": {
+      "device": "zeroth_0",
+      "physical_channel": 1
+    },
+    "dev1_ch0": {
+      "device": "zeroth_1",
+      "physical_channel": 0
+    },
+    "dev1_ch1": {
+      "device": "zeroth_1",
+      "physical_channel": 1
+    }
+  },
+
+  "motors": {
+    "J1": { "can_channel": "dev0_ch0", "motor_id": 1, "profile": "J1_unit_profile" },
+    "J2": { "can_channel": "dev0_ch1", "motor_id": 2, "profile": "J1_unit_profile" },
+    "J3": { "can_channel": "dev1_ch0", "motor_id": 3, "profile": "J1_unit_profile" },
+    "J4": { "can_channel": "dev1_ch1", "motor_id": 4, "profile": "J1_unit_profile" }
+  }
+}

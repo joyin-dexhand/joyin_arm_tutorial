@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "default_can_channel": "ch0",
+  "default_motor": "m4",
+  "_meta": {
+    "devices": "物理适配器：serial 填 port+baud；usb2can/zerothcan 填 device_index，默认 auto_detect=true 插上即识别",
+    "can_channels.device": "引用 devices 里的名字，表示这路 CAN 走哪块硬件",
+    "motors": "同一 can_channel 可挂多台电机，profile 见 signal_mapping_config.json"
+  },
+  "devices": {
+    "zeroth_0": {
+      "backend": "usb2can",
+      "auto_detect": true,
+      "device_index": 0
+    }
+  },
+  "can_channels": {
+    "ch0": {
+      "device": "zeroth_0"
+    }
+  },
+  "motors": {
+    "m0": {
+      "can_channel": "ch0",
+      "motor_id": 0,
+      "profile": "J1_unit_profile"
+    },
+    "m1": {
+      "can_channel": "ch0",
+      "motor_id": 1,
+      "profile": "J1_unit_profile"
+    },
+    "m2": {
+      "can_channel": "ch0",
+      "motor_id": 2,
+      "profile": "J1_unit_profile"
+    },
+    "m3": {
+      "can_channel": "ch0",
+      "motor_id": 3,
+      "profile": "J1_unit_profile"
+    },
+    "m4": {
+      "can_channel": "ch0",
+      "motor_id": 4,
+      "profile": "J1_unit_profile"
+    },
+    "m5": {
+      "can_channel": "ch0",
+      "motor_id": 5,
+      "profile": "J1_unit_profile"
+    },
+    "m6": {
+      "can_channel": "ch0",
+      "motor_id": 6,
+      "profile": "J1_unit_profile"
+    }
+  }
+}

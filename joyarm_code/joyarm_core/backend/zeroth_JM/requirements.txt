@@ -1,0 +1,4 @@
+numpy
+pyserial
+pyusb
+libusb-package

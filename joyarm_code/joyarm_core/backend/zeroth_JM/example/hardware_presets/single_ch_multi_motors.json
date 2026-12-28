@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "default_can_channel": "ch0",
+  "default_motor": "J1",
+
+  "devices": {
+    "dev0": {
+      "backend": "usb2can",
+      "auto_detect": true,
+      "device_index": 0
+    }
+  },
+
+  "can_channels": {
+    "ch0": {
+      "device": "dev0"
+    }
+  },
+
+  "motors": {
+    "J1": {
+      "can_channel": "ch0",
+      "motor_id": 1,
+      "profile": "J1_unit_profile"
+    },
+    "J2": {
+      "can_channel": "ch0",
+      "motor_id": 2,
+      "profile": "J2_unit_profile"
+    },
+    "J3": {
+      "can_channel": "ch0",
+      "motor_id": 3,
+      "profile": "J3_unit_profile"
+    }
+  }
+}

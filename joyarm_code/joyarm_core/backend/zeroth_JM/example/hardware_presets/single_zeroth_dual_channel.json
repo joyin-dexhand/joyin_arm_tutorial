@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "default_can_channel": "can1",
+  "default_motor": "J1",
+
+  "devices": {
+    "zeroth_dev0": {
+      "backend": "usb2can",
+      "auto_detect": true,
+      "device_index": 0,
+      "description": "N32 Dual-Channel USB2CAN (VID=0x1D50 PID=0x606F)"
+    }
+  },
+
+  "can_channels": {
+    "can1": {
+      "device": "zeroth_dev0",
+      "physical_channel": 0,
+      "abit_baud": 1000000,
+      "dbit_baud": 5000000,
+      "fd": true,
+      "brs": true,
+      "description": "CAN1: PB7 (RX, AF26), PB9 (TX, AF25)"
+    },
+    "can2": {
+      "device": "zeroth_dev0",
+      "physical_channel": 1,
+      "abit_baud": 1000000,
+      "dbit_baud": 5000000,
+      "fd": true,
+      "brs": true,
+      "description": "CAN2: PB5 (RX, AF28), PB6 (TX, AF27)"
+    }
+  },
+
+  "motors": {
+    "J1": {
+      "can_channel": "can1",
+      "motor_id": 1,
+      "profile": "J1_unit_profile"
+    },
+    "J2": {
+      "can_channel": "can2",
+      "motor_id": 2,
+      "profile": "J1_unit_profile"
+    }
+  }
+}

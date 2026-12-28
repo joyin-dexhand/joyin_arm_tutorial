@@ -1,0 +1,641 @@
+{
+  "default_profile": "protocol_raw",
+  "profiles": {
+    "protocol_raw": {
+      "description": "协议原始整数，factor=1 表示发送/接收不做物理量换算",
+      "voltage": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "mV"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "10mA"
+      },
+      "velocity": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "RPM"
+      },
+      "position": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "cnt"
+      }
+    },
+    "engineering_si": {
+      "description": "常用工程单位：mV、A、RPM、cnt（电流协议 10mA/bit）",
+      "voltage": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "mV"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "velocity": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "RPM"
+      },
+      "position": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "cnt"
+      }
+    },
+    "J1_unit_profile_8byteMitMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0114,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 0.00019175,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0114,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J1_unit_profile_OtherMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0114,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0114,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J2_unit_profile_8byteMitMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0199,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 0.00019175,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0199,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J2_unit_profile_OtherMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0199,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0199,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J3_unit_profile_8byteMitMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0182,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 0.00019175,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0182,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J3_unit_profile_OtherMode": {
+      "description": "10Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "fb_voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "fb_pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "fb_current2A": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "A"
+      },
+      "fb_current2Nm": {
+        "factor": 0.0182,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "fb_velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "fb_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_position": {
+        "factor": 2.6632e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      },
+      "cmd_vel": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "cmd_cur2Nm": {
+        "factor": 0.0182,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "cmd_mit_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_mit_kd": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_pos_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_kp": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      },
+      "cmd_vel_ki": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": " "
+      }
+    },
+    "J1_unit_profile": {
+      "description": "10Nm 协议10mA/bit→Nm（0.00114 Nm/mA×10=0.0114）, RPM→rad/s, cnt→rad",
+      "voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 0.0114,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "position": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      }
+    },
+    "J2_unit_profile": {
+      "description": "25Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 0.0199,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "position": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      }
+    },
+    "J3_unit_profile": {
+      "description": "55Nm 10mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "voltage": {
+        "factor": 0.01,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 0.0182,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "velocity": {
+        "factor": 0.0029089,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "position": {
+        "factor": 2.663e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      }
+    },
+    "J1_unit_profile_now": {
+      "description": "10Nm 1mA→Nm, 输出端rad/s=电机RPM×2π/60/36, cnt→rad",
+      "voltage": {
+        "factor": 0.001,
+        "offset": 0.0,
+        "unit": "V"
+      },
+      "pwm": {
+        "factor": 1.0,
+        "offset": 0.0,
+        "unit": "raw"
+      },
+      "current": {
+        "factor": 0.00161,
+        "offset": 0.0,
+        "unit": "Nm"
+      },
+      "velocity": {
+        "factor": 0.002908882086657,
+        "offset": 0.0,
+        "unit": "rad/s"
+      },
+      "position": {
+        "factor": 2.663161090079e-06,
+        "offset": 0.0,
+        "unit": "rad"
+      }
+    }
+  }
+}
