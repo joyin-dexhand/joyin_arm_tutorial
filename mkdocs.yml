@@ -1,5 +1,5 @@
-site_name: NexArm 教程
-site_url: https://joyin-dexhand.github.io/nexus_arm_tutorials/ # GitHub Pages 线上地址
+site_name: Nexis 机械臂教程
+site_url: https://joyin-dexhand.github.io/nexis_tutorials/ # GitHub Pages 线上地址
 theme:
   name: material
   language: zh # 开启中文支持
