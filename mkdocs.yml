@@ -1,5 +1,5 @@
-site_name: JoyArm 机械臂教程
-site_url: https://joyin-dexhand.github.io/joyin_arm_tutorial/ # GitHub Pages 线上地址
+site_name: NexArm 教程
+site_url: https://joyin-dexhand.github.io/nexus_arm_tutorials/ # GitHub Pages 线上地址
 theme:
   name: material
   language: zh # 开启中文支持
@@ -48,7 +48,7 @@ nav:
   - 首页: index.md
   - 使用篇:
       - 快速上手: quick_start.md
-      - 程序代码库: joyarm_code.md
+      - 程序代码库: nexarm_code.md
       - 关节电机: motor.md
       - 机械臂整臂: arm.md
       - 末端执行器: end.md
