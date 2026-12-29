@@ -48,7 +48,7 @@ nav:
   - 首页: index.md
   - 使用篇:
       - 快速上手: quick_start.md
-      - 程序代码库: nexarm_code.md
+      - 程序代码库: joyarm_code.md
       - 关节电机: motor.md
       - 机械臂整臂: arm.md
       - 末端执行器: end.md
