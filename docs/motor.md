@@ -25,12 +25,12 @@
 
 ```shell
 git clone *待补充*
-cd joyin_arm_tutorial/joyarm_code
+cd nexis_tutorials/nexis_code
 ```
 
 ### 2.3 创建环境并安装依赖
 
 ```shell
-uv sync   # 创建 .venv + 按 uv.lock 安装全部依赖 + 可编辑安装 joyarm_core
+uv sync   # 创建 .venv + 按 uv.lock 安装全部依赖 + 可编辑安装 nexis_core
 source .venv/bin/activate
 ```

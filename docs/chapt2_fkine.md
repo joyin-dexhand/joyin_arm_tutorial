@@ -1,7 +1,7 @@
 # 第二章 空间位姿与位置正运动学
 
 > 📌 **概述**：本章将建立机械臂的正运动学模型，求解给定各关节角时的机械臂末端空间位姿（三维位置+三维姿态）。
-> 正运动学建模前，首先需知悉位姿的数学表示形式——位姿矩阵 $^A_B\bm{T}$，以及 RPY、轴角、四元数等常见的等价表示与转换关系；然后采用改进的 DH法（MDH法）为机械臂各连杆建系并将真实机械臂结构关系转化为统一的 MDH 参数表，进而得到相邻连杆系间的位姿矩阵$^{i-1}_i\bm{T}$，经链式连乘便可求得机械臂的**位置正运动学方程**（已知各关节角，求末端位姿）；最后封装正运动学求解算法并通过 JoyArm 调用，对各关节角经蒙特卡洛法随机采样后代入正运动学关系，绘制并分析末端工作空间（机械臂末端可触达的空间范围）。
+> 正运动学建模前，首先需知悉位姿的数学表示形式——位姿矩阵 $^A_B\bm{T}$，以及 RPY、轴角、四元数等常见的等价表示与转换关系；然后采用改进的 DH法（MDH法）为机械臂各连杆建系并将真实机械臂结构关系转化为统一的 MDH 参数表，进而得到相邻连杆系间的位姿矩阵$^{i-1}_i\bm{T}$，经链式连乘便可求得机械臂的**位置正运动学方程**（已知各关节角，求末端位姿）；最后封装正运动学求解算法并通过 Nexis 机械臂调用，对各关节角经蒙特卡洛法随机采样后代入正运动学关系，绘制并分析末端工作空间（机械臂末端可触达的空间范围）。
 
 ## 1 空间位姿及矩阵表示
 
@@ -156,7 +156,7 @@ $$
 | 纯旋转（绕单轴） | 左上 $3\times3$ 旋转块 | $\{B\}$ 原地转动、$P$ 随之绕 $\{B\}$ 原点转 |
 | 复合变换 | 同时改位置与姿态 | $\{B\}$ 边移边转、$P$ 跟随到新位置 |
 
-对应脚本位于 `joyarm_code/chapt/chapt2/chapt2_T_demo.py`，使用说明见脚本头部注释。
+对应脚本位于 `nexis_code/chapt/chapt2/chapt2_T_demo.py`，使用说明见脚本头部注释。
 
 > 💡 建议先手改矩阵数字或点坐标，预测 $\{B\}$ 和 $P$ 在 $\{A\}$ 的位置，再点击"开始计算"核对结果，建立"矩阵数字"与"空间运动"的直觉；若左上 $3\times3$ 旋转矩阵不满足正交约束（三轴须单位长且两两垂直），程序会自动归一正交化并提示。
 
@@ -328,11 +328,11 @@ $$
 
 万向锁：点**万向锁示例**填入 $(30°, 90°, 60°)$ 计算，再把 RPY 改为 $(0°, 90°, 30°)$ 计算，两组 RPY 角度不同但**姿态相同**（其余三组表示形式的结果不变）。
 
-对应脚本位于 `joyarm_code/chapt/chapt2/chapt2_R_demo.py`，使用说明见脚本头部注释。
+对应脚本位于 `nexis_code/chapt/chapt2/chapt2_R_demo.py`，使用说明见脚本头部注释。
 
 > 💡 建议先在一个面板手改数字、预测其余三种表示的计算结果，再点"开始计算"核对结果。
 
-## 3 JoyArm 连杆建系与MDH参数
+## 3 机械臂连杆建系与MDH参数
 
 本节采用 **改进 D-H（Modified Denavit-Hartenberg，MDH）参数法**把机械臂构型关系转化为 MDH 参数表：为每个连杆建立坐标系，并用 4 个参数描述相邻连杆系间的位姿关系。
 
@@ -340,9 +340,9 @@ $$
 
 #### 3.1.1 关节与连杆的编号
 
-![图片占位：JoyArm 关节与连杆标注实物图]()
+![图片占位：机械臂关节与连杆标注实物图]()
 
-以上述 JoyArm 机械臂为例，该机械臂为 **6 DOF 串联型旋转关节机械臂**（6R）：6 个旋转关节 ，相邻两关节间的刚性杆件为连杆，关节 $i$ 驱动着与之固连的连杆 $i$。
+以上述 Nexis 机械臂为例，该机械臂为 **6 DOF 串联型旋转关节机械臂**（6R）：6 个旋转关节 ，相邻两关节间的刚性杆件为连杆，关节 $i$ 驱动着与之固连的连杆 $i$。
 
 #### 3.1.2 MDH 建系步骤
 
@@ -362,11 +362,11 @@ $$
 
 **步骤 8**：末连杆系 $\{n\}$ 的原点和 $\hat{X}_n$ 方向可任意选取，但通常会使连杆系 $\{n\}$ 原点与连杆系 $\{n-1\}$ 原点重合，且 $\hat{X}_n$ 方向通常指向末端工具系 $\{e\}$。
 
-#### 3.1.3 JoyArm 的连杆系
+#### 3.1.3 Nexis 机械臂的连杆系
 
-遵循上述建系规则对 JoyArm 机械臂建系，得到下图的连杆系、基座系和工具系。图中标注了各系的 $Z$ 轴（关节转轴）与 $X$ 轴（公垂线），是推导 MDH 参数表的依据。
+遵循上述建系规则对 Nexis 机械臂建系，得到下图的连杆系、基座系和工具系。图中标注了各系的 $Z$ 轴（关节转轴）与 $X$ 轴（公垂线），是推导 MDH 参数表的依据。
 
-![图片占位：JoyArm 连杆坐标系 1-6 标注图（各关节轴、各连杆系、末端系、基座系）]()
+![图片占位：Nexis 机械臂连杆坐标系 1-6 标注图（各关节轴、各连杆系、末端系、基座系）]()
 
 > 📌 建系结果**不唯一**（$Z$ 轴正负、$X$ 轴方向有多种合法选择），但最后计算得到的位姿 $^0_n\bm{T}$ 或 $^0_e \bm{T}$ 应当是唯一的。
 
@@ -387,7 +387,7 @@ $$
 
 > 💡 **记忆**：$\alpha_{i-1},a_{i-1}$ 描述**连杆几何**（常数）；$d_i, \theta_i$ 描述**关节运动**。对于全旋转关节机械臂，**$\theta_i$ 为变量**，其余三参数为常量。
 
-#### 3.2.2 JoyArm 的 MDH 参数表
+#### 3.2.2 Nexis 机械臂的 MDH 参数表
 
 | 序号 $i$ | $\alpha_{i-1}(rad)$ | $a_{i-1}(m)$ | $d_i(m)$ | $\theta_i(rad)$ | 范围 $(rad)$ |
 |:---:|:---:|:---:|:---:|:---:|:---:|
@@ -409,7 +409,7 @@ r_{31} & r_{32} & r_{33} & p_z \\
 \end{bmatrix}
 $$
 
-## 4 JoyArm 位置正运动学求解
+## 4 机械臂位置正运动学求解
 
 得到 MDH 参数表后，求解机械臂位置正运动学（Forward Kinematics, FK）的过程就是：**分别写出各相邻连杆系间的位姿矩阵，然后从基座系连乘到末端系（或工具系）**。
 
@@ -436,7 +436,7 @@ $$
 
 上式中 $c\cdot=\cos(\cdot)$、$s\cdot=\sin(\cdot)$ 。
 
-#### 4.1.2 JoyArm 各相邻连杆位姿矩阵
+#### 4.1.2 机械臂相邻连杆位姿矩阵
 
 将 MDH 参数表按行代入上式，得：
 
@@ -547,11 +547,11 @@ $$
 </link>
 ```
 
-URDF 使用"父子连杆 + 关节偏移"的树状结构描述机器人几何结构，**不依赖特定 D-H 约定，比 MDH 法更通用、更贴近结构设计 CAD**。JoyArm 的 URDF 便是基于[第七章](chapt7_urdf.md)的方法由 CAD 装配体导出的。
+URDF 使用"父子连杆 + 关节偏移"的树状结构描述机器人几何结构，**不依赖特定 D-H 约定，比 MDH 法更通用、更贴近结构设计 CAD**。Nexis 机械臂的 URDF 便是基于[第七章](chapt7_urdf.md)的方法由 CAD 装配体导出的。
 
-JoyArm 机械臂 URDF 在 [URDF Studio](https://urdf.d-robotics.cc/) （也可使用 vscode 中的URDF可视化插件进行预览）的可视化结果如下
+Nexis 机械臂 URDF 在 [URDF Studio](https://urdf.d-robotics.cc/) （也可使用 vscode 中的URDF可视化插件进行预览）的可视化结果如下
 
-![图片占位：URDF Studio 中的 JoyArm URDF可视化]()
+![图片占位：URDF Studio 中的 Nexis 机械臂 URDF可视化]()
 
 URDF 几乎兼容所有的主流仿真器和机器人学计算库，它可以导入仿真器作为仿真的数字模型，也可加载进机器人学计算库进行机器人的规划和控制。
 
@@ -564,7 +564,7 @@ import numpy as np
 import pinocchio as pin
 
 # 1. 从 URDF 加载模型（含运动链与关节限位）
-model = pin.buildModelFromUrdf("joyarm.urdf") # 模型（不可变数据）
+model = pin.buildModelFromUrdf("nexarm.urdf") # 模型（不可变数据）
 data  = model.createData() # 可变数据
 
 # 2. 给定关节角（rad）
@@ -598,12 +598,12 @@ MDH 版是 4.2 节连乘公式的直接实现：
 
 | 步骤 | 操作 | 得到 |
 |:---:|:---:|:---:|
-| 1 | 读 MDH 参数表与末端偏移 | cfg.joyarm 的 `arm_mdh` 与 `T_linkn_endtcp` |
+| 1 | 读 MDH 参数表与末端偏移 | cfg.nexarm 的 `arm_mdh` 与 `T_linkn_endtcp` |
 | 2 | 逐行代入相邻连杆位姿矩阵表达式 | 相邻连杆位姿矩阵 $^{i-1}_i\bm{T}$ |
 | 3 | 位姿矩阵自基座系连乘 | $^0_e\bm{T}={}^0_n\bm{T}\,{}^n_e\bm{T}$ |
 | 4 | 转为 `Pose` 返回 | 位置 + 四元数 |
 
-完整实现位于 `joyarm_code/joyarm_core/robotics/fkine/fkine_solver_mdh.py`。
+完整实现位于 `nexis_code/nexis_core/robotics/fkine/fkine_solver_mdh.py`。
 
 #### 5.1.3 子求解器：Pinocchio 库调用
 
@@ -614,7 +614,7 @@ Pin 版调用 Pinocchio 库函数完成求解：
 | 1 | `forwardKinematics` 沿运动链逐关节传递位姿 | 各连杆系相对基座的位姿 |
 | 2 | `updateFramePlacement` 取出末端 frame 位姿，转为 `Pose` 返回 | 位置 + 四元数 |
 
-完整实现位于 `joyarm_code/joyarm_core/robotics/fkine/fkine_solver_pin.py`。
+完整实现位于 `nexis_code/nexis_core/robotics/fkine/fkine_solver_pin.py`。
 
 #### 5.1.4 注册与配置
 
@@ -644,9 +644,9 @@ robotics:
 
 ```python
 import numpy as np
-from joyarm_core import joyArm
+from nexis_core import nexArm
 
-arm = joyArm("rebot_arm_b601_dm")               # 离线创建对象
+arm = nexArm("rebot_arm_b601_dm")               # 离线创建对象
 arm.connect_arm()                               # 连接 arm 电机总线
 print(arm.get_fkine_solvers())                  # 加载的全部 fkine_solver
 print(arm.get_activated_fkine_solver())         # 当前激活的求解器
@@ -661,7 +661,7 @@ arm.close()                                     # 机械臂停机
 
 #### 5.2.2 正运动学求解器的测试验证
 
-测试验证脚本位于 `joyarm_code/test/fkine_test.py`，使用说明（新建环境、激活环境、安装依赖、切换目录、运行命令）见脚本头部注释。
+测试验证脚本位于 `nexis_code/test/fkine_test.py`，使用说明（新建环境、激活环境、安装依赖、切换目录、运行命令）见脚本头部注释。
 
 ![fkine_test_shot](./images/chapt2_fkine/fkine_test.png.jpg)
 
@@ -706,7 +706,7 @@ $$V \approx N\,h^3$$
 
 | 步骤 | 操作 | 调用的功能 |
 |:---:|:---:|:---:|
-| ① | 创建对象，选定求解器 | `joyArm("<型号>")`、`arm.set_fkine_solver(SOLVER)` |
+| ① | 创建对象，选定求解器 | `nexArm("<型号>")`、`arm.set_fkine_solver(SOLVER)` |
 | ② | 硬限位内均匀随机采样 $N$ 组关节角 | `rand_within_limits(arm.joint_limits_hard_arm, size=N)` |
 | ③ | 绘制画布与 home 位形下的机械臂构型 | `arm.solve_fkine(arm.home_arm, frame)`（临时切 pin 版求各帧位置） |
 | ④ | 分批求末端位置并刷新画面 | `arm.solve_fkine(q)` |
@@ -731,7 +731,7 @@ $$V \approx N\,h^3$$
 | `SOLVER` | 正运动学求解器注册名 | `"pin_fkine_solver"` |
 | `SHOW_MAX` | 画面最多显示的点数（统计仍用全部点） | 40_000 |
 
-对应脚本位于 `joyarm_code/chapt/chapt2/chapt2_workspace.py`，使用说明（新建环境、激活环境、安装依赖、切换目录、运行命令）见脚本头部注释。
+对应脚本位于 `nexis_code/chapt/chapt2/chapt2_workspace.py`，使用说明（新建环境、激活环境、安装依赖、切换目录、运行命令）见脚本头部注释。
 
 > 💡 先用默认参数跑通并进行结果的整体性核对，再增大 `N_SAMPLES` 。
 
@@ -748,7 +748,7 @@ $$V \approx N\,h^3$$
 | 任务可行性 | 先判断目标点是否在工作空间内，再做逆运动学求解 |
 | 性能评估 | 工作空间体积与形状是衡量"活动能力"的基本指标 |
 
-#### 5.5.2 JoyArm 工作空间分析
+#### 5.5.2 Nexis 机械臂工作空间分析
 
 下列数据取自脚本默认参数的一次运行：型号 `rebot_arm_b601_dm`，硬限位内均匀采样 $N=10^6$ 组（随机种子 0），求解器 `pin_fkine_solver`。
 

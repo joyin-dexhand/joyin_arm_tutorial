@@ -1,0 +1,27 @@
+[build-system] # 显式声明构建后端，避免 pip/uv 隐式回退旧版 setuptools
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexis_code"
+version = "0.1.0"
+description = "nexis_core SDK, nexis_ros2 workspace, quick start, chapt code and agent skills"
+readme = "README.md"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "pin>=3.9.0",
+    "pyyaml>=6.0",
+    "matplotlib>=3.10.0",
+    "meshcat>=0.3.2",
+    "pyside6>=6.5.2",
+    "numpy>=2.0.1",
+    "pyserial>=3.5",
+    "pyzmq",
+    "mujoco>=3.13.0",
+]
+
+[tool.setuptools.packages.find] # 平铺布局多顶层目录，显式只打包核心 SDK
+include = ["nexis_core*"]
+
+[dependency-groups]
+dev = ["pytest>=8"]

@@ -101,13 +101,13 @@
 
 ### 7.1 环境准备（仅首次）
 
-以下例程均在 `joyarm_code/` 目录下运行，首次使用请先完成环境准备：
+以下例程均在 `nexis_code/` 目录下运行，首次使用请先完成环境准备：
 
 ```bash
 cd ~
-# 克隆本教程仓库（joyarm_code/ 是其中的配套代码库子目录，非独立仓库）
-git clone https://github.com/joyin-dexhand/joyin_arm_tutorial.git
-cd joyin_arm_tutorial/joyarm_code   # 进入配套代码库目录（后续所有例程命令均在此执行）
+# 克隆本教程仓库（nexis_code/ 是其中的配套代码库子目录，非独立仓库）
+git clone https://github.com/joyin-dexhand/nexis_tutorials.git
+cd nexis_tutorials/nexis_code   # 进入配套代码库目录（后续所有例程命令均在此执行）
 curl -LsSf https://astral.sh/uv/install.sh | sh # 若电脑未安装 uv 则先安装 uv，已安装则跳过
 uv sync                    # 创建环境并安装全部依赖
 ```
@@ -116,11 +116,11 @@ uv sync                    # 创建环境并安装全部依赖
 
 ### 7.2 全部例程一览表
 
-快速上手的示例程序位于 `joyarm_code/quick_start/`；所有例程的功能介绍和运行方式均位于对应代码文件头部的注释文档中。
+快速上手的示例程序位于 `nexis_code/quick_start/`；所有例程的功能介绍和运行方式均位于对应代码文件头部的注释文档中。
 
 | 例程 | 运行条件 | 启动命令 | 说明 |
 |:---:|:---:|:---:|:---:|
-| 01 对象创建与信息打印 | 离线 | `uv run python quick_start/01_arm_create_and_print.py <型号>` | 列出可用型号，按指定型号创建 JoyArm 对象并打印关节、限位等核心信息 |
+| 01 对象创建与信息打印 | 离线 | `uv run python quick_start/01_arm_create_and_print.py <型号>` | 列出可用型号，按指定型号创建 NexArm 对象并打印关节、限位等核心信息 |
 | 02 硬件连接与状态读取 | 真机 | `uv run python quick_start/02_connect_and_read_state.py <型号>` | 连接并使能本体与末端电机，读取关节状态、故障码与电机参数，全程不主动运动 |
 | 03 标零与参数设置 | 真机 | `uv run python quick_start/03_set_zero_and_params.py <型号>` | 故障码查询与清除、零位标定、电机参数读写；标零与参数写入需输入 yes 确认，默认跳过 |
 | 04 直通硬件电机指令 | 真机 | `uv run python quick_start/04_direct_motor_command.py <型号>` | 运动状态机未运行时直接向电机下发位置、速度、MIT 指令与末端夹爪动作 |
@@ -134,7 +134,7 @@ uv sync                    # 创建环境并安装全部依赖
 
 | 项目 | 说明 | 跳转链接 |
 |:---:|:---:|:---:|
-| 教程文档 | 本教程站点 | [joyin-dexhand.github.io/joyin_arm_tutorial](https://joyin-dexhand.github.io/joyin_arm_tutorial/) |
+| 教程文档 | 本教程站点 | [joyin-dexhand.github.io/nexis_tutorials](https://joyin-dexhand.github.io/nexis_tutorials/) |
 | BOM 清单 | 机械臂三维模型与图纸 | *待补充* |
 | 控制代码 | 电机控制与例程源码 | *待补充* |
 | 电机文档 | 电机厂商官方文档及代码 | *待补充* |

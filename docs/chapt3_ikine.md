@@ -27,10 +27,10 @@
 
 给定一个目标末端位姿，逆运动学方程可能无解、唯一解、多组解，也可能有无穷多解。多组解常来自不同的肩部、肘部和腕部构型。它们的关节角不同，但正运动学结果相同。
 
-> 🧪 **配套演示**：`joyarm_code/chapt/chapt3/chapt3_planar_2r_ik_demo.py` 用平面二连杆直观展示逆解的存在性和多解。拖动目标点可以观察目标不可达、肘上与肘下两组解，以及工作空间边界处两组解重合等现象。
+> 🧪 **配套演示**：`nexis_code/chapt/chapt3/chapt3_planar_2r_ik_demo.py` 用平面二连杆直观展示逆解的存在性和多解。拖动目标点可以观察目标不可达、肘上与肘下两组解，以及工作空间边界处两组解重合等现象。
 
 ```bash
-cd joyarm_code
+cd nexis_code
 uv run python chapt/chapt3/chapt3_planar_2r_ik_demo.py
 ```
 
@@ -50,7 +50,7 @@ uv run python chapt/chapt3/chapt3_planar_2r_ik_demo.py
 
 ## 2 末三轴相交构型的解析解法
 
-**末三轴相交**的 6R 构型也称为球形腕，是一类经典构型，本节借此讲解解耦思路；JoyArm 实际属于第 3 节的连续三轴平行构型。第 4、5、6 关节轴线交于腕心 $W$：后三轴转动会改变末端姿态，却不会改变腕心位置。该结构满足 Pieper 条件，可以把完整逆解拆成位置和姿态两个子问题。
+**末三轴相交**的 6R 构型也称为球形腕，是一类经典构型，本节借此讲解解耦思路；Nexis 机械臂实际属于第 3 节的连续三轴平行构型。第 4、5、6 关节轴线交于腕心 $W$：后三轴转动会改变末端姿态，却不会改变腕心位置。该结构满足 Pieper 条件，可以把完整逆解拆成位置和姿态两个子问题。
 
 本节先完成球形腕逆解的数学推导，再说明这些公式如何写入 `SphericalWristAnalyticIkineSolver`。求解器内部由 `solve_all()` 组合全部解支，由 `solve()` 结合当前关节角选出一组解。
 
@@ -170,7 +170,7 @@ for q1, q2, q3 in _solve_q123(mdh, T_06[:3, 3]):  # 位置子问题：求 θ1、
 
 球形腕求解器只有在对应型号的 MDH 参数确定并写入配置后才能启用。求解器还会检查 MDH 结构条件，避免把球形腕公式用于不匹配的模型。
 
-> 📖 **进一步阅读**：若想详细了解球形腕解析解的完整实现，请阅读 `joyarm_code/joyarm_core/robotics/ikine/ikine_solver_analytic_spherical_wrist.py`。
+> 📖 **进一步阅读**：若想详细了解球形腕解析解的完整实现，请阅读 `nexis_code/nexis_core/robotics/ikine/ikine_solver_analytic_spherical_wrist.py`。
 
 ## 3 连续三轴平行构型的解析解法
 
@@ -308,14 +308,14 @@ for q1 in _solve_q1(mdh, T_06[:3, 3]):
 
 候选解同样要经过等价角处理、正运动学回代和去重，再由 `solve()` 选出软限位内距离 $\bm\theta_0$ 最近的一组，与 2.4 节相同。
 
-> 🧪 **配套演示**：`joyarm_code/chapt/chapt3/chapt3_analytic_ik_solutions_demo.py` 使用本节的三轴平行解析求解器枚举同一目标位姿的候选解，逐组进行正运动学回代，并在 MeshCat 中播放不同机械臂构型。绿色表示限位内解，红色表示超出硬限位的几何解。
+> 🧪 **配套演示**：`nexis_code/chapt/chapt3/chapt3_analytic_ik_solutions_demo.py` 使用本节的三轴平行解析求解器枚举同一目标位姿的候选解，逐组进行正运动学回代，并在 MeshCat 中播放不同机械臂构型。绿色表示限位内解，红色表示超出硬限位的几何解。
 
 ```bash
-cd joyarm_code
+cd nexis_code
 uv run python chapt/chapt3/chapt3_analytic_ik_solutions_demo.py
 ```
 
-> 📖 **进一步阅读**：若想详细了解连续三轴平行构型解析解的完整实现，请阅读 `joyarm_code/joyarm_core/robotics/ikine/ikine_solver_analytic.py`。
+> 📖 **进一步阅读**：若想详细了解连续三轴平行构型解析解的完整实现，请阅读 `nexis_code/nexis_core/robotics/ikine/ikine_solver_analytic.py`。
 
 ## 4 机械臂逆运动学的数值解法
 
@@ -439,11 +439,11 @@ q_new = np.clip(q + dq, limits.q_min, limits.q_max)  # 更新并限制关节角
 
 完整的 `solve()` 会依次尝试初值和软限位内的其他起点。任一起点收敛便返回成功；全部失败时仍返回尝试过程中残差最小的关节角，并将 `success` 设为 `False`。固定随机种子使相同输入的重试过程可以复现。
 
-> 📖 **进一步阅读**：若想详细了解 Pinocchio 数值逆解的完整实现，请阅读 `joyarm_code/joyarm_core/robotics/ikine/ikine_solver_pin.py`。
+> 📖 **进一步阅读**：若想详细了解 Pinocchio 数值逆解的完整实现，请阅读 `nexis_code/nexis_core/robotics/ikine/ikine_solver_pin.py`。
 
 ## 5 本章实践：保持 TCP 位置不变，平缓调整姿态
 
-参考代码位于 `joyarm_code/chapt/chapt3/chapt3_continuous_pose_ik_demo.py`。本节把第二章的位姿表示、正运动学与本章逆运动学连接起来。
+参考代码位于 `nexis_code/chapt/chapt3/chapt3_continuous_pose_ik_demo.py`。本节把第二章的位姿表示、正运动学与本章逆运动学连接起来。
 
 > 📖 **章节边界**：本实践只生成离散的目标位姿和关节解：“平缓”指相邻目标位姿和关节角的小步变化；速度、加速度和到达时间见[第五章](chapt5_trajectory.md)。
 
@@ -484,7 +484,7 @@ for index, pose in enumerate(pose_path[1:], start=1):
 确认机械臂工作范围内无人和障碍物后，运行真机示例：
 
 ```bash
-cd joyarm_code
+cd nexis_code
 uv run python chapt/chapt3/chapt3_continuous_pose_ik_demo.py rebot_arm_b601_dm
 ```
 

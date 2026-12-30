@@ -103,7 +103,7 @@
 
 ### 1.4 规划器接口
 
-核心库 `joyarm_core.robotics` 中的规划器基类 `TrajPlanner` 接口分为两层：外部公共入口 `plan` 与 `sample`；子类实现规划内核 `_plan` 与采样 `sample`。
+核心库 `nexis_core.robotics` 中的规划器基类 `TrajPlanner` 接口分为两层：外部公共入口 `plan` 与 `sample`；子类实现规划内核 `_plan` 与采样 `sample`。
 
 `TrajFrame` 是"关节-笛卡尔"混合的轨迹帧容器，子成员如下（未使用到的字段取为 `None`）：
 
@@ -282,7 +282,7 @@ $V^{*}\leq\min(\dot\theta_0,\dot\theta_1)$ 时的推导完全对称，最终求�
 
 ### 2.4 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
+遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 `nexis_code/nexis_core/robotics/trajectory/`）：
 
 | 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
 |:---:|:---:|:---:|:---:|:---:|
@@ -290,7 +290,7 @@ $V^{*}\leq\min(\dot\theta_0,\dot\theta_1)$ 时的推导完全对称，最终求�
 | 五次多项式 | `traj_planner_single_joint_quintic.py` | `SingleJointQuinticTrajPlanner` | `single_joint_quintic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（代入五次多项式求值） |
 | 梯形速度 | `traj_planner_single_joint_trapezoid.py` | `SingleJointTrapezoidTrajPlanner` | `single_joint_trapezoid_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按三区段分段求值） |
 
-**测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
+**测试验证脚本**位于 `nexis_code/test/traj_test.py`，使用说明见脚本头部注释。
 
 ![图片占位：traj_test 运行截图（三次、五次、梯形共三张图）（结论表与轨迹曲线）]()
 
@@ -418,7 +418,7 @@ $$V_1T_1-\frac{(V_1-\dot\theta_0)\,\lvert V_1-\dot\theta_0\rvert}{2a}=\Delta\the
 
 ### 3.4 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
+遵循 1.4 节的规划器基类接口要求，本节实现的三个规划器子类如下（完整实现均位于 `nexis_code/nexis_core/robotics/trajectory/`）：
 
 | 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
 |:---:|:---:|:---:|:---:|:---:|
@@ -426,7 +426,7 @@ $$V_1T_1-\frac{(V_1-\dot\theta_0)\,\lvert V_1-\dot\theta_0\rvert}{2a}=\Delta\the
 | 加速度平滑拼接 | `traj_planner_multi_joint_smooth_poly.py` | `MultiJointSmoothPolyTrajPlanner` | `multi_joint_smooth_poly_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（按绝对时间定位段、段内求值） |
 | 抛物线过渡线性拼接 | `traj_planner_multi_joint_trapezoid.py` | `MultiJointTrapezoidTrajPlanner` | `multi_joint_trapezoid_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$（直线 + 抛物线区段分段求值） |
 
-**测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
+**测试验证脚本**位于 `nexis_code/test/traj_test.py`，使用说明见脚本头部注释。
 
 ![图片占位：traj_test 运行截图（速度启发式拼接、加速度平滑拼接、抛物线过渡拼接共三张图）（结论表与轨迹曲线）]()
 
@@ -520,14 +520,14 @@ $$\dot s(0)=\frac{\bm\omega_0\cdot\hat{\bm e}}{2\Omega},
 
 ### 4.4 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口要求，本节实现的**两个**规划器（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
+遵循 1.4 节的规划器基类接口要求，本节实现的**两个**规划器（完整实现均位于 `nexis_code/nexis_core/robotics/trajectory/`）：
 
 | 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
 |:---:|:---:|:---:|:---:|:---:|
 | 位姿 IK + 关节三次 | `traj_planner_single_cart_ik_cubic.py` | `SingleCartIkCubicTrajPlanner` | `single_cart_ik_cubic_traj_planner` | 关节三要素 $\bm\theta$、$\dot{\bm\theta}$、$\ddot{\bm\theta}$ |
 | 位置直线 + 姿态球面插值 | `traj_planner_single_cart_line_slerp.py` | `SingleCartLineSlerpTrajPlanner` | `single_cart_line_slerp_traj_planner` | 位姿、速度角速度 |
 
-**测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
+**测试验证脚本**位于 `nexis_code/test/traj_test.py`，使用说明见脚本头部注释。
 
 ![图片占位：traj_test 运行截图（位姿 IK 三次、位置直线 + 姿态插值共两张图）（结论表与轨迹曲线）]()
 
@@ -613,7 +613,7 @@ $$
 
 ### 5.4 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口要求，本节的**三个**规划器如下（完整实现均位于 `joyarm_code/joyarm_core/robotics/trajectory/`）：
+遵循 1.4 节的规划器基类接口要求，本节的**三个**规划器如下（完整实现均位于 `nexis_code/nexis_core/robotics/trajectory/`）：
 
 | 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
 |:---:|:---:|:---:|:---:|:---:|
@@ -621,7 +621,7 @@ $$
 | 位置折线 + 姿态球面插值 | `traj_planner_multi_cart_polyline.py` | `MultiCartPolylineTrajPlanner` | `multi_cart_polyline_traj_planner` | 位姿、速度与角速度（逐段直线与 SLERP；不含关节参考） |
 | 位置圆弧 + 姿态球面插值 | `traj_planner_multi_cart_arc_slerp.py` | `MultiCartArcSlerpTrajPlanner` | `multi_cart_arc_slerp_traj_planner` | 位姿、速度与角速度（三点定圆+直线过渡；姿态 SLERP；不含关节参考） |
 
-**测试验证脚本**位于 `joyarm_code/test/traj_test.py`，使用说明见脚本头部注释。
+**测试验证脚本**位于 `nexis_code/test/traj_test.py`，使用说明见脚本头部注释。
 
 ![图片占位：traj_test 运行截图（位姿 IK 速度启发式拼接、位置折线 + 姿态插值、位置圆弧 + 姿态插值共三张图）（结论表与轨迹曲线）]()
 
@@ -668,9 +668,9 @@ robotics:
 
 ```python
 import time
-from joyarm_core import joyArm, TrajFrame, MotionState
+from nexis_core import nexArm, TrajFrame, MotionState
 
-arm = joyArm("rebot_arm_b601_dm")        # 创建机械臂对象（按 config 自动加载规划器）
+arm = nexArm("rebot_arm_b601_dm")        # 创建机械臂对象（按 config 自动加载规划器）
 arm.connect_arm()                        # 连接 arm 电机总线
 print(arm.get_traj_solvers())            # 打印已加载的全部规划器
 arm.set_traj_solver("single_joint_cubic_traj_planner")  # 切换规划器
@@ -697,7 +697,7 @@ arm.stop_motion_fsm()                    # 状态机收尾（回零失能）
 arm.close()                              # 停机，断开连接
 ```
 
-完整的可运行示例见配套脚本 `joyarm_code/chapt/chapt5/chapt5_traj_planner_demo.py`，环境准备与运行命令见脚本头部注释。
+完整的可运行示例见配套脚本 `nexis_code/chapt/chapt5/chapt5_traj_planner_demo.py`，环境准备与运行命令见脚本头部注释。
 
 默认全部注释，取消对应注释即可运行（一次只跑一段）。
 
@@ -781,13 +781,13 @@ $$
 
 ### 7.2 规划器的实现与测试
 
-遵循 1.4 节的规划器基类接口，核心库目录 `joyarm_code/joyarm_core/robotics/trajectory/` 中的实现如下：
+遵循 1.4 节的规划器基类接口，核心库目录 `nexis_code/nexis_core/robotics/trajectory/` 中的实现如下：
 
 | 规划方法 | 代码实现 | 类名 | 注册名 | 采样结果 |
 |:---:|:---:|:---:|:---:|:---:|
 | 心形轨迹规划 | `traj_planner_cart_heart.py` | `CartHeartTrajPlanner` | `cart_heart_traj_planner` | 末端位姿 + 速度 |
 
-在型号配置文件 `joyarm_code/joyarm_core/config/rebot_arm_b601_dm.yaml` 的 `robotics.trajectory` 段中按名选配参数：
+在型号配置文件 `nexis_code/nexis_core/config/rebot_arm_b601_dm.yaml` 的 `robotics.trajectory` 段中按名选配参数：
 
 ```yaml
 robotics:
@@ -796,13 +796,13 @@ robotics:
     - { name: cart_heart_traj_planner, plan_hz: 10.0, size: 0.30, period: 10.0, pause_time: 1.0 } # 心形轨迹规划（边长 m、周期 s、停顿 s）
 ```
 
-**测试验证脚本**为 `joyarm_code/test/traj_test.py`（使用说明见脚本头部注释）。
+**测试验证脚本**为 `nexis_code/test/traj_test.py`（使用说明见脚本头部注释）。
 
 ![图片占位：traj_test 运行截图（心形轨迹曲线与结论）]()
 
 ### 7.3 演示与运行
 
-演示脚本 `joyarm_code/chapt/chapt5/chapt5_heart_demo.py` 配合笛卡尔末端直传控制器（`cart_pose_direct_controller`）在真机上完成心形绘制，流程如下：
+演示脚本 `nexis_code/chapt/chapt5/chapt5_heart_demo.py` 配合笛卡尔末端直传控制器（`cart_pose_direct_controller`）在真机上完成心形绘制，流程如下：
 
 | 步骤 | 操作 | 说明 |
 |:---:|:---:|:---:|

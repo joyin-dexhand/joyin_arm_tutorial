@@ -48,7 +48,7 @@ nav:
   - 首页: index.md
   - 使用篇:
       - 快速上手: quick_start.md
-      - 程序代码库: joyarm_code.md
+      - 程序代码库: nexis_code.md
       - 关节电机: motor.md
       - 机械臂整臂: arm.md
       - 末端执行器: end.md
@@ -70,4 +70,4 @@ nav:
       - 第十二章 示教和遥操作: chapt12_teleoperation.md
       - 第十三章 用户接口: chapt13_user_interface.md
       - 第十四章 末端执行器: chapt14_end_effector.md
-      - 第十五章 JoyArm 综合实践项目: chapt15_comprehensive_project.md
+      - 第十五章 综合项目实践: chapt15_comprehensive_project.md

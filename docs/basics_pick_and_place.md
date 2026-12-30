@@ -52,7 +52,7 @@
 
 ## 3 代码实现与执行
 
-脚本位于 `joyarm_code/chapt/basics_pick_and_place/basics_pick_and_place.py`，运行说明见脚本头部注释。
+脚本位于 `nexis_code/chapt/basics_pick_and_place/basics_pick_and_place.py`，运行说明见脚本头部注释。
 
 ### 3.1 核心代码
 
@@ -61,7 +61,7 @@
 #### 3.1.1 连接硬件并进入 home 状态
 
 ```python
-with joyArm(args.model) as arm:                       # 退出自动安全收尾（停FSM→失能→断连）
+with nexArm(args.model) as arm:                       # 退出自动安全收尾（停FSM→失能→断连）
 
     # ① 连接硬件并进入 home 状态
     if arm.connect_arm() is not True or arm.connect_end() is not True:
@@ -317,13 +317,13 @@ def finish_task(arm, samples: list, rows: list) -> None:
 
 #### 3.2.1 准备与运行
 
-1. 固定好装有夹爪的 JoyArm 机械臂和一个易夹取的物体。
+1. 固定好装有夹爪的 Nexis 机械臂和一个易夹取的物体。
 2. 被夹取物体放在机械臂前方、夹爪能够到达、位于工作空间电子围栏范围内的位置。
 3. 打开程序脚本，把 `PICK_POSE`、`PLACE_POSE` 改成实际的抓取、放置位姿。
 4. 清空机械臂工作范围内的人员与障碍物，确保环境安全并备好急停措施。
 
 ```bash
-cd <仓库路径>/joyarm_code && uv sync
+cd <仓库路径>/nexis_code && uv sync
 uv run python chapt/basics_pick_and_place/basics_pick_and_place.py rebot_arm_b601_dm
 ```
 
@@ -351,7 +351,7 @@ uv run python chapt/basics_pick_and_place/basics_pick_and_place.py rebot_arm_b60
 - 把单次抓取放置改成连续搬运多个物块，码垛成塔。
 - 改用带倾斜角的抓取位姿（如侧向抓取），观察逆解是否仍有解、预检是否通过。
 - 给位姿的段改用 `single_cart_ik_cubic_traj_planner` 规划器，比较末端路径有什么不同。
-- 增加路点并把它们连接，抓住发光灯珠并通过延迟摄影写个字（如“Hello JoyArm”）。
+- 增加路点并把它们连接，抓住发光灯珠并通过延迟摄影写个字（如“Hello Nexis”）。
 - 将预设的抓取、放置位姿（适用于固定的流水线搬运）接上识别方法，每次抓取放置时实时估算抓取、放置位姿（适用于更通用的任务场景）。
 
 ## 4 结果评估
@@ -362,7 +362,7 @@ uv run python chapt/basics_pick_and_place/basics_pick_and_place.py rebot_arm_b60
 
 **逐段汇总表**在终端打印，九个动作段各占一行，各列分别为：是否运动到位、位置姿态误差、运动耗时。
 
-**数据文件**由函数 `report_results` 在机械臂回零失能之后保存到脚本同级的 `output/` 目录（`joyarm_code/chapt/basics_pick_and_place/output/`），每次运行时会覆盖之前的结果：
+**数据文件**由函数 `report_results` 在机械臂回零失能之后保存到脚本同级的 `output/` 目录（`nexis_code/chapt/basics_pick_and_place/output/`），每次运行时会覆盖之前的结果：
 
 | 文件 | 内容 |
 |:---:|:---:|
