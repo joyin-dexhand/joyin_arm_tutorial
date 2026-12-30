@@ -1,0 +1,2173 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://joyin-dexhand.github.io/nexis_tutorials/basics_pick_and_place/">
+      
+      
+        <link rel="prev" href="../chapt6_control/">
+      
+      
+        <link rel="next" href="../chapt7_urdf/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>综合实践：抓取放置 - Nexis 机械臂教程</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/mermaid.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="Nexis 机械臂教程" class="md-header__button md-logo" aria-label="Nexis 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Nexis 机械臂教程
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              综合实践：抓取放置
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至暗色模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换至暗色模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至亮色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换至亮色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Nexis 机械臂教程" class="md-nav__button md-logo" aria-label="Nexis 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Nexis 机械臂教程
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quick_start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nexis_code/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    程序代码库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../motor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关节电机
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    机械臂整臂
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../end/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    基础篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    基础篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt1_intro/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一章 机器人与机械臂初识
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt2_fkine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第二章 空间位姿与位置正运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt3_ikine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三章 位置逆运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt4_jacobian/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第四章 速度运动学与静力学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt5_trajectory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第五章 轨迹生成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt6_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第六章 运动控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    综合实践：抓取放置
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    综合实践：抓取放置
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 任务分析
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 程序实现思路与步骤
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 代码实现与执行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 代码实现与执行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 核心代码
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.1 核心代码">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#311-home" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.1 连接硬件并进入 home 状态
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#312" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.2 获取路点位姿序列
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#313" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.3 逆解求解
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#314" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.4 逆解预检
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#315" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.5 逐段执行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#316" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.6 回零收尾
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 代码运行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.2 代码运行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#321" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.1 准备与运行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#322" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.2 操作与观察
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#323" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.3 拓展尝试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 结果评估
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 结果评估">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 运行数据
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 统计图分析
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    进阶篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    进阶篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt7_urdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第七章 构型结构设计与URDF导出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt8_dynamics_and_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第八章 动力学及控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt9_force_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第九章 力控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt10_ros2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十章 ROS2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    应用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    应用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt11_state_viz_and_monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十一章 状态监测与安全软防护
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt12_teleoperation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十二章 示教和遥操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt13_user_interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十三章 用户接口
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt14_end_effector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十四章 末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt15_comprehensive_project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十五章 综合项目实践
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 任务分析
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 程序实现思路与步骤
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 代码实现与执行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 代码实现与执行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 核心代码
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.1 核心代码">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#311-home" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.1 连接硬件并进入 home 状态
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#312" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.2 获取路点位姿序列
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#313" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.3 逆解求解
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#314" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.4 逆解预检
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#315" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.5 逐段执行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#316" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1.6 回零收尾
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 代码运行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.2 代码运行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#321" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.1 准备与运行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#322" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.2 操作与观察
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#323" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2.3 拓展尝试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 结果评估
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 结果评估">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 运行数据
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 统计图分析
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">综合实践：抓取放置</h1>
+<blockquote>
+<p>📌 <strong>概述</strong>：本章作为基础篇的综合实践，结合第二至六章完成一个<strong>抓取放置</strong>任务，实现机械臂把桌面上的物块从抓取点搬到放置点。</p>
+</blockquote>
+<h2 id="1">1 任务分析</h2>
+<p>把物体从一个地方拿起来，放到另一个地方，这是机械臂最经典也最常见的<strong>抓取放置</strong>类任务。人把杯子从桌上收进柜子，机械臂从流水线上取放工件，都是这一类。此类任务的一句话概括就是：<strong>机械臂用夹爪夹起抓取点处的物块，搬到目标位置放下</strong>。</p>
+<p>在所有机械臂任务里，<strong>抓取放置</strong>最简单、基础，也最有代表性，恰能作为基础篇的综合实践项目。</p>
+<p>该任务需要先说清物体在哪、朝哪边（抓取位姿），再算出路线怎么走（搬运轨迹）、各关节怎么转（逆解），最后让电机稳稳运动（电机控制）。</p>
+<p><img alt="图片占位：抓取放置任务示意（四个路点与九个动作段）" src="" /></p>
+<p>任务执行的运动过程可被拆成九个动作段：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">序号</th>
+<th style="text-align: center;">动作段</th>
+<th style="text-align: center;">起点 → 终点</th>
+<th style="text-align: center;">机械臂运动</th>
+<th style="text-align: center;">末端动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">预备</td>
+<td style="text-align: center;">home 姿态 → 抓取点上方</td>
+<td style="text-align: center;">逆解后走关节空间</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">下探</td>
+<td style="text-align: center;">抓取点上方 → 抓取点</td>
+<td style="text-align: center;">笛卡尔竖直直线</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">夹紧</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">夹爪闭合</td>
+</tr>
+<tr>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">抬升</td>
+<td style="text-align: center;">抓取点 → 抓取点上方</td>
+<td style="text-align: center;">笛卡尔竖直直线</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">5</td>
+<td style="text-align: center;">搬运</td>
+<td style="text-align: center;">抓取点上方 → 放置点上方</td>
+<td style="text-align: center;">逆解后走关节空间</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">6</td>
+<td style="text-align: center;">下放</td>
+<td style="text-align: center;">放置点上方 → 放置点</td>
+<td style="text-align: center;">笛卡尔竖直直线</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">7</td>
+<td style="text-align: center;">松开</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">夹爪张开</td>
+</tr>
+<tr>
+<td style="text-align: center;">8</td>
+<td style="text-align: center;">撤离</td>
+<td style="text-align: center;">放置点 → 放置点上方</td>
+<td style="text-align: center;">笛卡尔竖直直线</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">9</td>
+<td style="text-align: center;">结束</td>
+<td style="text-align: center;">放置点上方 → home 姿态</td>
+<td style="text-align: center;">关节空间运动</td>
+<td style="text-align: center;">—</td>
+</tr>
+</tbody>
+</table>
+<p>九段里七段末端位姿要运动，下文称<strong>运动段</strong>，夹紧、松开两段只有夹爪动作，称<strong>夹爪段</strong>。</p>
+<h2 id="2">2 程序实现思路与步骤</h2>
+<p>程序的实现主要包括如下的六步：</p>
+<div class="highlight"><pre><span></span><code>① 连接硬件并进入 home 预备状态
+        ↓
+② 获取路点位姿序列 → ③ 逆解求解 → ④ 预检      ← 机械臂停在 home 状态
+        ↓
+        ├─ 预检通过：⑤ 动作段逐段执行（意外时锁定当前姿态）→ ⑥ 回零收尾
+        └─ 不通过：保持 home 并告警，输入 yes 后进入 ⑥ 回零收尾
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">步骤序号</th>
+<th style="text-align: center;">步骤名称</th>
+<th style="text-align: center;">步骤操作</th>
+<th style="text-align: center;">代码指令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">连接硬件并进入 home 状态</td>
+<td style="text-align: center;">连接机械臂与夹爪、使能机械臂与夹爪，输入 <code>yes</code> 确认后启动状态机，等待机械臂成功进入到 home 状态</td>
+<td style="text-align: center;"><code>arm.connect_arm</code><br><code>arm.connect_end</code><br><code>arm.enable_arm</code><br><code>arm.enable_end</code><br><code>arm.start_motion_fsm</code><br><code>arm.wait_for_motion_state</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">获取路点位姿序列</td>
+<td style="text-align: center;">由抓取位姿、放置位姿、抓取位姿上方点、放置位姿上方点生成四个路点位姿</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">逆解求解</td>
+<td style="text-align: center;">求四个路点的逆解，每个路点以前一路点的关节角为初值参考求解</td>
+<td style="text-align: center;"><code>arm.set_ikine_solver</code><br><code>arm.solve_ikine</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">逆解预检</td>
+<td style="text-align: center;">逐路点检查位置是否在工作空间电子围栏内</td>
+<td style="text-align: center;"><code>arm.tcp_limits</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">5</td>
+<td style="text-align: center;">逐段执行</td>
+<td style="text-align: center;">切换控制器与规划器，执行九段运动。出意外时锁定当前姿态并告警</td>
+<td style="text-align: center;"><code>arm.set_ctrl_solver</code><br><code>arm.set_traj_solver</code><br><code>arm.set_target_joint</code><br><code>arm.set_target_cart</code><br><code>arm.is_in_q_arm</code><br><code>arm.is_in_pose_arm</code><br><code>arm.set_action_end</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">6</td>
+<td style="text-align: center;">回零收尾</td>
+<td style="text-align: center;">停止状态机（经 home 回到 zero 位形并失能），打印逐段汇总表，保存运行数据与统计图</td>
+<td style="text-align: center;"><code>arm.stop_motion_fsm</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="3">3 代码实现与执行</h2>
+<p>脚本位于 <code>nexis_code/chapt/basics_pick_and_place/basics_pick_and_place.py</code>，运行说明见脚本头部注释。</p>
+<h3 id="31">3.1 核心代码</h3>
+<p>脚本主流程 <code>main</code> 按第二节顺序，下面六个小节依次对应第 ①~⑥ 步。</p>
+<h4 id="311-home">3.1.1 连接硬件并进入 home 状态</h4>
+<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">nexArm</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">model</span><span class="p">)</span> <span class="k">as</span> <span class="n">arm</span><span class="p">:</span>                       <span class="c1"># 退出自动安全收尾（停FSM→失能→断连）</span>
+
+    <span class="c1"># ① 连接硬件并进入 home 状态</span>
+    <span class="k">if</span> <span class="n">arm</span><span class="o">.</span><span class="n">connect_arm</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">True</span> <span class="ow">or</span> <span class="n">arm</span><span class="o">.</span><span class="n">connect_end</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"arm 或 end 总线连接失败：请检查电源与总线后重试"</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="n">arm</span><span class="o">.</span><span class="n">enable_arm</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>                         <span class="c1"># arm 使能</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"机械臂使能失败：请检查本体电机后重试"</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="n">arm</span><span class="o">.</span><span class="n">enable_end</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>                         <span class="c1"># end 使能</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"末端使能失败：请检查末端电机后重试"</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="n">yes</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">"【确认】启动状态机后机械臂自动进入 home，输入 yes 执行，其他输入退出："</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">yes</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">!=</span> <span class="s2">"yes"</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"未确认 yes：不启动，安全退出。"</span><span class="p">)</span>
+        <span class="k">return</span>
+
+    <span class="c1"># 状态机启动：Ctrl+C 都要走 ⑥ 的回零收尾</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">arm</span><span class="o">.</span><span class="n">start_motion_fsm</span><span class="p">()</span>                        <span class="c1"># 启动 FSM</span>
+        <span class="n">ok</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">wait_for_motion_state</span><span class="p">(</span><span class="n">MotionState</span><span class="o">.</span><span class="n">MOTION</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"wait_for_motion_state(MOTION) = </span><span class="si">{</span><span class="n">ok</span><span class="si">}</span><span class="s2">，当前状态 = </span><span class="si">{</span><span class="n">arm</span><span class="o">.</span><span class="n">get_current_motion_state</span><span class="p">()</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ok</span><span class="p">:</span>
+            <span class="n">hold_and_confirm_zero</span><span class="p">(</span><span class="s2">"状态机未进入 home 状态，不执行任务。"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">poses</span> <span class="o">=</span> <span class="n">get_waypoint_poses</span><span class="p">()</span>              <span class="c1"># ② 生成四个路点位姿</span>
+            <span class="n">joints</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">poses</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">solve_waypoint_joints</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">)</span>   <span class="c1"># ③ 逐路点逆解</span>
+            <span class="n">passed</span> <span class="o">=</span> <span class="n">joints</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">check_waypoints</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">)</span>   <span class="c1"># ④ 逆解预检</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">passed</span><span class="p">:</span>
+                <span class="n">hold_and_confirm_zero</span><span class="p">(</span><span class="s2">"离线判断不通过，不执行任务。"</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">execute_segments</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">,</span> <span class="n">joints</span><span class="p">,</span> <span class="n">samples</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>   <span class="c1"># ⑤ 逐段执行</span>
+    <span class="k">except</span> <span class="ne">KeyboardInterrupt</span><span class="p">:</span>
+        <span class="n">hold_in_place</span><span class="p">(</span><span class="n">arm</span><span class="p">)</span>                            <span class="c1"># 中断时先停在当前位形</span>
+        <span class="n">hold_and_confirm_zero</span><span class="p">(</span><span class="s2">"收到 Ctrl+C，任务已中断。"</span><span class="p">)</span>
+
+    <span class="n">finish_task</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">samples</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>                   <span class="c1"># ⑥ 回零收尾</span>
+
+<span class="k">if</span> <span class="n">rows</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">args</span><span class="o">.</span><span class="n">headless</span><span class="p">:</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>                                        <span class="c1"># 弹出三张统计图（此时机械臂已断开）</span>
+</code></pre></div>
+<p>三种不通过的情形：没回到 home、预检不通过、运行中按了 Ctrl+C，最后都由 <code>hold_and_confirm_zero</code> 处理。它和 <code>hold_in_place</code> 是脚本里专门应对意外的两个函数：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">hold_in_place</span><span class="p">(</span><span class="n">arm</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""让机械臂停在当前位形：把实测关节角写成目标并切到关节规划器，此后不再写入新目标。"""</span>
+    <span class="n">q_now</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">joint_state_arm</span><span class="o">.</span><span class="n">q</span>                         <span class="c1"># 实际关节角状态</span>
+    <span class="k">if</span> <span class="n">q_now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">q_now</span><span class="p">)):</span>
+        <span class="k">return</span>                                            <span class="c1"># 取不到有效状态时不写入</span>
+    <span class="n">arm</span><span class="o">.</span><span class="n">set_target_joint</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span> <span class="n">q</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">q_now</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">))</span>   <span class="c1"># 到达时刻为现在</span>
+    <span class="n">arm</span><span class="o">.</span><span class="n">set_traj_solver</span><span class="p">(</span><span class="n">JOINT_PLANNER</span><span class="p">)</span>                    <span class="c1"># 切到关节规划器</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">hold_and_confirm_zero</span><span class="p">(</span><span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">carrying</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""打印告警并等人工输入 yes 后返回；其他输入或 Ctrl+C 会再次询问。"""</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"【告警】</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"机械臂保持当前姿态，不再下发目标。"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">carrying</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"注意：夹爪仍夹着物块，回零失能后物块会脱落，请在确认回零前用手托住。"</span><span class="p">)</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">reply</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">"请检查现场安全后输入 yes，回零并结束任务："</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">KeyboardInterrupt</span><span class="p">:</span>                         <span class="c1"># 等待确认时按 Ctrl+C：不跳过确认，重新询问</span>
+            <span class="nb">print</span><span class="p">()</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">reply</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"yes"</span><span class="p">:</span>
+            <span class="k">return</span>
+</code></pre></div>
+<h4 id="312">3.1.2 获取路点位姿序列</h4>
+<p>抓取位姿和放置位姿都用基座系下的<strong>六维位姿</strong> <code>[x, y, z, roll, pitch, yaw]</code> 给出（位置单位 m，姿态用 RPY 角、单位 °），由这两个位姿和上方点高度 <code>LIFT_Z</code> 构造四个<strong>路点</strong>（末端要到达的地方）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">路点</th>
+<th style="text-align: center;">位置</th>
+<th style="text-align: center;">姿态</th>
+<th style="text-align: center;">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">抓取点</td>
+<td style="text-align: center;">抓取位姿的位置</td>
+<td style="text-align: center;">抓取姿态</td>
+<td style="text-align: center;">TCP 对准物块进行抓取</td>
+</tr>
+<tr>
+<td style="text-align: center;">抓取点上方</td>
+<td style="text-align: center;"><span class="arithmatex">\(x,y\)</span> = 抓取位置 <span class="arithmatex">\(x,y\)</span>；<span class="arithmatex">\(z\)</span> = 上方点高度 <code>LIFT_Z</code></td>
+<td style="text-align: center;">与抓取姿态相同</td>
+<td style="text-align: center;">从正上方竖直接近或撤离</td>
+</tr>
+<tr>
+<td style="text-align: center;">放置点</td>
+<td style="text-align: center;">放置位姿的位置</td>
+<td style="text-align: center;">放置姿态</td>
+<td style="text-align: center;">TCP 对准放置区位姿</td>
+</tr>
+<tr>
+<td style="text-align: center;">放置点上方</td>
+<td style="text-align: center;"><span class="arithmatex">\(x,y\)</span> = 放置位置 <span class="arithmatex">\(x,y\)</span>；<span class="arithmatex">\(z\)</span> = 上方点高度 <code>LIFT_Z</code></td>
+<td style="text-align: center;">与放置姿态相同</td>
+<td style="text-align: center;">从正上方竖直下放或撤离</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>为什么要设上方点</strong>：直接让末端运动到抓取点或放置点，路径无法保证，易与物体或其他障碍物碰撞。先移动到正上方再竖直下探，不会扫到桌面上的其他物体。</p>
+</blockquote>
+<p>第 ② 步是函数 <code>get_waypoint_poses</code>。六维位姿要先转换成位姿类型 <code>Pose</code>（位置加四元数，见第二章），类型转换由辅助函数 <code>pose_from_6d</code> 完成：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">pose_from_6d</span><span class="p">(</span><span class="n">pose_6d</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Pose</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""由六维位姿 [x, y, z, roll°, pitch°, yaw°] 构造末端 Pose。"""</span>
+    <span class="n">xyz</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">pose_6d</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="n">quat</span> <span class="o">=</span> <span class="n">rpy_to_quat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">deg2rad</span><span class="p">(</span><span class="n">pose_6d</span><span class="p">[</span><span class="mi">3</span><span class="p">:]))</span>           <span class="c1"># RPY 角 (°) → 单位四元数 (wxyz)</span>
+    <span class="k">return</span> <span class="n">Pose</span><span class="p">(</span><span class="n">position</span><span class="o">=</span><span class="n">xyz</span><span class="p">,</span> <span class="n">orientation</span><span class="o">=</span><span class="n">quat</span><span class="p">)</span>
+</code></pre></div>
+<p>接着由抓取、放置两个位姿生成四个路点：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_waypoint_poses</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""② 生成四个路点的位姿；上方点不高于抓取点或放置点时返回 None。"""</span>
+    <span class="n">pick_pose</span> <span class="o">=</span> <span class="n">pose_from_6d</span><span class="p">(</span><span class="n">PICK_POSE</span><span class="p">)</span>                   <span class="c1"># 抓取位姿</span>
+    <span class="n">place_pose</span> <span class="o">=</span> <span class="n">pose_from_6d</span><span class="p">(</span><span class="n">PLACE_POSE</span><span class="p">)</span>                 <span class="c1"># 放置位姿</span>
+    <span class="n">poses</span> <span class="o">=</span> <span class="p">{</span>                                             <span class="c1"># 路点 → 末端位姿</span>
+        <span class="s2">"抓取点上方"</span><span class="p">:</span> <span class="n">Pose</span><span class="p">(</span><span class="n">position</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">pick_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">pick_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">LIFT_Z</span><span class="p">]),</span>
+                      <span class="n">orientation</span><span class="o">=</span><span class="n">pick_pose</span><span class="o">.</span><span class="n">orientation</span><span class="p">),</span>
+        <span class="s2">"抓取点"</span><span class="p">:</span> <span class="n">pick_pose</span><span class="p">,</span>
+        <span class="s2">"放置点上方"</span><span class="p">:</span> <span class="n">Pose</span><span class="p">(</span><span class="n">position</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">place_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">place_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">LIFT_Z</span><span class="p">]),</span>
+                      <span class="n">orientation</span><span class="o">=</span><span class="n">place_pose</span><span class="o">.</span><span class="n">orientation</span><span class="p">),</span>
+        <span class="s2">"放置点"</span><span class="p">:</span> <span class="n">place_pose</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">pose</span> <span class="ow">in</span> <span class="n">poses</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">：位置 </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">pose</span><span class="o">.</span><span class="n">position</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="si">}</span><span class="s2"> m"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">max</span><span class="p">(</span><span class="n">pick_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">place_pose</span><span class="o">.</span><span class="n">position</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span> <span class="o">&gt;=</span> <span class="n">LIFT_Z</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"上方点高度 LIFT_Z = </span><span class="si">{</span><span class="n">LIFT_Z</span><span class="si">}</span><span class="s2"> m 须高于抓取点与放置点。"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">poses</span>
+</code></pre></div>
+<h4 id="313">3.1.3 逆解求解</h4>
+<p>函数 <code>solve_waypoint_joints</code> 依次求出四个路点的关节角：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">solve_waypoint_joints</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""③ 逐路点逆解：每个路点以前一路点的关节角为初值参考求解；任一路点无解时返回 None。"""</span>
+    <span class="n">arm</span><span class="o">.</span><span class="n">set_ikine_solver</span><span class="p">(</span><span class="s2">"pin_ikine_solver"</span><span class="p">)</span>              <span class="c1"># 切换逆解器</span>
+    <span class="n">q_prev</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>          <span class="c1"># 第一个路点的初值参考</span>
+    <span class="n">joints</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">pose</span> <span class="ow">in</span> <span class="n">poses</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_ikine</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">q0</span><span class="o">=</span><span class="n">q_prev</span><span class="p">)</span>         <span class="c1"># 逆解：以上一路点的解为初值参考</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="p">:</span>                            <span class="c1"># 软限位内无解，或迭代没有收敛</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">：软限位内无解，任务无法完成。"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">joints</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">q_prev</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">q</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">q</span>         <span class="c1"># 本路点的解，作下一路点的初值参考</span>
+    <span class="k">return</span> <span class="n">joints</span>
+</code></pre></div>
+<h4 id="314">3.1.4 逆解预检</h4>
+<p>函数 <code>check_waypoints</code> 检查四个路点的位置是否都在工作空间电子围栏内：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_waypoints</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""④ 逆解预检：逐路点查工作空间电子围栏；全部在立方体内返回 True。"""</span>
+    <span class="n">box</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">tcp_limits</span><span class="o">.</span><span class="n">workspace_box</span><span class="p">)</span>          <span class="c1"># TCP 工作空间电子围栏 (3, 2)：三行 [下界, 上界]</span>
+    <span class="n">failed</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">pose</span> <span class="ow">in</span> <span class="n">poses</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>        <span class="c1"># 位置超出立方体的路点</span>
+              <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">pose</span><span class="o">.</span><span class="n">position</span> <span class="o">&lt;</span> <span class="n">box</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">pose</span><span class="o">.</span><span class="n">position</span> <span class="o">&gt;</span> <span class="n">box</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])]</span>
+    <span class="k">if</span> <span class="n">failed</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"预检未通过：</span><span class="si">{</span><span class="s1">'、'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">failed</span><span class="p">)</span><span class="si">}</span><span class="s2"> 超出工作空间电子围栏，请调整路点位姿后重试。"</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"预检通过。"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="ow">not</span> <span class="n">failed</span>
+</code></pre></div>
+<p><code>arm.tcp_limits</code> 是型号配置里的末端限位，其中的 <code>workspace_box</code> 是<strong>工作空间电子围栏</strong>，末端轨迹的位置运动需始终位于该立方体内。</p>
+<h4 id="315">3.1.5 逐段执行</h4>
+<p>九个动作段写在脚本顶部的 <code>SEGMENTS</code> 表里，每行是（段名, 类型, 目标），与第一节动作段表逐行对应：<code>joint</code> 关节角，<code>cart</code> 末端位姿，<code>grip</code> 夹爪动作。</p>
+<p>两类运动分别采用 <code>single_joint_cubic_traj_planner</code> 规划器和 <code>single_cart_line_slerp_traj_planner</code> 规划器，两个规划器的参考轨迹输出均由控制器 <code>cart_pose_direct_controller</code> 跟踪。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">名称</th>
+<th style="text-align: center;">输入</th>
+<th style="text-align: center;">输出</th>
+<th style="text-align: center;">内部实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>single_joint_cubic_traj_planner</code></td>
+<td style="text-align: center;">目标关节角、到达时刻</td>
+<td style="text-align: center;">每一拍的关节角参考</td>
+<td style="text-align: center;">起点取实测的关节角与速度，终点速度为零，按这四个条件给每个关节解一条三次多项式；每拍按时间比例代入求值</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>single_cart_line_slerp_traj_planner</code></td>
+<td style="text-align: center;">目标末端位姿、到达时刻</td>
+<td style="text-align: center;">每一拍的末端位姿参考</td>
+<td style="text-align: center;">起点位姿由实测关节角正解得到；位置从起点到终点走直线，姿态在起点与终点的四元数之间做球面插值，两者各配一条终点速度为零的三次时间律</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>cart_pose_direct_controller</code></td>
+<td style="text-align: center;">规划器给出的参考帧、实测关节角</td>
+<td style="text-align: center;">每一拍下发给电机的关节位置</td>
+<td style="text-align: center;">参考帧带末端位姿时，以实测关节角为初值逆解出关节角；带关节角时不做逆解，直接下发</td>
+</tr>
+</tbody>
+</table>
+<p>它们的注册名在脚本顶部定义为常量：<code>JOINT_PLANNER</code>、<code>CART_PLANNER</code>、<code>CONTROLLER</code>。</p>
+<p>函数 <code>execute_segments</code> 按 <code>SEGMENTS</code> 的顺序逐段执行：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">execute_segments</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">poses</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">joints</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">samples</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""⑤ 逐段执行九个动作段：任一段未完成时锁定当前姿态，待人工确认后返回退出。"""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">set_ctrl_solver</span><span class="p">(</span><span class="n">CONTROLLER</span><span class="p">)</span> <span class="ow">and</span> <span class="n">arm</span><span class="o">.</span><span class="n">set_traj_solver</span><span class="p">(</span><span class="n">JOINT_PLANNER</span><span class="p">)):</span>   <span class="c1"># 先换规划器再发目标：默认直传规划器不做平滑</span>
+        <span class="n">hold_and_confirm_zero</span><span class="p">(</span><span class="sa">f</span><span class="s2">"控制器或规划器切换失败：可选控制器 </span><span class="si">{</span><span class="n">arm</span><span class="o">.</span><span class="n">get_ctrl_solvers</span><span class="p">()</span><span class="si">}</span><span class="s2">，"</span>
+                              <span class="sa">f</span><span class="s2">"可选规划器 </span><span class="si">{</span><span class="n">arm</span><span class="o">.</span><span class="n">get_traj_solvers</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="n">arm</span><span class="o">.</span><span class="n">set_action_end</span><span class="p">(</span><span class="s2">"open"</span><span class="p">)</span>                            <span class="c1"># 先张开夹爪，准备抓取</span>
+    <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">GRIP_WAIT</span><span class="p">)</span>
+    <span class="n">joint_goals</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">joints</span><span class="p">,</span> <span class="s2">"home"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)}</span>   <span class="c1"># 关节目标：路点 + home</span>
+    <span class="n">carrying</span> <span class="o">=</span> <span class="kc">False</span>                                      <span class="c1"># 夹爪是否正夹着物块</span>
+    <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">SEGMENTS</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"grip"</span><span class="p">:</span>                                <span class="c1"># 夹爪段：开合后等待动作完成</span>
+            <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+            <span class="n">arm</span><span class="o">.</span><span class="n">set_action_end</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+            <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">GRIP_WAIT</span><span class="p">)</span>
+            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">index</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">(),</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="n">carrying</span> <span class="o">=</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"close"</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">：完成"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">goal</span> <span class="o">=</span> <span class="n">joint_goals</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"joint"</span> <span class="k">else</span> <span class="n">poses</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>   <span class="c1"># 给关节角的段取关节角，给位姿的段取位姿</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">move_to</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">goal</span><span class="p">,</span> <span class="n">samples</span><span class="p">,</span> <span class="n">rows</span><span class="p">):</span>
+                <span class="n">hold_in_place</span><span class="p">(</span><span class="n">arm</span><span class="p">)</span>                        <span class="c1"># 锁定当前姿态</span>
+                <span class="n">hold_and_confirm_zero</span><span class="p">(</span><span class="sa">f</span><span class="s2">"「</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">」段超时未到位或规划器切换失败，任务中止。"</span><span class="p">,</span> <span class="n">carrying</span><span class="o">=</span><span class="n">carrying</span><span class="p">)</span>
+                <span class="k">return</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">SEGMENT_PAUSE</span><span class="p">)</span>                         <span class="c1"># 每段停稳后再进入下一段</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"抓取放置完成。"</span><span class="p">)</span>
+</code></pre></div>
+<p>夹爪段只让夹爪开合并等待片刻，末端独立于状态机之外。运动段若限时未到位或规划器切换失败，<code>move_to</code> 返回 <code>False</code>，循环立即结束。抓取放置任务过程中的运行数据记入 <code>samples</code> 和 <code>rows</code>，留到第四节汇总成表和统计图：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">move_to</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">index</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">goal</span><span class="p">,</span> <span class="n">samples</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""执行第 index 个运动段并打印到位误差：运行状态采样追加到 samples、逐段结果追加到 rows，未到位返回 False。"""</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">SEGMENTS</span><span class="p">[</span><span class="n">index</span><span class="p">]</span>                       <span class="c1"># 段名与类型</span>
+    <span class="n">duration</span> <span class="o">=</span> <span class="n">TRANSFER_TIME</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"joint"</span> <span class="k">else</span> <span class="n">LINE_TIME</span>   <span class="c1"># 两类运动段各配时长</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"joint"</span><span class="p">:</span>                                   <span class="c1"># 给关节角的段</span>
+        <span class="n">arm</span><span class="o">.</span><span class="n">set_target_joint</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">+</span> <span class="n">duration</span><span class="p">,</span> <span class="n">q</span><span class="o">=</span><span class="n">goal</span><span class="p">)</span>   <span class="c1"># 写入关节目标，到达时刻 = 当前 + 段时长</span>
+        <span class="n">ok</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">set_traj_solver</span><span class="p">(</span><span class="n">JOINT_PLANNER</span><span class="p">)</span>           <span class="c1"># 切到关节规划器</span>
+        <span class="n">target_pose</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_fkine</span><span class="p">(</span><span class="n">goal</span><span class="p">)</span>               <span class="c1"># 目标关节角对应的末端位姿</span>
+    <span class="k">else</span><span class="p">:</span>                                                 <span class="c1"># 给位姿的段（各操作与joint相同）</span>
+        <span class="n">arm</span><span class="o">.</span><span class="n">set_target_cart</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">+</span> <span class="n">duration</span><span class="p">,</span> <span class="n">pose</span><span class="o">=</span><span class="n">goal</span><span class="p">)</span>
+        <span class="n">ok</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">set_traj_solver</span><span class="p">(</span><span class="n">CART_PLANNER</span><span class="p">)</span>
+        <span class="n">target_pose</span> <span class="o">=</span> <span class="n">goal</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">ok</span><span class="p">:</span>                                            <span class="c1"># 切换失败</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">：规划器切换失败，可选：</span><span class="si">{</span><span class="n">arm</span><span class="o">.</span><span class="n">get_traj_solvers</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+    <span class="n">arrived</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">while</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span> <span class="o">&lt;</span> <span class="n">MOVE_TIMEOUT</span><span class="p">:</span>        <span class="c1"># 限时轮询到位，每次轮询采样一行</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">joint_state_arm</span>                       <span class="c1"># 实测关节状态（只读）</span>
+        <span class="n">pose</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_fkine</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>                   <span class="c1"># 实测末端位姿</span>
+        <span class="n">samples</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">(),</span> <span class="n">index</span><span class="p">,</span> <span class="o">*</span><span class="n">state</span><span class="o">.</span><span class="n">q</span><span class="p">,</span> <span class="o">*</span><span class="n">state</span><span class="o">.</span><span class="n">dq</span><span class="p">,</span> <span class="o">*</span><span class="n">pose</span><span class="o">.</span><span class="n">position</span><span class="p">,</span> <span class="o">*</span><span class="n">pose</span><span class="o">.</span><span class="n">orientation</span><span class="p">))</span>
+        <span class="n">arrived</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">is_in_q_arm</span><span class="p">(</span><span class="n">goal</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"joint"</span> <span class="k">else</span> <span class="n">arm</span><span class="o">.</span><span class="n">is_in_pose_arm</span><span class="p">(</span><span class="n">goal</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">arrived</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">POLL_PERIOD</span><span class="p">)</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+    <span class="n">pos_mm</span><span class="p">,</span> <span class="n">rot_deg</span> <span class="o">=</span> <span class="n">pose_error</span><span class="p">(</span><span class="n">target_pose</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_fkine</span><span class="p">())</span>   <span class="c1"># 实测末端位姿与目标位姿的误差</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">index</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">arrived</span><span class="p">,</span> <span class="n">pos_mm</span><span class="p">,</span> <span class="n">rot_deg</span><span class="p">,</span> <span class="n">target_pose</span><span class="o">.</span><span class="n">position</span><span class="p">))</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">：</span><span class="si">{</span><span class="s1">'到位'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">arrived</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'超时未到位'</span><span class="si">}</span><span class="s2">，误差 </span><span class="si">{</span><span class="n">pos_mm</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> mm / </span><span class="si">{</span><span class="n">rot_deg</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">°，"</span>
+          <span class="sa">f</span><span class="s2">"耗时 </span><span class="si">{</span><span class="n">end</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">arrived</span>
+</code></pre></div>
+<h4 id="316">3.1.6 回零收尾</h4>
+<p>九段正常执行完毕或意外退出时，主流程都会调用函数 <code>finish_task</code> 完成第 ⑥ 步：</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">finish_task</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">samples</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""⑥ 回零收尾：停止状态机，再打印逐段汇总表并保存运行数据与统计图。"""</span>
+    <span class="k">if</span> <span class="n">arm</span><span class="o">.</span><span class="n">is_connected_arm</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">arm</span><span class="o">.</span><span class="n">stop_motion_fsm</span><span class="p">()</span>                         <span class="c1"># 阻塞回零</span>
+        <span class="k">except</span> <span class="ne">KeyboardInterrupt</span><span class="p">:</span>                         <span class="c1"># 回零期间按 Ctrl+C</span>
+            <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">回零期间再次 Ctrl+C：跳过等待直接收尾。"</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>                                              <span class="c1"># 出运行报告</span>
+        <span class="n">report_results</span><span class="p">(</span><span class="n">arm</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">samples</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="32">3.2 代码运行</h3>
+<h4 id="321">3.2.1 准备与运行</h4>
+<ol>
+<li>固定好装有夹爪的 Nexis 机械臂和一个易夹取的物体。</li>
+<li>被夹取物体放在机械臂前方、夹爪能够到达、位于工作空间电子围栏范围内的位置。</li>
+<li>打开程序脚本，把 <code>PICK_POSE</code>、<code>PLACE_POSE</code> 改成实际的抓取、放置位姿。</li>
+<li>清空机械臂工作范围内的人员与障碍物，确保环境安全并备好急停措施。</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>&lt;仓库路径&gt;/nexis_code<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>sync
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>chapt/basics_pick_and_place/basics_pick_and_place.py<span class="w"> </span>rebot_arm_b601_dm
+</code></pre></div>
+<h4 id="322">3.2.2 操作与观察</h4>
+<p>输入 <code>yes</code> 前机械臂不动，只连接和使能；输入 <code>yes</code> 后依次执行下面动作：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">时机</th>
+<th style="text-align: center;">机械臂动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">输入 <code>yes</code> 后</td>
+<td style="text-align: center;">启动状态机，自动回 home 位形。（不经规划器）</td>
+</tr>
+<tr>
+<td style="text-align: center;">到达 home 后</td>
+<td style="text-align: center;">停在 home 不动，终端打印预检结果</td>
+</tr>
+<tr>
+<td style="text-align: center;">预检通过后</td>
+<td style="text-align: center;">夹爪张开，按第一节的九个动作段依次执行，段间停顿</td>
+</tr>
+<tr>
+<td style="text-align: center;">九段走完</td>
+<td style="text-align: center;">自动回 home，再回 zero 位形，最后电机失能断连</td>
+</tr>
+</tbody>
+</table>
+<p>默认参数下全程约一分钟，末端运动范围：正前方约 22~33 cm、两侧约 15 cm 范围、高度 8~35 cm 的范围。</p>
+<blockquote>
+<p>⚠️ <strong>中途意外停止</strong>：预检不通过、某段超时未到位或规划器切换失败，以及运行中按 Ctrl+C，机械臂都会锁定当前姿态并打印告警原因。检查并输入 <code>yes</code> 后才回零收尾。回零过程中夹爪保持原样，失能后不再夹紧；若回零时正夹着物体，请在输入 <code>yes</code> 时注意用手接住物体。</p>
+<p>💡 <strong>进入到 home 后的正常告警现象</strong>：机械臂停在 home、尚未写入任务目标时，日志会出现一条"目标帧无效（目标为空），已维持当前状态……"的告警，这是规划器正保持当前状态并等待目标写入中。</p>
+</blockquote>
+<p><img alt="图片占位：真机运行画面与逐段到位输出" src="" /></p>
+<h4 id="323">3.2.3 拓展尝试</h4>
+<ul>
+<li>把单次抓取放置改成连续搬运多个物块，码垛成塔。</li>
+<li>改用带倾斜角的抓取位姿（如侧向抓取），观察逆解是否仍有解、预检是否通过。</li>
+<li>给位姿的段改用 <code>single_cart_ik_cubic_traj_planner</code> 规划器，比较末端路径有什么不同。</li>
+<li>增加路点并把它们连接，抓住发光灯珠并通过延迟摄影写个字（如“Hello Nexis”）。</li>
+<li>将预设的抓取、放置位姿（适用于固定的流水线搬运）接上识别方法，每次抓取放置时实时估算抓取、放置位姿（适用于更通用的任务场景）。</li>
+</ul>
+<h2 id="4">4 结果评估</h2>
+<p>真机运行结束后，生成三样结果：终端里的逐段汇总表、保存到磁盘的数据文件和三张统计图。</p>
+<h3 id="41">4.1 运行数据</h3>
+<p><strong>逐段汇总表</strong>在终端打印，九个动作段各占一行，各列分别为：是否运动到位、位置姿态误差、运动耗时。</p>
+<p><strong>数据文件</strong>由函数 <code>report_results</code> 在机械臂回零失能之后保存到脚本同级的 <code>output/</code> 目录（<code>nexis_code/chapt/basics_pick_and_place/output/</code>），每次运行时会覆盖之前的结果：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">文件</th>
+<th style="text-align: center;">内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>segments.csv</code></td>
+<td style="text-align: center;">逐段汇总表的数据形式，另带各段的序号、类型与起止时刻</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>samples.csv</code></td>
+<td style="text-align: center;">逐次采样的运行数据：时刻、所在段序号、各关节角与关节速度、末端位置与姿态四元数</td>
+</tr>
+<tr>
+<td style="text-align: center;">三张统计图（<code>.png</code>）</td>
+<td style="text-align: center;">末端轨迹、关节运动、末端位置与误差，见下一小节</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42">4.2 统计图分析</h3>
+<p>统计图由上面数据绘制。关节运动图和末端位置图中的灰色竖虚线是各段的分界；末端位置图顶部的数字是段序号，与第一节动作段表的序号一致。</p>
+<p><strong>末端轨迹</strong>（<code>tcp_path.png</code>）左上图前视，右上图侧视，左下图俯视，右下图三维视角，各图中的灰线为工作空间电子围栏且轨迹均按动作段着色：</p>
+<p><img alt="图片占位：真机运行的末端轨迹（前视、侧视、俯视与三维）" src="" /></p>
+<p>重点观察和分析：</p>
+<ul>
+<li>下探、抬升、下放、撤离四段是否笔直走直线；</li>
+<li>搬运途中末端的最低点是否足够高，始终高于桌面和其他障碍物；</li>
+<li>轨迹是否始终位于工作空间电子围栏内，且尽可能靠近中间点。</li>
+</ul>
+<p><strong>关节运动</strong>（<code>joint_angles.png</code>）每个关节一行，左栏是角度、右栏是速度，左栏的两条灰色虚线是软限位，各图也均按动作段着色：</p>
+<p><img alt="图片占位：真机运行的关节角与关节速度曲线" src="" /></p>
+<p>重点观察和分析：</p>
+<ul>
+<li>每个关节的角度曲线是否始终落在两条软限位虚线之间，且尽可能靠近中间位置；</li>
+<li>相邻两段的交界处角度是否连续。若出现跳变则说明相邻路点选到了不同的解，机械臂在中途翻到了另一种构型。</li>
+</ul>
+<p><strong>末端位置与误差</strong>（<code>tcp_position.png</code>）左栏是末端 x、y、z 随时间的变化，右栏是末端到当前段目标的位置误差：</p>
+<p><img alt="图片占位：真机运行的末端位置与到位误差曲线" src="" /></p>
+<p>重点观察和分析：</p>
+<ul>
+<li>每个运动段的误差是否足够小。某段误差明显升高，说明中途受阻或逐拍逆解失败。</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>到位不等于抓准</strong>："到位"由电机编码器读数并经正运动学换算得到，反映的是关节转到了目标角度，但不包含机械变形、装配误差和物块自身的偏移等因素。</p>
+</blockquote>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.expand"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/image-viewer.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

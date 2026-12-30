@@ -1,0 +1,2948 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://joyin-dexhand.github.io/nexis_tutorials/nexis_code/">
+      
+      
+        <link rel="prev" href="../quick_start/">
+      
+      
+        <link rel="next" href="../motor/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>程序代码库 - Nexis 机械臂教程</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/mermaid.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="Nexis 机械臂教程" class="md-header__button md-logo" aria-label="Nexis 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Nexis 机械臂教程
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              程序代码库
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至暗色模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换至暗色模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换至亮色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换至亮色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Nexis 机械臂教程" class="md-nav__button md-logo" aria-label="Nexis 机械臂教程" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Nexis 机械臂教程
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quick_start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    程序代码库
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    程序代码库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-nexis_code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 nexis_code 目录结构
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 代码库的功能
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 代码库的功能">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 核心库各模块的功能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 机器人学算法
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 代码库使用示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 代码库使用示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 创建对象与读取配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 机器人学计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 连接硬件与读取状态
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 直接控制电机与末端执行器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 使用运动状态机控制机械臂
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 状态可视化与安全监视
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 API 详细手册
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 API 详细手册">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 对象创建与配置查询
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 硬件通信与电机控制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 机器人学计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 算法查询与切换
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#45" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.5 轨迹规划与运动控制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#46" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.6 状态可视化与安全监视
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#47" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.7 数据类型与通用工具
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 接入新型号的机械臂
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5 接入新型号的机械臂">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-urdf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 URDF 数字模型导出
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 硬件后端接入与注册
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 填写型号配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 测试硬件后端与整臂
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 接入新算法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6 接入新算法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 选择算法域与接口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 实现与注册求解器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 配置与切换算法
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 离线测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../motor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关节电机
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    机械臂整臂
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../end/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    基础篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    基础篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt1_intro/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一章 机器人与机械臂初识
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt2_fkine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第二章 空间位姿与位置正运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt3_ikine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三章 位置逆运动学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt4_jacobian/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第四章 速度运动学与静力学
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt5_trajectory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第五章 轨迹生成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt6_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第六章 运动控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../basics_pick_and_place/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    综合实践：抓取放置
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    进阶篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    进阶篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt7_urdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第七章 构型结构设计与URDF导出
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt8_dynamics_and_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第八章 动力学及控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt9_force_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第九章 力控制
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt10_ros2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十章 ROS2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    应用篇
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    应用篇
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt11_state_viz_and_monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十一章 状态监测与安全软防护
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt12_teleoperation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十二章 示教和遥操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt13_user_interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十三章 用户接口
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt14_end_effector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十四章 末端执行器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chapt15_comprehensive_project/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第十五章 综合项目实践
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-nexis_code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 nexis_code 目录结构
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 代码库的功能
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 代码库的功能">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 核心库各模块的功能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 机器人学算法
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 代码库使用示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 代码库使用示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 创建对象与读取配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 机器人学计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 连接硬件与读取状态
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 直接控制电机与末端执行器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 使用运动状态机控制机械臂
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 状态可视化与安全监视
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 API 详细手册
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 API 详细手册">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 对象创建与配置查询
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 硬件通信与电机控制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 机器人学计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 算法查询与切换
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#45" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.5 轨迹规划与运动控制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#46" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.6 状态可视化与安全监视
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#47" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.7 数据类型与通用工具
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 接入新型号的机械臂
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5 接入新型号的机械臂">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-urdf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 URDF 数字模型导出
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 硬件后端接入与注册
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 填写型号配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 测试硬件后端与整臂
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 接入新算法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6 接入新算法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 选择算法域与接口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 实现与注册求解器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 配置与切换算法
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 离线测试
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">程序代码库</h1>
+<p><code>nexis_code</code>（Nexis Code）是 Nexis 机械臂及配套教程的 Python 代码库，包含核心库 <code>nexis_core</code>、快速上手例程、各章示例和测试程序。机械臂对象由核心库的工厂函数 <code>nexArm</code> 创建（类 <code>NexArm</code>）；<code>nexarm</code> 仅作为这些代码名及配置键出现，不是项目或机械臂的简称。通过 <code>NexArm</code> 对象，可以离线计算末端位姿、求解关节角，也可以连接真机，读取关节状态、控制机械臂和末端执行器。</p>
+<p>核心库 <code>nexis_core</code> 按型号加载机械臂模型、硬件后端和机器人学算法，为不同型号机械臂提供统一的操作接口。臂运行时可切换算法、查看运动轨迹，也可设置安全监视与响应规则。接入新型号和新算法的步骤见第 5 节和第 6 节。</p>
+<h2 id="1-nexis_code">1 <code>nexis_code</code> 目录结构</h2>
+<div class="highlight"><pre><span></span><code>nexis_code/
+├── .agents/
+│   └── skills/                               # 型号接入、算法扩展与 ROS2 技能
+├── chapt/                                    # 教程各章的配套程序
+├── nexis_core/                              # 机械臂核心库
+│   ├── __init__.py                           # 库介绍与功能导出
+│   ├── backend/                              # 硬件后端通信
+│   ├── config/                               # 机械臂型号配置
+│   ├── nexarm/                               # 机械臂类
+│   ├── robot_model/                          # URDF 与 Mesh 网格
+│   ├── robotics/                             # 机器人学算法
+│   │   ├── __init__.py                       # 算法接口与实现的导出
+│   │   ├── fkine/                            # 位置正运动学
+│   │   ├── ikine/                            # 位置逆运动学
+│   │   ├── jacobian/                         # 雅可比矩阵：速度与静力关系
+│   │   ├── dynamics/                         # 动力学求解
+│   │   ├── trajectory/                       # 轨迹规划
+│   │   └── control/                          # 运动控制
+│   └── utils/                                # 通用工具与数据类型
+├── nexis_ros2/                              # ROS2 工作空间（`src/` 下 `nexis_arm` 等六个包目录为占位，第十章起落地）
+├── pyproject.toml                            # 工程配置与依赖
+├── quick_start/                              # 快速上手例程
+│   ├── 01_arm_create_and_print.py            # 创建对象与打印信息
+│   ├── 02_connect_and_read_state.py          # 连接硬件与读取状态
+│   ├── 03_set_zero_and_params.py             # 标零与参数设置
+│   ├── 04_direct_motor_command.py            # 直接控制电机
+│   ├── 05_robotics_solvers_and_math.py       # 在线计算与求解器设置
+│   ├── 06_fsm_motion.py                      # 运动状态机
+│   ├── 07_safety_monitor.py                  # 安全监视器
+│   ├── 08_teach_replay.py                    # 示教与轨迹复现
+│   └── 09_pick_and_place.py                  # 综合抓取演示
+└── test/                                     # 算法测试与真机验证程序
+</code></pre></div>
+<h2 id="2">2 代码库的功能</h2>
+<h3 id="21">2.1 核心库各模块的功能</h3>
+<p>调用 <code>nexArm("机械臂型号")</code> 时，核心库根据型号名查找型号配置、URDF模型、硬件后端，并创建机械臂对象。对象创建后处于离线状态，需显示连接真机硬件。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">模块</th>
+<th style="text-align: center;">主要功能</th>
+<th style="text-align: center;">示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>config/</code></td>
+<td style="text-align: center;">保存每个型号的各类参数配置和算法选择</td>
+<td style="text-align: center;">指定末端坐标系、关节限位和默认求解器</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>robot_model/</code></td>
+<td style="text-align: center;">用 URDF 描述机械臂结构，用网格描述外形</td>
+<td style="text-align: center;">确定机械臂几何结构：相邻连杆关系和关节轴</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>backend/</code></td>
+<td style="text-align: center;">按真实硬件协议收发数据</td>
+<td style="text-align: center;">读取编码器反馈、下发电机指令</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>robotics/</code></td>
+<td style="text-align: center;">实现六类机器人学算法</td>
+<td style="text-align: center;">由关节角计算末端位姿，规划运动轨迹</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>nexarm/</code></td>
+<td style="text-align: center;">创建对象，管理硬件、算法和运动状态</td>
+<td style="text-align: center;">用同一套接口管理和控制不同型号的机械臂</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>utils/</code></td>
+<td style="text-align: center;">提供共享数据类型和计算工具</td>
+<td style="text-align: center;">不同位姿表达形式间的相互转换</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22">2.2 机器人学算法</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">算法</th>
+<th style="text-align: center;">给定条件</th>
+<th style="text-align: center;">计算结果</th>
+<th style="text-align: center;">对应章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">正运动学</td>
+<td style="text-align: center;">机械臂各个关节角度</td>
+<td style="text-align: center;">末端执行器系位姿</td>
+<td style="text-align: center;"><a href="../chapt2_fkine/">第二章</a></td>
+</tr>
+<tr>
+<td style="text-align: center;">逆运动学</td>
+<td style="text-align: center;">末端执行器系位姿、参考关节角</td>
+<td style="text-align: center;">机械臂各关节角度</td>
+<td style="text-align: center;"><a href="../chapt3_ikine/">第三章</a></td>
+</tr>
+<tr>
+<td style="text-align: center;">雅可比矩阵</td>
+<td style="text-align: center;">机械臂各关节角度</td>
+<td style="text-align: center;">雅可比矩阵：速度与静力的映射关系</td>
+<td style="text-align: center;"><a href="../chapt4_jacobian/">第四章</a></td>
+</tr>
+<tr>
+<td style="text-align: center;">动力学</td>
+<td style="text-align: center;">关节角度、速度、加速度</td>
+<td style="text-align: center;">关节力矩、质量矩阵、科氏项和重力项</td>
+<td style="text-align: center;"><a href="../chapt8_dynamics_and_control/">第八章</a></td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹规划</td>
+<td style="text-align: center;">起始状态、目标或路点序列</td>
+<td style="text-align: center;">可按时间采样的参考轨迹</td>
+<td style="text-align: center;"><a href="../chapt5_trajectory/">第五章</a></td>
+</tr>
+<tr>
+<td style="text-align: center;">运动控制</td>
+<td style="text-align: center;">当前时刻的轨迹参考和关节状态反馈</td>
+<td style="text-align: center;">此刻要下发的电机指令</td>
+<td style="text-align: center;"><a href="../chapt6_control/">第六章</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="3">3 代码库使用示例</h2>
+<h3 id="31">3.1 创建对象与读取配置</h3>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">nexArm</span><span class="p">,</span> <span class="n">listArm</span>
+
+<span class="n">listArm</span><span class="p">()</span>    <span class="c1"># 查看机械臂可用型号</span>
+
+<span class="k">with</span> <span class="n">nexArm</span><span class="p">(</span><span class="s2">"rebot_arm_b601_dm"</span><span class="p">)</span> <span class="k">as</span> <span class="n">arm</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"本体关节名称"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_joint_names_arm</span><span class="p">())</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"预设关节角（rad）"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"末端坐标系"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_config</span><span class="p">()[</span><span class="s2">"nexarm"</span><span class="p">][</span><span class="s2">"frame_end"</span><span class="p">])</span>
+</code></pre></div>
+<h3 id="32">3.2 机器人学计算</h3>
+<p>从预设关节角 <code>q</code> 计算末端位姿，再以 <code>q</code> 为初值求逆解。</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">nexArm</span>
+
+<span class="k">with</span> <span class="n">nexArm</span><span class="p">(</span><span class="s2">"rebot_arm_b601_dm"</span><span class="p">)</span> <span class="k">as</span> <span class="n">arm</span><span class="p">:</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span>
+    <span class="n">pose</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_fkine</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"末端位置（m）"</span><span class="p">,</span> <span class="n">pose</span><span class="o">.</span><span class="n">position</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">solve_ikine</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">q0</span><span class="o">=</span><span class="n">q</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"逆解关节角（rad）"</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">q</span> <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span> <span class="k">else</span> <span class="s2">"求解失败"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"雅可比矩阵形状"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_jac</span><span class="p">(</span><span class="n">q</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"重力项（N·m）"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_gravity</span><span class="p">(</span><span class="n">q</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</code></pre></div>
+<p>以上为离线计算，在不连接硬件后端的情况下可计算正、逆运动学、雅可比矩阵和动力学四类结果。</p>
+<h3 id="33">3.3 连接硬件与读取状态</h3>
+<blockquote>
+<p>⚠️ 真机运行前，务必先阅读<a href="../quick_start/#1">操作安全须知</a>，完成<a href="../quick_start/#6">整机初始化与标定</a>。本部分仅展示核心调用，真机操作请运行 <code>quick_start\</code> 中的完整例程。</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">nexArm</span>
+
+<span class="k">with</span> <span class="n">nexArm</span><span class="p">(</span><span class="s2">"rebot_arm_b601_dm"</span><span class="p">)</span> <span class="k">as</span> <span class="n">arm</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">arm</span><span class="o">.</span><span class="n">connect_arm</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"本体连接失败"</span><span class="p">)</span>
+    <span class="n">state</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_state_arm</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">state</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"读取关节状态失败"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"关节角（rad）"</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"状态码"</span><span class="p">,</span> <span class="n">state</span><span class="o">.</span><span class="n">error</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="34">3.4 直接控制电机与末端执行器</h3>
+<p>直接控制本体电机时，运动状态机须处于停止状态。以下片段假设本体和夹爪已连接、使能且无故障：</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">ControlMode</span>
+
+<span class="k">if</span> <span class="ow">not</span> <span class="n">arm</span><span class="o">.</span><span class="n">set_mode_arm</span><span class="p">(</span><span class="n">ControlMode</span><span class="o">.</span><span class="n">POSITION</span><span class="p">)</span> <span class="ow">or</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_mode_arm</span><span class="p">()</span> <span class="o">!=</span> <span class="n">ControlMode</span><span class="o">.</span><span class="n">POSITION</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"切换位置模式失败"</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_state_arm</span><span class="p">()</span>
+<span class="k">if</span> <span class="n">state</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">state</span><span class="o">.</span><span class="n">q</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"读取关节角失败"</span><span class="p">)</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">send_position_arm</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">q</span><span class="p">)</span>  <span class="c1"># 保持当前位置</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">set_action_end</span><span class="p">(</span><span class="s2">"home"</span><span class="p">)</span>      <span class="c1"># 夹爪回到 home 位置</span>
+</code></pre></div>
+<h3 id="35">3.5 使用运动状态机控制机械臂</h3>
+<p>连接本体后启动状态机，机械臂会自动进入到 <code>HOME</code> 状态。进入 <code>MOTION</code> 状态后，规划器、控制器按已配置的频率进行每步的计算。</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">MotionState</span>
+
+<span class="n">arm</span><span class="o">.</span><span class="n">start_motion_fsm</span><span class="p">()</span>
+<span class="k">if</span> <span class="ow">not</span> <span class="n">arm</span><span class="o">.</span><span class="n">wait_for_motion_state</span><span class="p">(</span><span class="n">MotionState</span><span class="o">.</span><span class="n">MOTION</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+    <span class="k">raise</span> <span class="ne">TimeoutError</span><span class="p">(</span><span class="s2">"进入 MOTION 失败"</span><span class="p">)</span>
+<span class="n">target</span> <span class="o">=</span> <span class="n">arm</span><span class="o">.</span><span class="n">home_arm</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+<span class="n">target</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+=</span> <span class="mf">0.1</span>  <span class="c1"># 关节 1 的目标角增加 0.1 rad</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">set_target_joint</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">(),</span> <span class="n">target</span><span class="p">)</span>
+<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>     <span class="c1"># 等待运动</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"关节是否到位："</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">is_in_q_arm</span><span class="p">(</span><span class="n">target</span><span class="p">))</span>
+</code></pre></div>
+<h3 id="36">3.6 状态可视化与安全监视</h3>
+<p>连接本体后可启动状态显示。运动状态机启动后，先定义并注册安全监视规则，再启动监视器。</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nexis_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">SafetyEvent</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">overspeed</span><span class="p">(</span><span class="n">state_arm</span><span class="p">,</span> <span class="n">state_end</span><span class="p">,</span> <span class="n">motion</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span> <span class="c1"># 自定义安全监视规则</span>
+    <span class="k">if</span> <span class="n">state_arm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">state_arm</span><span class="o">.</span><span class="n">dq</span><span class="p">))</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">state_arm</span><span class="o">.</span><span class="n">dq</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">0.5</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">SafetyEvent</span><span class="o">.</span><span class="n">DAMPING</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+<span class="n">arm</span><span class="o">.</span><span class="n">start_state_viz</span><span class="p">()</span>               <span class="c1"># 启动状态可视化</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">set_monitor_rules</span><span class="p">(</span><span class="n">overspeed</span><span class="p">)</span>    <span class="c1"># 注册规则</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">start_monitor</span><span class="p">()</span>                 <span class="c1"># 启动监视器</span>
+<span class="nb">input</span><span class="p">(</span><span class="s2">"按回车结束监视并停机，正常停机时机械臂会回零失能"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"当前安全事件"</span><span class="p">,</span> <span class="n">arm</span><span class="o">.</span><span class="n">get_event</span><span class="p">()</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">stop_state_viz</span><span class="p">()</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">stop_monitor</span><span class="p">()</span>
+<span class="n">arm</span><span class="o">.</span><span class="n">stop_motion_fsm</span><span class="p">()</span>
+</code></pre></div>
+<h2 id="4-api">4 API 详细手册</h2>
+<p>以下用 <code>arm</code> 表示 <code>nexArm(name)</code> 创建的对象，接口定义省略前缀 <code>arm.</code>。本体和末端共用的操作仅列出本体接口。把后缀 <code>_arm</code> 换成 <code>_end</code> 即可操作末端执行器，如 <code>arm.get_state_end()</code>。</p>
+<blockquote>
+<p>⚠️ API 接口规则可能会随版本更迭而发生变动，最新的 API 状态请优先以 <code>nexis_core/nexarm/nexarm.py</code> 文件头部的注释文档为准。</p>
+</blockquote>
+<h3 id="41">4.1 对象创建与配置查询</h3>
+<p>从 <code>nexis_core</code> 导入 <code>listArm</code> 和 <code>nexArm</code>。型号名为配置文件去掉 <code>.yaml</code> 后的名称。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">返回值或作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>listArm()</code></td>
+<td style="text-align: center;"><code>names = listArm()</code></td>
+<td style="text-align: center;">列出型号配置、硬件后端和数字模型三件套齐全的型号</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>nexArm(name)</code></td>
+<td style="text-align: center;"><code>arm = nexArm("&lt;机械臂型号名&gt;")</code></td>
+<td style="text-align: center;">创建对象并自检，创建成功后返回 <code>NexArm</code> 对象</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_config()</code></td>
+<td style="text-align: center;"><code>arm.get_config()["nexarm"]["frame_end"]</code></td>
+<td style="text-align: center;">从当前对象的配置中读取所需的配置信息</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>close()</code></td>
+<td style="text-align: center;"><code>arm.close()</code> 或 <code>with nexArm("&lt;型号名&gt;") as arm</code> 结束后自动退出</td>
+<td style="text-align: center;">停止运行中的任务，失能、断连并销毁机械臂对象</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">属性或方法</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>n_arm</code>、<code>n_end</code></td>
+<td style="text-align: center;"><code>arm.n_arm</code></td>
+<td style="text-align: center;">本体关节数、末端驱动关节数</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>pin_model</code></td>
+<td style="text-align: center;"><code>arm.pin_model.nq</code></td>
+<td style="text-align: center;">锁定末端执行器关节后的 Pinocchio 模型及其位置变量个数</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_joint_names_arm(joint="all")</code></td>
+<td style="text-align: center;"><code>arm.get_joint_names_arm(1)</code></td>
+<td style="text-align: center;">序号从 1 开始，默认按关节向量顺序返回全部名称</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>joint_limits_hard_arm</code>、<code>joint_limits_soft_arm</code></td>
+<td style="text-align: center;"><code>arm.joint_limits_soft_arm.q_max</code></td>
+<td style="text-align: center;">硬限位、软限位，示例读取各关节的软限位上界</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>zero_arm</code>、<code>neutral_arm</code>、<code>home_arm</code></td>
+<td style="text-align: center;"><code>q = arm.home_arm.copy()</code></td>
+<td style="text-align: center;">零位、中性位形和预设的 home 位形</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>rand_q_arm(joint_limits=None)</code></td>
+<td style="text-align: center;"><code>q = arm.rand_q_arm()</code></td>
+<td style="text-align: center;">随机采样一组关节角，默认使用软限位</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>tcp_limits</code></td>
+<td style="text-align: center;"><code>arm.tcp_limits.workspace_box</code></td>
+<td style="text-align: center;">工具中心点（TCP）的工作空间、速度和力限制</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>plan_hz</code>、<code>ctrl_hz</code></td>
+<td style="text-align: center;"><code>arm.plan_hz</code></td>
+<td style="text-align: center;">当前规划与控制频率（Hz），对应算法未配置时为 <code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="42">4.2 硬件通信与电机控制</h3>
+<p>先连接本体或末端执行器。电机指令按关节顺序<strong>整组下发</strong>，要求电机已使能且 <code>ControlMode</code> 与指令匹配。</p>
+<blockquote>
+<p>⚠️ “指令直接下发”与“运动状态机节拍下发”互斥：运动状态机运行期间，程序从外部对本体执行使能、失能、切换模式、标零、清错或直接下发运动指令时，操作会被忽略并产生告警。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">返回值或作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>connect_arm(channel=None, protocol=None)</code></td>
+<td style="text-align: center;"><code>arm.connect_arm()</code></td>
+<td style="text-align: center;">默认使用型号配置中的通道和协议，连接成功返回 <code>True</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>disconnect_arm()</code></td>
+<td style="text-align: center;"><code>arm.disconnect_arm()</code></td>
+<td style="text-align: center;">断开连接，若未失能则先失能</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>enable_arm()</code>、<code>disable_arm()</code></td>
+<td style="text-align: center;"><code>arm.enable_arm() == 1</code></td>
+<td style="text-align: center;">整组使能或失能，成功返回 1，失败返回 0</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>is_connected_arm</code>、<code>is_enabled_arm</code></td>
+<td style="text-align: center;"><code>arm.is_enabled_arm</code></td>
+<td style="text-align: center;">连接和使能标志，状态未知时为 <code>None</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_state_arm()</code></td>
+<td style="text-align: center;"><code>state = arm.get_state_arm()</code></td>
+<td style="text-align: center;">主动刷新获取一次 <code>JointState</code>，读取失败返回 <code>None</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>joint_state_arm</code></td>
+<td style="text-align: center;"><code>arm.joint_state_arm.t</code></td>
+<td style="text-align: center;">读取后台状态缓存，<code>t</code> 为反馈数据中最旧的时间戳</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_mode_arm()</code></td>
+<td style="text-align: center;"><code>mode = arm.get_mode_arm()</code></td>
+<td style="text-align: center;">返回 <code>ControlMode</code>，读取失败或各关节模式不一致时返回 <code>None</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_mode_arm(mode=ControlMode.MIT)</code></td>
+<td style="text-align: center;"><code>arm.set_mode_arm(ControlMode.POSITION)</code></td>
+<td style="text-align: center;">设置整组电机模式，成功返回 1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>read_param_arm(key)</code></td>
+<td style="text-align: center;"><code>values = arm.read_param_arm(key)</code></td>
+<td style="text-align: center;">返回逐关节参数列表，失败返回 <code>None</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>write_param_arm(key, values)</code></td>
+<td style="text-align: center;">按关节顺序为每个电机提供一个值</td>
+<td style="text-align: center;">写入参数，成功返回 1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_zero_arm()</code></td>
+<td style="text-align: center;">仅在机械臂处于标定零位时调用</td>
+<td style="text-align: center;">将当前位置标为零位，成功返回 1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_error_arm()</code></td>
+<td style="text-align: center;"><code>codes = arm.get_error_arm()</code></td>
+<td style="text-align: center;">0 表示失能，1 表示使能，其余状态码需依具体型号而定。反馈不可用时返回 <code>None</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>check_error_arm()</code></td>
+<td style="text-align: center;"><code>ok = arm.check_error_arm()</code></td>
+<td style="text-align: center;">状态码全部正常返回 <code>True</code>，故障或反馈不可用返回 <code>False</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>clear_error_arm()</code></td>
+<td style="text-align: center;">清错后再次调用 <code>check_error_arm()</code></td>
+<td style="text-align: center;">清错指令发送成功返回 <code>True</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">运动指令</th>
+<th style="text-align: center;">模式与参数</th>
+<th style="text-align: center;">用法示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>send_position_arm(q, vlim=None, flim=None)</code></td>
+<td style="text-align: center;"><code>POSITION</code>，限速和扭矩输出限制默认取型号配置</td>
+<td style="text-align: center;"><code>arm.send_position_arm(q)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>send_velocity_arm(dq)</code></td>
+<td style="text-align: center;"><code>VELOCITY</code>，目标关节速度</td>
+<td style="text-align: center;"><code>arm.send_velocity_arm(dq)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>send_mit_arm(q, dq=None, tau=None, kp=None, kd=None)</code></td>
+<td style="text-align: center;"><code>MIT</code>，速度和前馈力矩默认置零，增益默认取型号配置</td>
+<td style="text-align: center;"><code>arm.send_mit_arm(q, dq, tau)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_action_end(action, **kw)</code></td>
+<td style="text-align: center;">仅末端，动作名由型号的硬件后端 <code>backend</code> 定义。示例夹爪支持 <code>open</code>、<code>home</code>、<code>close</code>、<code>position</code></td>
+<td style="text-align: center;"><code>arm.set_action_end("open")</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">硬件后端接口</th>
+<th style="text-align: center;">用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>get_backend(name)</code></td>
+<td style="text-align: center;">从 <code>nexis_core</code> 导入，按注册名取得后端类，用型号配置的 <code>backend</code> 段创建 <code>backend</code> 实例</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>cfg</code>、<code>name</code></td>
+<td style="text-align: center;">读取后端配置和注册名</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>n_joints_arm</code>、<code>joint_limits_arm</code></td>
+<td style="text-align: center;">查询本体关节数与硬限位，末端使用 <code>_end</code> 后缀</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>send_action_end(action, **kwargs)</code></td>
+<td style="text-align: center;">处理 <code>NexArm.set_action_end()</code> 转交的动作</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>close()</code></td>
+<td style="text-align: center;">释放后端</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43">4.3 机器人学计算</h3>
+<p>本体有 <code>n = arm.n_arm</code> 个旋转关节。<code>q</code>、<code>dq</code>、<code>ddq</code>、<code>tau</code> 为长度为 <code>n</code> 的关节角、角速度、角加速度和力矩向量，单位依次为 rad、rad/s、rad/s² 和 N·m。<code>frame</code> 默认为型号配置中的末端坐标系 <code>frame_end</code>。</p>
+<p>离线计算时显式传入所需的 <code>q</code>、<code>dq</code> 或逆解初值 <code>q0</code>。省略这些参数时，默认从状态反馈缓存中读取。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>solve_fkine(q=None, frame=None)</code></td>
+<td style="text-align: center;"><code>pose = arm.solve_fkine(q)</code></td>
+<td style="text-align: center;">目标系相对基座的位姿 <code>Pose</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>solve_ikine(pose, frame=None, q0=None, **kw)</code></td>
+<td style="text-align: center;"><code>result = arm.solve_ikine(pose, q0=q)</code></td>
+<td style="text-align: center;"><code>result.success</code> 为真时，<code>result.q</code> 是一组关节角</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>solve_ikine_all(pose, frame=None, **kw)</code></td>
+<td style="text-align: center;">解析法逆解求解器特有，执行 <code>result = arm.solve_ikine_all(pose)</code></td>
+<td style="text-align: center;">成功时 <code>result.q</code> 每行一组解。求解器不支持求全部解时抛 <code>RuntimeError</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_jac(q=None, frame=None)</code></td>
+<td style="text-align: center;"><code>J = arm.get_jac(q)</code></td>
+<td style="text-align: center;">雅可比矩阵 <code>(6, n)</code>，前三行对应线速度</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_jac_pinv_damped(q=None, frame=None, damping=1e-3)</code></td>
+<td style="text-align: center;"><code>arm.get_jac_pinv_damped(q)</code></td>
+<td style="text-align: center;">阻尼伪逆矩阵 <code>(n, 6)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>solve_idyn(q=None, dq=None, ddq=None)</code></td>
+<td style="text-align: center;"><code>tau = arm.solve_idyn(q, dq, ddq)</code></td>
+<td style="text-align: center;">关节力矩，缺省 <code>ddq</code> 时按零加速度计算</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_mass_matrix(q=None)</code></td>
+<td style="text-align: center;"><code>M = arm.get_mass_matrix(q)</code></td>
+<td style="text-align: center;">质量矩阵 <code>(n, n)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_coriolis(q=None, dq=None)</code></td>
+<td style="text-align: center;"><code>C = arm.get_coriolis(q, dq)</code></td>
+<td style="text-align: center;">科氏与离心力矩 <code>(n,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_gravity(q=None)</code></td>
+<td style="text-align: center;"><code>G = arm.get_gravity(q)</code></td>
+<td style="text-align: center;">重力项 <code>(n,)</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="44">4.4 算法查询与切换</h3>
+<p>表中 <code>&lt;域&gt;</code> 的可取值为 <code>fkine</code>、<code>ikine</code>、<code>jac</code>、<code>dyn</code>、<code>traj</code> 或 <code>ctrl</code>。域缩写与型号配置键的对应关系见<a href="#63">第 6.3 节</a>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">返回值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>get_&lt;域&gt;_solvers()</code></td>
+<td style="text-align: center;"><code>arm.get_fkine_solvers()</code></td>
+<td style="text-align: center;">当前型号已加载的算法列表</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_activated_&lt;域&gt;_solver()</code></td>
+<td style="text-align: center;"><code>arm.get_activated_fkine_solver()</code></td>
+<td style="text-align: center;">当前正在启用的算法</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_&lt;域&gt;_solver(name)</code></td>
+<td style="text-align: center;"><code>arm.set_fkine_solver("mdh_fkine_solver")</code></td>
+<td style="text-align: center;">切换算法，成功返回 <code>True</code>，失败时保留原算法</td>
+</tr>
+</tbody>
+</table>
+<p>六域中的每类算法默认启用配置中的首项。切换规划器时，新规划器先按当前目标试规划，成功后切换才生效。</p>
+<h3 id="45">4.5 轨迹规划与运动控制</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">返回值或作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>start_motion_fsm()</code></td>
+<td style="text-align: center;"><code>arm.start_motion_fsm()</code></td>
+<td style="text-align: center;">非阻塞式启动，启动条件不满足时抛 <code>RuntimeError</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_current_motion_state()</code>、<code>get_target_motion_state()</code></td>
+<td style="text-align: center;"><code>arm.get_current_motion_state()</code></td>
+<td style="text-align: center;">状态机的当前状态、目标状态，类型为 <code>MotionState</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>wait_for_motion_state(fsm_state, timeout=5.0)</code></td>
+<td style="text-align: center;"><code>arm.wait_for_motion_state(MotionState.MOTION)</code></td>
+<td style="text-align: center;">成功进入指定状态返回 1，超时或状态机未运行时返回 0</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>is_in_q_arm(q, tol_q=None)</code>、<code>is_in_q_end(q, tol_q=None)</code></td>
+<td style="text-align: center;"><code>arm.is_in_q_arm(q, tol_q=0.01)</code></td>
+<td style="text-align: center;">判断各关节是否在位置容差范围内</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>is_in_pose_arm(pose, tol_pos=None, tol_rot=None, frame=None)</code></td>
+<td style="text-align: center;"><code>arm.is_in_pose_arm(pose)</code></td>
+<td style="text-align: center;">判断位置和姿态是否都在容差范围内</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>stop_motion_fsm()</code></td>
+<td style="text-align: center;"><code>arm.stop_motion_fsm()</code></td>
+<td style="text-align: center;">运动状态机停机。正常状态时回零后失能，阻尼防护或失能事件下则直接失能</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>set_target_joint(t, q, dq=None, ddq=None, tau=None)</code></td>
+<td style="text-align: center;"><code>arm.set_target_joint(t, q)</code></td>
+<td style="text-align: center;">设置单个关节空间目标</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_target_cart(t, pose, twist=None, accel=None, wrench=None)</code></td>
+<td style="text-align: center;"><code>arm.set_target_cart(t, pose)</code></td>
+<td style="text-align: center;">设置单个笛卡尔空间目标</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_target_trajframe(target)</code></td>
+<td style="text-align: center;"><code>arm.set_target_trajframe([p1, p2])</code></td>
+<td style="text-align: center;">设置 <code>TrajFrame</code> 单帧或帧序列，传 <code>None</code> 时清空</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>get_target_trajframe()</code></td>
+<td style="text-align: center;"><code>arm.get_target_trajframe()</code></td>
+<td style="text-align: center;">读取已设置的目标。退出 <code>MOTION</code> 时目标清空</td>
+</tr>
+</tbody>
+</table>
+<h3 id="46">4.6 状态可视化与安全监视</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">接口定义</th>
+<th style="text-align: center;">用法</th>
+<th style="text-align: center;">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>start_state_viz(traj_points=200)</code>、<code>stop_state_viz()</code></td>
+<td style="text-align: center;"><code>arm.start_state_viz(traj_points=0)</code></td>
+<td style="text-align: center;">启停只读显示。采样点数为 0 时关闭轨迹显示</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_event(event)</code>、<code>get_event()</code></td>
+<td style="text-align: center;"><code>arm.set_event(SafetyEvent.HOLDING)</code></td>
+<td style="text-align: center;">设置或读取安全事件，并同步更新目标状态</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>set_monitor_rules(rules)</code></td>
+<td style="text-align: center;"><code>arm.set_monitor_rules([rule])</code></td>
+<td style="text-align: center;">传入单个函数或函数列表，替换全部规则。传入 <code>[]</code> 清空规则，保留当前安全事件</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>start_monitor()</code>、<code>stop_monitor()</code></td>
+<td style="text-align: center;"><code>arm.start_monitor()</code></td>
+<td style="text-align: center;">启停监视线程。运行期间可更新规则</td>
+</tr>
+</tbody>
+</table>
+<p><strong>监视器默认无规则。</strong> 仅调用 <code>start_monitor()</code> 不会触发防护。关节故障、反馈超时等条件及对应的安全事件需自定义。</p>
+<p>规则函数 <code>rule(state_arm, state_end, motion, event)</code> 接收本体和末端的关节状态、当前运动状态和安全事件。规则命中时返回 <code>SafetyEvent</code>，否则返回 <code>None</code>。多条规则同时命中时取最严重的事件。事件升级时，监视器更新目标状态并打印规则名。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">安全事件 <code>SafetyEvent</code></th>
+<th style="text-align: center;">目标状态 <code>MotionState</code></th>
+<th style="text-align: center;">机械臂动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>NORMAL</code></td>
+<td style="text-align: center;"><code>MOTION</code></td>
+<td style="text-align: center;">按设置的目标运动</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>HOLDING</code></td>
+<td style="text-align: center;"><code>HOLD</code></td>
+<td style="text-align: center;">保持当前位置</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>HOMING</code></td>
+<td style="text-align: center;"><code>HOME</code></td>
+<td style="text-align: center;">回到预设中转位形</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>ZEROING</code></td>
+<td style="text-align: center;"><code>ZERO</code></td>
+<td style="text-align: center;">回零后失能</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>DAMPING</code></td>
+<td style="text-align: center;"><code>DAMP</code></td>
+<td style="text-align: center;">进入阻尼防护</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>DISABLE</code></td>
+<td style="text-align: center;"><code>DISABLE</code></td>
+<td style="text-align: center;">失能停机</td>
+</tr>
+</tbody>
+</table>
+<h3 id="47">4.7 数据类型与通用工具</h3>
+<p>以下类型和函数可从 <code>nexis_core</code> 导入。位置单位为 m，角度单位为 rad，四元数按 <code>[w, x, y, z]</code> 排列。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">类型</th>
+<th style="text-align: center;">常用字段或用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>Pose</code></td>
+<td style="text-align: center;"><code>position</code> 为三维位置，<code>orientation</code> 为单位四元数。<code>Pose.from_T(T)</code> 从齐次矩阵构造位姿，<code>pose.T</code> 转回矩阵</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>Twist</code>、<code>Accel</code>、<code>Wrench</code></td>
+<td style="text-align: center;">速度和加速度用 <code>linear</code>、<code>angular</code> 表示，力和力矩用 <code>force</code>、<code>torque</code> 表示</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>JointState</code></td>
+<td style="text-align: center;"><code>t</code>、<code>q</code>、<code>dq</code>、<code>tau</code>、<code>error</code>、<code>temp_mos</code>、<code>temp_rotor</code> 记录时间、关节反馈、状态码与温度</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>TcpState</code>、<code>ArmState</code></td>
+<td style="text-align: center;"><code>TcpState</code> 汇总位姿、速度、力和力矩，<code>ArmState</code> 通过 <code>joint</code> 和 <code>tcp</code> 汇总关节与工具状态</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>TrajFrame</code></td>
+<td style="text-align: center;"><code>TrajFrame(time=t, q=q)</code> 构造关节路点，<code>TrajFrame(time=t, pose=pose)</code> 构造位姿路点</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>IKResult</code></td>
+<td style="text-align: center;"><code>success</code>、<code>q</code>、<code>err</code>、<code>n_iter</code> 分别表示是否成功、逆解、误差和迭代次数</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>JointLimits</code>、<code>TcpLimits</code></td>
+<td style="text-align: center;">前者记录关节位置、速度和力矩限制，后者记录工作空间、速度、力和力矩限制</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>ComplianceParams</code></td>
+<td style="text-align: center;"><code>K</code>、<code>D</code>、<code>M</code> 分别表示刚度、阻尼和质量参数</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>ControlMode</code>、<code>MotionState</code>、<code>SafetyEvent</code></td>
+<td style="text-align: center;">分别表示电机模式、运动状态和安全事件，<code>STATE_FROM[event]</code> 给出对应的目标状态</td>
+</tr>
+</tbody>
+</table>
+<p>下表中 <code>R</code> 表示旋转矩阵，<code>p</code> 表示位置向量，<code>T</code> 表示齐次变换矩阵，<code>quat</code> 表示四元数。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">函数</th>
+<th style="text-align: center;">用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>rot_x(angle)</code>、<code>rot_y(angle)</code>、<code>rot_z(angle)</code></td>
+<td style="text-align: center;">构造绕指定坐标轴的旋转矩阵</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>rpy_to_R(rpy)</code>、<code>R_to_rpy(R)</code></td>
+<td style="text-align: center;">在滚转角、俯仰角、偏航角与旋转矩阵之间转换</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>rodrigues(k, theta=None)</code>、<code>axis_angle_to_R(k, theta)</code>、<code>R_to_axis_angle(R)</code></td>
+<td style="text-align: center;">在旋转轴与转角、旋转矩阵之间转换</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>quat_to_R(quat)</code>、<code>R_to_quat(R)</code></td>
+<td style="text-align: center;">四元数与旋转矩阵互转</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>quat_to_axis_angle(quat)</code>、<code>axis_angle_to_quat(k, theta)</code></td>
+<td style="text-align: center;">四元数与轴角互转</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>rpy_to_quat(rpy)</code>、<code>quat_to_rpy(quat)</code></td>
+<td style="text-align: center;">滚转角、俯仰角、偏航角与四元数互转</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>quat_mul(q1, q2)</code>、<code>quat_conj(quat)</code>、<code>quat_norm(quat)</code>、<code>slerp(q0, q1, s)</code></td>
+<td style="text-align: center;">四元数乘法、共轭、单位化和球面插值</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>Rp_to_T(R=None, p=None)</code>、<code>T_to_Rp(T)</code></td>
+<td style="text-align: center;">组合或分解齐次变换矩阵</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>T_inv(T)</code>、<code>T_mul(T1, T2)</code>、<code>adT(T)</code></td>
+<td style="text-align: center;">求逆、连乘和构造伴随矩阵</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>limits_from_joint_cfgs(joint_cfgs)</code>、<code>soft_limits_from_cfg(cfg, n)</code>、<code>tcp_limits_from_cfg(tl)</code></td>
+<td style="text-align: center;">分别根据关节配置、软限位配置和 TCP 配置创建限位对象</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>rand_within_limits(limits, size=None, rng=None)</code></td>
+<td style="text-align: center;">在位置限位内随机采样，<code>size=10</code> 时返回 10 组关节角</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5">5 接入新型号的机械臂</h2>
+<p>新型号接入所需的三类文件：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">文件</th>
+<th style="text-align: center;">文件内容</th>
+<th style="text-align: center;">文件位置（相对 <code>nexis_core/</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><a href="#51-urdf">数字模型</a></td>
+<td style="text-align: center;">机械臂 URDF 和 STL 网格，描述外观与构型</td>
+<td style="text-align: center;"><code>robot_model/&lt;型号&gt;/</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><a href="#52">硬件后端</a></td>
+<td style="text-align: center;">电机型号、通信协议、ID 地址等，建立与电机的硬件通讯</td>
+<td style="text-align: center;"><code>backend/backend_*.py</code> 和 <code>backend/__init__.py</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><a href="#53">型号配置</a></td>
+<td style="text-align: center;">零位、限位、工具位置、home 位形和算法等配置，便于灵活调参</td>
+<td style="text-align: center;"><code>config/&lt;型号&gt;.yaml</code></td>
+</tr>
+</tbody>
+</table>
+<p>以 <code>nexis_code/</code> 为工作目录，<code>.agents/skills/</code> 下的 <code>nexis-arm-creator</code> 可由 Agent 协助完成新型号的接入：</p>
+<p>使用编程 Agent 接入新型号的参考提示词（先完善方括号中内容）：</p>
+<div class="highlight"><pre><span></span><code>请用 nexis-arm-creator 接入 [型号名]。
+URDF 和网格在 [路径]，电机厂商的 SDK 在 [路径]，电机清单和接线情况为 [路径或直接给出]。
+先检查文件并列出缺失资料。电机地址、方向或限位不明确或存在冲突时，请先向我确认。
+依次完善 “URDF 模型”、“硬件后端”和“型号配置”，说明各步改动拟进行操作和执行汇总。
+初次完成文件后，仅离线测试后端和整臂，不连接真机。
+离线自主测试通过后，向我列出真机测试步骤和需记录的结果。由我手动逐步进行真机测试并向你反馈真机情况，你来修复异常。
+</code></pre></div>
+<h3 id="51-urdf">5.1 URDF 数字模型导出</h3>
+<p>URDF 描述连杆的连接关系、关节运动方向和范围，STL 网格描述部件外形。已有完整的 URDF 和配套网格时，可从第 3 步开始。完整导出步骤可参照<a href="../chapt7_urdf/">第七章</a>。</p>
+<ol>
+<li><strong>整理装配体</strong>。在 CAD 软件中将始终一起运动的零件装配为同一连杆，建议依次装配基座、连杆和末端执行器。然后将子装配体组装为整臂装配体并置于零位，核对质量、质心和惯量，建立关节轴、原点和连杆坐标系。</li>
+<li><strong>导出模型</strong>。在 SolidWorks 的 SW2URDF 插件中设置父子连杆、关节类型、轴向和限位。导出 URDF 和全部 STL，补全从动关节的联动关系（<code>mimic</code>）和工具坐标系。</li>
+<li><strong>放置文件</strong>。在 <code>nexis_core/robot_model/</code> 下，将 URDF 保存为 <code>&lt;型号&gt;/urdf/&lt;型号&gt;.urdf</code>，STL 放入 <code>&lt;型号&gt;/meshes/</code>。若模型缺少部件，可先核对 URDF 中的网格路径和文件名，再考虑重新导出文件。</li>
+<li><strong>检查核对</strong>。用 VS Code 的 URDF Visualizer 等插件打开 URDF，对照实物检查零位、运动范围和工具位置。每次只改变一个关节角，观察转轴、转向和随动部件。</li>
+</ol>
+<h3 id="52">5.2 硬件后端接入与注册</h3>
+<p>硬件后端子类作为抽象中间件，将 <code>nexarm/</code> 设备模型层与不同厂商和型号的电机进行连接。接入步骤如下：</p>
+<ol>
+<li><strong>核对接线</strong>。按机械臂实机的关节顺序记录各关节模组的电机型号、通信适配器、通道、协议、电机 ID 和反馈 ID 等信息。</li>
+<li><strong>准备后端文件</strong>。先将 <code>backend_template.py</code> 复制为 <code>nexis_core/backend/backend_&lt;型号&gt;.py</code>。其中，原电机厂商 SDK 需放入 <code>nexis_core/backend/</code>。</li>
+<li><strong>实现并注册后端</strong>。参照 SDK 实现 <code>Backend</code> 子类，在同目录的 <code>__init__.py</code> 中导入并注册该后端子类。</li>
+<li><strong>检查指令与反馈</strong>。逐关节核对电机及转向、单位换算、零位、限位、指令参数和反馈来源等。检查通信超时或断连时的处理。</li>
+</ol>
+<h3 id="53">5.3 填写型号配置</h3>
+<p>将 <code>template.yaml</code> 复制为 <code>nexis_core/config/&lt;型号&gt;.yaml</code>，按驱动关节数增删条目，填写所有标为 <code>null</code> 的参数。并且，配置文件 <code>my_arm_v1.yaml</code>、模型目录 <code>my_arm_v1/</code>、模型文件 <code>my_arm_v1.urdf</code> 和 <code>nexArm("my_arm_v1")</code> 须使用同一型号名。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">配置段</th>
+<th style="text-align: center;">配置要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>nexarm</code></td>
+<td style="text-align: center;"><code>frame_end</code> 填 URDF 中的工具坐标系名。零位和软限位须在硬限位内，home 位形须在软限位内。按任务设置工作空间和到位容差</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>robotics</code></td>
+<td style="text-align: center;">每类算法默认启用列表首项。设置规划频率 <code>plan_hz</code> 和控制频率 <code>ctrl_hz</code>（Hz），核对规划器、控制器和电机是否匹配</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>backend</code></td>
+<td style="text-align: center;"><code>name</code> 填硬件后端注册名。与 URDF 同顺序将驱动关节分别填入 <code>arm.joints</code> 和 <code>end.joints</code>，跳过固定关节和从动关节。<code>q_min</code>、<code>q_max</code>、<code>dq_max</code>、<code>tau_max</code> 须依次对应 URDF 的 <code>lower</code>、<code>upper</code>、<code>velocity</code>、<code>effort</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="54">5.4 测试硬件后端与整臂</h3>
+<p>首次运行前，先按<a href="../quick_start/#71">快速上手</a>准备环境，在 <code>nexis_code/</code> 下执行 <code>uv sync</code>。</p>
+<p><strong>离线测试</strong></p>
+<p>以 <code>rebot_arm_b601_dm</code> 为例，运行第一条命令，确认“测试组或编号”为 <code>offline</code>，点击“运行测试”。窗口和终端均显示结果。后端测试通过后，关闭，再测试整臂。</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/backend_test.py<span class="w"> </span>--sub<span class="w"> </span>backend_rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span>offline
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/nexarm_test.py<span class="w"> </span>--model<span class="w"> </span>rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span>offline
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">测试对象</th>
+<th style="text-align: center;">型号参数</th>
+<th style="text-align: center;">离线检查内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">后端</td>
+<td style="text-align: center;"><code>--sub</code> 填配置中的 <code>backend.name</code></td>
+<td style="text-align: center;">后端注册、对象创建、初始状态和硬限位</td>
+</tr>
+<tr>
+<td style="text-align: center;">整臂</td>
+<td style="text-align: center;"><code>--model</code> 填型号名（不含 <code>.yaml</code>）</td>
+<td style="text-align: center;">模型加载、关节顺序、home 位形、算法切换和运动学等计算</td>
+</tr>
+</tbody>
+</table>
+<p>仅在终端中运行的离线测试（--headless）：</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/backend_test.py<span class="w"> </span>--headless<span class="w"> </span>--sub<span class="w"> </span>backend_rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span>offline
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/nexarm_test.py<span class="w"> </span>--headless<span class="w"> </span>--model<span class="w"> </span>rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span>offline
+</code></pre></div>
+<p><strong>真机测试</strong></p>
+<blockquote>
+<p>⚠️ 连接前务必阅读<a href="../quick_start/#1">操作安全须知</a>，固定好机械臂，清空工作区，确认急停可用。</p>
+</blockquote>
+<p>可用 <code>--list</code> 查看测试编号，<code>--help</code> 查看参数说明：</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/backend_test.py<span class="w"> </span>--list
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/nexarm_test.py<span class="w"> </span>--list
+</code></pre></div>
+<p>同样以 <code>rebot_arm_b601_dm</code> 为例，如下两条命令分别进行后端和整臂测试。</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/backend_test.py<span class="w"> </span>--sub<span class="w"> </span>backend_rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span>connect,read<span class="w"> </span><span class="c1"># 须先完成标定</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/nexarm_test.py<span class="w"> </span>--model<span class="w"> </span>rebot_arm_b601_dm<span class="w"> </span>--step<span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="c1"># 须先完成第一行测试验收</span>
+</code></pre></div>
+<p><strong>结果检查与复测</strong></p>
+<p><code>PASS</code> 表示通过，<code>FAIL</code> 表示失败，<code>SKIP</code> 表示未验证。</p>
+<p>出现失连、故障码、异常运动或超时时，立即停止测试并确认设备状态。记录型号、命令、测试编号、预期动作和实际表现，保留日志。修正后重新创建对象，先重跑离线测试，再复测失败和受影响的项目。</p>
+<p><strong>成果接入</strong>的判断标准：三类文件齐全，型号配置中无待填的 <code>null</code>，测试项全部通过，且实机运动、反馈和停机等表现均符合预期。</p>
+<h2 id="6">6 接入新算法</h2>
+<p>已加载的算法可按<a href="#44">第 4.4 节</a>切换，无需改动。新算法以正运动学为例，介绍如何离线实现、注册、配置和测试新求解器。</p>
+<p>本节同样以 <code>nexis_code/</code> 为工作目录（先执行 <code>uv sync</code>），使用编程 Agent 接入新型号的参考提示词（先完善方括号中内容）：</p>
+<div class="highlight"><pre><span></span><code>请用 nexis-robotics-creator 为 [特定型号名、或全部型号] 添加 [算法名]。
+输入量为 [已知量]，输出量为 [计算结果]，公式或参考代码位于 [路径]。
+按现有接口实现并注册算法，保留原有的默认算法，支持切换到新算法。
+运行离线测试，最后汇总新算法的实现情况和复核测试的方法。
+</code></pre></div>
+<h3 id="61">6.1 选择算法域与接口</h3>
+<p><code>nexis_core/robotics/</code> 下具有六个<strong>算法域</strong>，接入时分别继承对应的基类并实现下表中的方法（表中省略 <code>self</code>，<code>n</code> 为 arm 关节数）：。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">算法域与目录</th>
+<th style="text-align: center;">基类</th>
+<th style="text-align: center;">需实现的方法</th>
+<th style="text-align: center;">返回值或作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">正运动学 <code>fkine</code></td>
+<td style="text-align: center;"><code>FkineSolver</code></td>
+<td style="text-align: center;"><code>solve(arm, q, frame)</code></td>
+<td style="text-align: center;">指定坐标系相对基座的位姿 <code>Pose</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">逆运动学 <code>ikine</code></td>
+<td style="text-align: center;"><code>IkineSolver</code></td>
+<td style="text-align: center;"><code>solve(arm, pose, frame, q0, *, tol=1e-4, iters=200, **kwargs)</code></td>
+<td style="text-align: center;">返回 <code>IKResult</code>。解析法还可实现 <code>solve_all</code> 求全部解</td>
+</tr>
+<tr>
+<td style="text-align: center;">雅可比矩阵 <code>jacobian</code></td>
+<td style="text-align: center;"><code>JacobianSolver</code></td>
+<td style="text-align: center;"><code>jac(arm, q, frame)</code></td>
+<td style="text-align: center;">基座系下的 <code>(6, n)</code> 矩阵，前三行对应线速度</td>
+</tr>
+<tr>
+<td style="text-align: center;">动力学 <code>dynamics</code></td>
+<td style="text-align: center;"><code>DynamicsSolver</code></td>
+<td style="text-align: center;"><code>idyn</code>、<code>mass_matrix</code>、<code>coriolis</code>、<code>gravity</code></td>
+<td style="text-align: center;">质量矩阵形状为 <code>(n, n)</code>，其余结果为 <code>(n,)</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">轨迹规划 <code>trajectory</code></td>
+<td style="text-align: center;"><code>TrajPlanner</code></td>
+<td style="text-align: center;"><code>_plan(arm, target, now)</code>、<code>sample(t)</code></td>
+<td style="text-align: center;">前者返回规划是否成功，后者返回时刻 <code>t</code> 的轨迹帧 <code>TrajFrame</code></td>
+</tr>
+<tr>
+<td style="text-align: center;">运动控制 <code>control</code></td>
+<td style="text-align: center;"><code>Controller</code></td>
+<td style="text-align: center;"><code>step(arm, target, joint_state)</code></td>
+<td style="text-align: center;">每个控制周期计算并下发指令，返回是否成功</td>
+</tr>
+</tbody>
+</table>
+<p>特定计算方法的特有参数放在 <code>*</code> 后，并设置默认值。模型和配置在算法计算时可通过 <code>arm.pin_model</code> 和 <code>arm.get_config()</code> 读取，避免了导入 <code>nexarm</code>。</p>
+<h3 id="62">6.2 实现与注册求解器</h3>
+<p>以正运动学为例，新求解器 <code>AllFramesFkineSolver</code> 的实现步骤如下：</p>
+<p><strong>复制模板并改名</strong>（六类算法的模板均位于 <code>.agents/skills/nexis-robotics-creator/assets/</code>）：</p>
+<div class="highlight"><pre><span></span><code>cp<span class="w"> </span>.agents/skills/nexis-robotics-creator/assets/fkine_solver_template.py<span class="w"> </span>nexis_core/robotics/fkine/fkine_solver_all_frames.py
+</code></pre></div>
+<p><strong>实现计算函数</strong>。将 <code>TemplateFkineSolver</code> 改为 <code>AllFramesFkineSolver</code>，将 <code>&lt;new&gt;</code> 和 <code>&lt;New&gt;</code> 分别替换为 <code>all_frames</code> 和 <code>AllFrames</code>，并实现新正运动学算法子类。</p>
+<p><strong>注册求解器</strong>。在 <code>nexis_core/robotics/fkine/__init__.py</code> 中导入新子类，在 <code>REGISTRY</code> 中注册，将类名加入 <code>__all__</code>。其中，注册名 <code>all_frames_fkine_solver</code> 由类名按单词拆分，转为小写并用下划线连接。</p>
+<h3 id="63">6.3 配置与切换算法</h3>
+<p>在需要使用该算法的型号配置文件的 <code>robotics.fkine</code> 列表追加新求解器的注册名。保存并重新创建对象，<code>NexArm</code> 会加载列表中的全部算法（默认启用首项）。</p>
+<p>域缩写 <code>fkine</code>、<code>ikine</code> 与配置键同名，<code>jacobian</code>、<code>dynamics</code>、<code>trajectory</code>、<code>control</code> 分别简写为 <code>jac</code>、<code>dyn</code>、<code>traj</code>、<code>ctrl</code>。</p>
+<p>对于控制器，机械臂的电机须支持控制器声明的 <code>MODE</code>。</p>
+<h3 id="64">6.4 离线测试</h3>
+<p>六类算法均可在窗口或终端离线测试：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">测试脚本</th>
+<th style="text-align: center;">检查内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>fkine_test.py</code></td>
+<td style="text-align: center;">各求解器对同一组关节角算出的末端位姿是否一致</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>ikine_test.py</code></td>
+<td style="text-align: center;">将逆解代回正运动学能否得到目标位姿，无解或未收敛时是否返回 <code>success=False</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>jac_test.py</code></td>
+<td style="text-align: center;">关节角微小变化引起的末端位姿变化是否符合雅可比矩阵的预测</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>dyn_test.py</code></td>
+<td style="text-align: center;">是否满足 <code>idyn = M·ddq + C + G</code>，静止时是否只剩重力项</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>traj_test.py</code></td>
+<td style="text-align: center;">规划失败时是否保留原轨迹，到达终点后是否保持终点</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>ctrl_test.py</code></td>
+<td style="text-align: center;">指令与电机模式是否匹配，输入异常时是否会下发无效指令</td>
+</tr>
+</tbody>
+</table>
+<p>测试示例：</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/fkine_test.py<span class="w"> </span>rebot_arm_b601_dm<span class="w">  </span><span class="c1"># 人工测试：可视化 GUI</span>
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>test/fkine_test.py<span class="w"> </span>rebot_arm_b601_dm<span class="w"> </span>--headless<span class="w"> </span><span class="c1"># CLI 无头测试</span>
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.expand"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/image-viewer.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
